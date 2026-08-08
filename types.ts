@@ -134,6 +134,11 @@ export interface DocumentTemplates {
   cpl?: string;
 }
 
+export interface UnitEntry {
+  unitNumber: string;
+  utilityInterest: number;
+}
+
 export interface BodyCorporate {
   id: string;
   bcNumber: string; 
@@ -254,6 +259,7 @@ export interface BodyCorporate {
   levyInstalments?: string;
   levyDueDates?: string;
   levyDueDateSchedule?: Array<{ month: number; day: number }>;
+  unitRegister?: UnitEntry[];
   debtCollectionReminderDays?: number;
 
   notes?: string;
