@@ -159,6 +159,10 @@ const Dashboard: React.FC = () => {
                 minutesIssuedDate: nextMtg.minutesIssuedDate,
                 minutesPrefDays: mds.minutesPreferDays,
                 minutesDeadDays: mds.minutesDeadlineDays,
+                noiPrefDays: mds.noiPreferDays,
+                noiDeadDays: mds.noiDeadlineDays,
+                nomPrefDays: mds.nomPreferDays,
+                nomDeadDays: mds.nomDeadlineDays,
                 isPastMeeting: false,
             });
         }
@@ -181,6 +185,10 @@ const Dashboard: React.FC = () => {
                     minutesIssuedDate: m.minutesIssuedDate,
                     minutesPrefDays: mds.minutesPreferDays,
                     minutesDeadDays: mds.minutesDeadlineDays,
+                    noiPrefDays: mds.noiPreferDays,
+                    noiDeadDays: mds.noiDeadlineDays,
+                    nomPrefDays: mds.nomPreferDays,
+                    nomDeadDays: mds.nomDeadlineDays,
                     isPastMeeting: true,
                 });
             });
@@ -424,12 +432,11 @@ const Dashboard: React.FC = () => {
           noiPref = new Date(nomDead);
           noiPref.setDate(noiPref.getDate() - 14);
       } else {
-          // Body Corporate Statutory Rules (UTA 2010)
-          noiPref = new Date(mDate); noiPref.setDate(noiPref.getDate() - 35); // 5 weeks
-          noiDead = new Date(mDate); noiDead.setDate(noiDead.getDate() - 21); // 3 weeks
-          
-          nomPref = new Date(mDate); nomPref.setDate(nomPref.getDate() - 21); // 3 weeks
-          nomDead = new Date(mDate); nomDead.setDate(nomDead.getDate() - 14); // 2 weeks
+          // Body Corporate — use Admin Panel settings, fall back to UTA 2010 defaults
+          noiPref = new Date(mDate); noiPref.setDate(noiPref.getDate() - (meeting.noiPrefDays ?? 35));
+          noiDead = new Date(mDate); noiDead.setDate(noiDead.getDate() - (meeting.noiDeadDays ?? 21));
+          nomPref = new Date(mDate); nomPref.setDate(nomPref.getDate() - (meeting.nomPrefDays ?? 21));
+          nomDead = new Date(mDate); nomDead.setDate(nomDead.getDate() - (meeting.nomDeadDays ?? 14));
       }
 
       const processStatus = (pref: Date, dead: Date) => {

@@ -15,6 +15,8 @@ const ContractorList: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingContractor, setEditingContractor] = useState<Contractor | null>(null);
     const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+    const [deleteTarget, setDeleteTarget] = useState<Contractor | null>(null);
+    const [deleteError, setDeleteError] = useState('');
 
     const allCategories = Array.from(new Set([
         ...(systemSettings.contractorCategories || []),
@@ -44,35 +46,24 @@ const ContractorList: React.FC = () => {
         await updateContractor({ ...c, isPreferred: !c.isPreferred });
     };
 
-    const handleDelete = async (e: React.MouseEvent, id: string, name: string) => {
+    const handleDelete = (e: React.MouseEvent, contractor: Contractor) => {
         e.preventDefault();
         e.stopPropagation();
+        if (!contractor.id) return;
+        setDeleteError('');
+        setDeleteTarget(contractor);
+    };
 
-        if (!id) {
-            alert("Error: Contractor ID is missing.");
-            return;
-        }
-
-        if (window.confirm(`Permanently remove "${name}" from the system?`)) {
-            setDeletingIds(prev => {
-                const next = new Set(prev);
-                next.add(id);
-                return next;
-            });
-            
-            try {
-                console.log(`Initiating delete for contractor ID: ${id}`);
-                await deleteContractor(id);
-            } catch (err: any) {
-                console.error("Delete operation failed in UI:", err);
-                alert(`Critical Error: Could not delete ${name}.\n\nReason: ${err.message}`);
-            } finally {
-                setDeletingIds(prev => {
-                    const next = new Set(prev);
-                    next.delete(id);
-                    return next;
-                });
-            }
+    const handleConfirmDelete = async () => {
+        if (!deleteTarget) return;
+        setDeletingIds(prev => new Set(prev).add(deleteTarget.id));
+        try {
+            await deleteContractor(deleteTarget.id);
+            setDeleteTarget(null);
+        } catch (err: any) {
+            setDeleteError(err.message || 'Delete failed. Please try again.');
+        } finally {
+            setDeletingIds(prev => { const next = new Set(prev); next.delete(deleteTarget.id); return next; });
         }
     };
 
@@ -224,7 +215,7 @@ const ContractorList: React.FC = () => {
                                                     <Edit2 size={16} />
                                                 </button>
                                                 <button
-                                                    onClick={(e) => handleDelete(e, c.id, c.name)}
+                                                    onClick={(e) => handleDelete(e, c)}
                                                     disabled={isDeleting}
                                                     className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition-colors disabled:opacity-30"
                                                     title="Delete"
@@ -274,6 +265,37 @@ const ContractorList: React.FC = () => {
                     onSave={handleSaveContractor}
                     categories={systemSettings.contractorCategories || []}
                 />
+            )}
+
+            {deleteTarget && (
+                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setDeleteTarget(null)}>
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-sm overflow-hidden" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+                            <div className="p-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600"><Trash2 size={16} /></div>
+                            <div className="flex-1 min-w-0">
+                                <div className="font-bold text-slate-800 dark:text-white text-sm">Remove Contractor</div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{deleteTarget.name}</div>
+                            </div>
+                            <button onClick={() => setDeleteTarget(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"><X size={16} /></button>
+                        </div>
+                        <div className="p-5 space-y-3">
+                            {getCoverageCount(deleteTarget) > 0 && (
+                                <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 text-amber-700 dark:text-amber-400 text-xs">
+                                    <AlertCircle size={14} className="flex-shrink-0 mt-0.5" />
+                                    <span>This contractor is linked to <strong>{getCoverageCount(deleteTarget)}</strong> complex{getCoverageCount(deleteTarget) !== 1 ? 'es' : ''}. Removing them will clear those links.</span>
+                                </div>
+                            )}
+                            <p className="text-sm text-slate-600 dark:text-slate-400">Permanently remove <strong className="text-slate-800 dark:text-white">{deleteTarget.name}</strong> from the system? This cannot be undone.</p>
+                            {deleteError && <p className="text-xs text-red-600 dark:text-red-400">{deleteError}</p>}
+                            <div className="flex gap-2 pt-1">
+                                <button onClick={() => setDeleteTarget(null)} className="flex-1 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Cancel</button>
+                                <button onClick={handleConfirmDelete} disabled={deletingIds.has(deleteTarget.id)} className="flex-1 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold transition-colors disabled:opacity-50">
+                                    {deletingIds.has(deleteTarget.id) ? 'Removing…' : 'Yes, Remove'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     );

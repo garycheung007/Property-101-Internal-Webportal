@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { Navigate } from 'react-router-dom';
 import { DollarSign, TrendingUp, Download } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
@@ -11,7 +12,11 @@ const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1'
 const Financials: React.FC = () => {
     const { user } = useAuth();
     const { complexes, loading } = useData();
+    const { theme } = useTheme();
     const [chartView, setChartView] = useState<'revenue' | 'complexes' | 'units' | 'meetings'>('revenue');
+    const tooltipStyle = theme === 'dark'
+        ? { borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.3)', backgroundColor: '#1e293b', color: '#fff' }
+        : { borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.08)', backgroundColor: '#ffffff', color: '#1e293b' };
 
     if (!user) return <Navigate to="/" replace />;
 
@@ -157,9 +162,7 @@ const Financials: React.FC = () => {
                             <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 10}} tickFormatter={activeChart.yFmt} />
                             <Tooltip
                                 cursor={{fill: 'rgba(241, 245, 249, 0.1)'}}
-                                contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', backgroundColor: '#1e293b', color: '#fff' }}
-                                labelStyle={{ color: '#fff' }}
-                                itemStyle={{ color: '#fff' }}
+                                contentStyle={tooltipStyle}
                                 formatter={(value) => activeChart.ttFmt(Number(value))}
                             />
                             <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={50}>

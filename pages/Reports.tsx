@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useData } from '../contexts/DataContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { TrendingUp, Users, Building, DollarSign, Download, FileSpreadsheet, Filter, Clock } from 'lucide-react';
 
@@ -33,8 +34,12 @@ const MultiLineTick = (props: any) => {
 
 const Reports: React.FC = () => {
     const { complexes, managers } = useData();
+    const { theme } = useTheme();
     const activeComplexes = complexes.filter(c => !c.isArchived);
     const [selectedManagerForReport, setSelectedManagerForReport] = useState<string>('');
+    const tooltipStyle = theme === 'dark'
+        ? { borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.3)', backgroundColor: '#1e293b', color: '#fff' }
+        : { borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.08)', backgroundColor: '#ffffff', color: '#1e293b' };
 
     // General Stats Calculation (Excluding fees)
     const stats = useMemo(() => {
@@ -76,11 +81,13 @@ const Reports: React.FC = () => {
             if (!managerMap[manager]) {
                 managerMap[manager] = { name: manager, totalMeetings: 0, agms: 0, committee: 0 };
             }
-            
             const contractedCommittee = bc.numberOfCommitteeMeetings || 0;
-            managerMap[manager].agms += 1; // Default 1 AGM
+            const thisYear = new Date().getFullYear().toString();
+            const actualAgms = (bc.meetings || []).filter(m => m.type !== 'Committee' && m.date?.startsWith(thisYear)).length;
+            const agmCount = actualAgms > 0 ? actualAgms : 1; // fall back to 1 if no meetings entered yet
+            managerMap[manager].agms += agmCount;
             managerMap[manager].committee += contractedCommittee;
-            managerMap[manager].totalMeetings += (1 + contractedCommittee);
+            managerMap[manager].totalMeetings += (agmCount + contractedCommittee);
         });
 
         return Object.values(managerMap).sort((a, b) => b.totalMeetings - a.totalMeetings);
@@ -247,9 +254,9 @@ const Reports: React.FC = () => {
                                     tick={<MultiLineTick />} 
                                 />
                                 <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
-                                <Tooltip 
+                                <Tooltip
                                     cursor={{fill: 'rgba(241, 245, 249, 0.1)'}}
-                                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', backgroundColor: '#1e293b', color: '#fff' }}
+                                    contentStyle={tooltipStyle}
                                     formatter={(value: number) => [value, 'Complexes Managed']}
                                 />
                                 <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={60}>
@@ -278,9 +285,9 @@ const Reports: React.FC = () => {
                                     tick={<MultiLineTick />} 
                                 />
                                 <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
-                                <Tooltip 
+                                <Tooltip
                                     cursor={{fill: 'rgba(241, 245, 249, 0.1)'}}
-                                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', backgroundColor: '#1e293b', color: '#fff' }}
+                                    contentStyle={tooltipStyle}
                                     formatter={(value: number, name: string) => {
                                         if (name === 'totalMeetings') return [value, 'Meetings Per Year'];
                                         return [value, name];
