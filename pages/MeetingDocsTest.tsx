@@ -163,6 +163,7 @@ const MeetingDocsTest: React.FC = () => {
   const [emailBody, setEmailBody] = useState('');
   const [emailCopied, setEmailCopied] = useState(false);
   const [pendingDownload, setPendingDownload] = useState<{ key: TemplateKey; format: 'docx' | 'pdf' } | null>(null);
+  const [downloadMsg, setDownloadMsg] = useState<string | null>(null);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -295,7 +296,7 @@ const MeetingDocsTest: React.FC = () => {
     const prefix = isIsoc ? 'IS' : 'BC';
     const filename = `${prefix} ${selectedComplex.bcNumber} ${selectedComplex.name}${datePart} ${docLabel}.docx`;
     const rawBuffer = await resolveTemplate(tpl).catch(() => null);
-    if (!rawBuffer) { alert('Could not load template file.'); return; }
+    if (!rawBuffer) { setDownloadMsg('Could not load template file. Please re-upload the template in Admin → Templates.'); return; }
     try {
       const sigUrl = assignedManager?.signatureUrl || '';
       const imageModule = new ImageModule({
@@ -326,19 +327,16 @@ const MeetingDocsTest: React.FC = () => {
       a.click();
       URL.revokeObjectURL(a.href);
     } catch (err: any) {
-      // Docxtemplater failed (likely merge tags inside shapes) — fall back to raw download
-      if (err?.properties?.errors || err?.properties?.id) {
-        console.warn('Template merge failed, downloading raw file:', err.properties?.errors);
-        const blob = new Blob([rawBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = filename;
-        a.click();
-        URL.revokeObjectURL(a.href);
-        alert('Downloaded without merging — this template has merge tags inside shapes which cannot be auto-filled. The file is still usable.');
-      } else {
-        alert('Word export failed. Make sure the template uses {{Tag}} placeholders (not «Tag»).');
-      }
+      // Any error — fall back to downloading the raw template file
+      console.warn('Template merge failed, falling back to raw download. Error:', err?.message, err?.properties);
+      const blob = new Blob([rawBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      setDownloadMsg('Downloaded without merging — merge tags in this template could not be auto-filled (shapes are not supported). The file is usable.');
+      setTimeout(() => setDownloadMsg(null), 6000);
     }
   };
 
@@ -741,6 +739,17 @@ const MeetingDocsTest: React.FC = () => {
             </button>
           </div>
         </div>
+      </div>
+    )}
+
+    {/* Download fallback toast */}
+    {downloadMsg && (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-start gap-3 max-w-md w-full mx-4 bg-amber-50 dark:bg-amber-900/80 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 rounded-xl shadow-lg px-4 py-3">
+        <AlertTriangle size={16} className="flex-shrink-0 mt-0.5 text-amber-500" />
+        <p className="text-sm flex-1">{downloadMsg}</p>
+        <button onClick={() => setDownloadMsg(null)} className="text-amber-400 hover:text-amber-600 dark:hover:text-amber-200 flex-shrink-0">
+          <X size={14} />
+        </button>
       </div>
     )}
 
