@@ -99,6 +99,11 @@ const resolveTemplate = async (tpl: TemplateFileRecord): Promise<ArrayBuffer> =>
     return await getBytes(ref(storage, tpl.storagePath));
   }
   if (tpl.storageUrl) {
+    try {
+      const url = new URL(tpl.storageUrl);
+      const match = url.pathname.match(/\/v0\/b\/[^/]+\/o\/(.+)/);
+      if (match) return await getBytes(ref(storage, decodeURIComponent(match[1])));
+    } catch {}
     const res = await fetch(tpl.storageUrl);
     return res.arrayBuffer();
   }
