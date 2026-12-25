@@ -414,7 +414,8 @@ export interface Reminder {
 export interface TemplateFileRecord {
   name: string;
   data?: string; // base64-encoded .docx content (legacy)
-  storageUrl?: string; // Firebase Storage download URL
+  storageUrl?: string; // Firebase Storage download URL (legacy fetch)
+  storagePath?: string; // Firebase Storage path for SDK access (preferred)
   uploadedAt: string;
 }
 

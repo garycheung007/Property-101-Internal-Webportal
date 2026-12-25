@@ -5,7 +5,8 @@ import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
 import ImageModule from 'docxtemplater-image-module-free';
 import { FlaskConical, Download, Loader2, Eye, X, Mail, Copy, Check, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { db } from '../firebase';
+import { db, storage } from '../firebase';
+import { ref, getBytes } from 'firebase/storage';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { BodyCorporate, Meeting, TemplateFileRecord } from '../types';
@@ -94,6 +95,9 @@ const toArrayBuffer = (base64: string): ArrayBuffer => {
 };
 
 const resolveTemplate = async (tpl: TemplateFileRecord): Promise<ArrayBuffer> => {
+  if (tpl.storagePath) {
+    return await getBytes(ref(storage, tpl.storagePath));
+  }
   if (tpl.storageUrl) {
     const res = await fetch(tpl.storageUrl);
     return res.arrayBuffer();

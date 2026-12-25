@@ -465,10 +465,11 @@ const AdminPanel: React.FC = () => {
     const handleDocxUpload = async (key: string, file: File) => {
         setUploadingDocx(key);
         try {
-            const storageRef = ref(storage, `templates/${key}/${file.name}`);
+            const storagePath = `templates/${key}/${file.name}`;
+            const storageRef = ref(storage, storagePath);
             await uploadBytes(storageRef, file);
             const storageUrl = await getDownloadURL(storageRef);
-            const record: TemplateFileRecord = { name: file.name, storageUrl, uploadedAt: new Date().toISOString() };
+            const record: TemplateFileRecord = { name: file.name, storageUrl, storagePath, uploadedAt: new Date().toISOString() };
             await setDoc(doc(db, 'templates_v2', key), record);
             setDocxTemplates(prev => ({ ...prev, [key]: record }));
             showToast('Template uploaded.', 'success');
