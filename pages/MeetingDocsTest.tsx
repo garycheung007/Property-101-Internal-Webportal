@@ -281,6 +281,16 @@ const MeetingDocsTest: React.FC = () => {
   const handleDownloadDocx = async (key: TemplateKey) => {
     const tpl = templates[key];
     if (!tpl || !selectedComplex) return;
+    const meetingType = selectedMeeting?.type || 'AGM';
+    const meetingDate = selectedMeeting?.date
+      ? new Date(selectedMeeting.date + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' })
+      : '';
+    const docLabel = DOC_LABELS[key];
+    const datePart = meetingDate ? ` - ${meetingType} ${meetingDate}` : '';
+    const prefix = isIsoc ? 'IS' : 'BC';
+    const filename = `${prefix} ${selectedComplex.bcNumber} ${selectedComplex.name}${datePart} ${docLabel}.docx`;
+    const rawBuffer = await resolveTemplate(tpl).catch(() => null);
+    if (!rawBuffer) { alert('Could not load template file.'); return; }
     try {
       const sigUrl = assignedManager?.signatureUrl || '';
       const imageModule = new ImageModule({
@@ -292,7 +302,7 @@ const MeetingDocsTest: React.FC = () => {
         },
         getSize: () => [200, 70],
       });
-      const zip = new PizZip(await resolveTemplate(tpl));
+      const zip = new PizZip(rawBuffer);
       const docTpl = new Docxtemplater(zip, {
         paragraphLoop: true,
         linebreaks: true,
@@ -307,18 +317,23 @@ const MeetingDocsTest: React.FC = () => {
       });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(out as Blob);
-      const meetingType = selectedMeeting?.type || 'AGM';
-      const meetingDate = selectedMeeting?.date
-        ? new Date(selectedMeeting.date + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' })
-        : '';
-      const docLabel = DOC_LABELS[key];
-      const datePart = meetingDate ? ` - ${meetingType} ${meetingDate}` : '';
-      const prefix = isIsoc ? 'IS' : 'BC';
-      a.download = `${prefix} ${selectedComplex.bcNumber} ${selectedComplex.name}${datePart} ${docLabel}.docx`;
+      a.download = filename;
       a.click();
       URL.revokeObjectURL(a.href);
-    } catch {
-      alert('Word export failed. Make sure the template uses {{Tag}} placeholders (not «Tag»).');
+    } catch (err: any) {
+      // Docxtemplater failed (likely merge tags inside shapes) — fall back to raw download
+      if (err?.properties?.errors || err?.properties?.id) {
+        console.warn('Template merge failed, downloading raw file:', err.properties?.errors);
+        const blob = new Blob([rawBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        alert('Downloaded without merging — this template has merge tags inside shapes which cannot be auto-filled. The file is still usable.');
+      } else {
+        alert('Word export failed. Make sure the template uses {{Tag}} placeholders (not «Tag»).');
+      }
     }
   };
 
