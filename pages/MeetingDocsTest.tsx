@@ -96,7 +96,11 @@ const toArrayBuffer = (base64: string): ArrayBuffer => {
 
 const resolveTemplate = async (tpl: TemplateFileRecord): Promise<ArrayBuffer> => {
   if (tpl.storagePath) {
-    return await getBytes(ref(storage, tpl.storagePath));
+    try {
+      return await getBytes(ref(storage, tpl.storagePath));
+    } catch {
+      // fall through to storageUrl fetch
+    }
   }
   if (tpl.storageUrl) {
     try {
