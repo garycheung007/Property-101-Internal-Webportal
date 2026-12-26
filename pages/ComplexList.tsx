@@ -1445,46 +1445,79 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         </div>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             {(form.levyDueDateSchedule || []).map((entry, idx) => (
-                                                <div key={idx} className="flex items-center gap-2 border dark:border-slate-700 rounded-xl px-3 py-2">
-                                                    <span className="text-[11px] font-bold text-slate-400 w-16 shrink-0">Instal. {idx + 1}</span>
-                                                    <input
-                                                        type="number"
-                                                        min={1}
-                                                        max={31}
-                                                        title="Changing this day updates all instalments"
-                                                        className="w-12 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 text-center"
-                                                        value={entry.day}
-                                                        onChange={e => {
-                                                            const day = parseInt(e.target.value) || 1;
-                                                            setForm({ ...form, levyDueDateSchedule: (form.levyDueDateSchedule || []).map(en => ({ ...en, day })) });
-                                                        }}
-                                                    />
-                                                    <select
-                                                        className="flex-1 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500"
-                                                        value={entry.month}
-                                                        onChange={e => {
-                                                            const schedule = [...(form.levyDueDateSchedule || [])];
-                                                            schedule[idx] = { ...schedule[idx], month: parseInt(e.target.value) };
-                                                            setForm({ ...form, levyDueDateSchedule: schedule });
-                                                        }}
-                                                    >
-                                                        {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, mi) => (
-                                                            <option key={mi + 1} value={mi + 1}>{m}</option>
-                                                        ))}
-                                                    </select>
-                                                    <input
-                                                        type="number"
-                                                        min={2020}
-                                                        max={2099}
-                                                        className="w-16 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 text-center"
-                                                        value={entry.year ?? new Date().getFullYear()}
-                                                        onChange={e => {
-                                                            const schedule = [...(form.levyDueDateSchedule || [])];
-                                                            const yr = parseInt(e.target.value);
-                                                            schedule[idx] = { ...schedule[idx], year: yr >= 2020 ? yr : undefined };
-                                                            setForm({ ...form, levyDueDateSchedule: schedule });
-                                                        }}
-                                                    />
+                                                <div key={idx} className="border dark:border-slate-700 rounded-xl px-3 py-2 space-y-2">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="text-[11px] font-bold text-slate-400 w-16 shrink-0">Instal. {idx + 1}</span>
+                                                        <input
+                                                            type="number"
+                                                            min={1}
+                                                            max={31}
+                                                            title="Changing this day updates all instalments"
+                                                            className="w-12 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 text-center"
+                                                            value={entry.day}
+                                                            onChange={e => {
+                                                                const day = parseInt(e.target.value) || 1;
+                                                                setForm({ ...form, levyDueDateSchedule: (form.levyDueDateSchedule || []).map(en => ({ ...en, day })) });
+                                                            }}
+                                                        />
+                                                        <select
+                                                            className="flex-1 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500"
+                                                            value={entry.month}
+                                                            onChange={e => {
+                                                                const schedule = [...(form.levyDueDateSchedule || [])];
+                                                                schedule[idx] = { ...schedule[idx], month: parseInt(e.target.value) };
+                                                                setForm({ ...form, levyDueDateSchedule: schedule });
+                                                            }}
+                                                        >
+                                                            {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, mi) => (
+                                                                <option key={mi + 1} value={mi + 1}>{m}</option>
+                                                            ))}
+                                                        </select>
+                                                        <input
+                                                            type="number"
+                                                            min={2020}
+                                                            max={2099}
+                                                            className="w-16 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 text-center"
+                                                            value={entry.year ?? new Date().getFullYear()}
+                                                            onChange={e => {
+                                                                const schedule = [...(form.levyDueDateSchedule || [])];
+                                                                const yr = parseInt(e.target.value);
+                                                                schedule[idx] = { ...schedule[idx], year: yr >= 2020 ? yr : undefined };
+                                                                setForm({ ...form, levyDueDateSchedule: schedule });
+                                                            }}
+                                                        />
+                                                    </div>
+                                                    <div className="flex items-center gap-2 pl-[72px]">
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Label (optional, e.g. Interim Levy)"
+                                                            className="flex-1 border dark:border-slate-700 dark:bg-slate-800/60 dark:text-white rounded-lg p-1.5 text-xs outline-none focus:ring-1 focus:ring-pink-500 placeholder:text-slate-400"
+                                                            value={entry.label || ''}
+                                                            onChange={e => {
+                                                                const schedule = [...(form.levyDueDateSchedule || [])];
+                                                                schedule[idx] = { ...schedule[idx], label: e.target.value || undefined };
+                                                                setForm({ ...form, levyDueDateSchedule: schedule });
+                                                            }}
+                                                        />
+                                                        <div className="flex items-center gap-1 shrink-0">
+                                                            <span className="text-[10px] text-slate-400">$</span>
+                                                            <input
+                                                                type="number"
+                                                                min={0}
+                                                                step={0.01}
+                                                                placeholder="Auto"
+                                                                title="Override amount for this instalment. Leave blank to split from approved budget equally."
+                                                                className="w-24 border dark:border-slate-700 dark:bg-slate-800/60 dark:text-white rounded-lg p-1.5 text-xs outline-none focus:ring-1 focus:ring-pink-500 text-right placeholder:text-slate-400"
+                                                                value={entry.amount ?? ''}
+                                                                onChange={e => {
+                                                                    const schedule = [...(form.levyDueDateSchedule || [])];
+                                                                    const amt = parseFloat(e.target.value);
+                                                                    schedule[idx] = { ...schedule[idx], amount: isNaN(amt) ? undefined : amt };
+                                                                    setForm({ ...form, levyDueDateSchedule: schedule });
+                                                                }}
+                                                            />
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             ))}
                                         </div>
@@ -1492,6 +1525,74 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 )}
                             </div>
                         </div>
+
+                        {/* Insurance Levy Configuration — IS complexes only */}
+                        {form.type === 'Incorporated Society' && (
+                        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
+                            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                <ShieldCheck size={16} className="text-pink-600" /> Insurance Levy Configuration
+                            </h3>
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Insurance levied separately?</p>
+                                    <p className="text-xs text-slate-400 mt-0.5">Enable if the insurance portion of the annual levy is split differently from the operating levy</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setForm(f => ({ ...f, levyInsuranceSeparate: !f.levyInsuranceSeparate, levyInsuranceBudget: f.levyInsuranceSeparate ? undefined : f.levyInsuranceBudget, levyInsuranceSplitMethod: f.levyInsuranceSeparate ? undefined : (f.levyInsuranceSplitMethod || 'equal') }))}
+                                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${form.levyInsuranceSeparate ? 'bg-pink-500' : 'bg-slate-200 dark:bg-slate-700'}`}
+                                >
+                                    <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${form.levyInsuranceSeparate ? 'translate-x-6' : 'translate-x-1'}`} />
+                                </button>
+                            </div>
+                            {form.levyInsuranceSeparate && (
+                                <div className="space-y-4 pt-2 border-t dark:border-slate-800">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Insurance Budget ($)</label>
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                step={0.01}
+                                                placeholder="e.g. 45000.00"
+                                                className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500"
+                                                value={form.levyInsuranceBudget ?? ''}
+                                                onChange={e => {
+                                                    const v = parseFloat(e.target.value);
+                                                    setForm(f => ({ ...f, levyInsuranceBudget: isNaN(v) ? undefined : v }));
+                                                }}
+                                            />
+                                            <p className="text-[10px] text-slate-400 mt-1">The portion of the total annual budget that covers insurance</p>
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Insurance Split Method</label>
+                                            <select
+                                                className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500"
+                                                value={form.levyInsuranceSplitMethod || 'equal'}
+                                                onChange={e => setForm(f => ({ ...f, levyInsuranceSplitMethod: e.target.value as 'equal' | 'utility_interest' }))}
+                                            >
+                                                <option value="equal">Equal per unit</option>
+                                                <option value="utility_interest">By utility interest (Unit Register)</option>
+                                            </select>
+                                            <p className="text-[10px] text-slate-400 mt-1">
+                                                {form.levyInsuranceSplitMethod === 'utility_interest'
+                                                    ? 'Requires Unit Register to be populated with utility interest values'
+                                                    : 'Insurance budget divided equally across all units'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    {form.levyInsuranceBudget != null && form.units && (
+                                        <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+                                            {form.levyInsuranceSplitMethod === 'utility_interest'
+                                                ? 'Insurance levy per unit will be calculated from Unit Register utility interest when generating CPL documents.'
+                                                : `Equal split: $${(form.levyInsuranceBudget / Number(form.units)).toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} insurance levy per unit`}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                        )}
+
                         {/* Debt Collection History */}
                         {(form.levyDueDateSchedule || []).length > 0 && (
                         <div>

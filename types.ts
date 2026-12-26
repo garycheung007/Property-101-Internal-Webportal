@@ -288,7 +288,10 @@ export interface BodyCorporate {
   bcAccountNumber?: string;
   levyInstalments?: string;
   levyDueDates?: string;
-  levyDueDateSchedule?: Array<{ month: number; day: number; year?: number }>;
+  levyDueDateSchedule?: Array<{ month: number; day: number; year?: number; amount?: number; label?: string }>;
+  levyInsuranceSeparate?: boolean;
+  levyInsuranceBudget?: number;
+  levyInsuranceSplitMethod?: 'equal' | 'utility_interest';
   debtCollectionReminderDays?: number;
 
   notes?: string;
