@@ -21,14 +21,14 @@ const Financials: React.FC = () => {
     if (!user) return <Navigate to="/" replace />;
 
     const activeComplexes = complexes.filter(c => !c.isArchived);
-    const totalFees = activeComplexes.reduce((acc, c) => acc + (c.managementFee || 0), 0);
+    const totalFees = activeComplexes.reduce((acc, c) => acc + (Number(c.managementFee) || 0), 0);
     const averageFee = totalFees / (activeComplexes.length || 1);
 
     const revenueByManager = (() => {
         const map: Record<string, number> = {};
         activeComplexes.forEach(c => {
             const m = c.managerName || 'Unassigned';
-            map[m] = (map[m] || 0) + (c.managementFee || 0);
+            map[m] = (map[m] || 0) + (Number(c.managementFee) || 0);
         });
         return Object.entries(map)
             .map(([name, fee]) => ({ name, fee }))
@@ -45,7 +45,7 @@ const Financials: React.FC = () => {
 
     const unitsByManager = (() => {
         const map: Record<string, number> = {};
-        activeComplexes.forEach(c => { const m = c.managerName || 'Unassigned'; map[m] = (map[m] || 0) + (c.units || 0); });
+        activeComplexes.forEach(c => { const m = c.managerName || 'Unassigned'; map[m] = (map[m] || 0) + (Number(c.units) || 0); });
         return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
     })();
 
@@ -75,7 +75,7 @@ const Financials: React.FC = () => {
             `"${c.name}"`, 
             `"${c.managerName || 'Unassigned'}"`, 
             c.units.toString(), 
-            (c.managementFee || 0).toFixed(2), 
+            (Number(c.managementFee) || 0).toFixed(2),
             `"${c.financialYearEnd || ''}"`
         ]);
         const csvContent = "data:text/csv;charset=utf-8," + headers.join(",") + "\n" + rows.map(e => e.join(",")).join("\n");
@@ -192,7 +192,7 @@ const Financials: React.FC = () => {
                             </tr>
                         </thead>
                         <tbody className="divide-y dark:divide-slate-800">
-                            {activeComplexes.sort((a, b) => (b.managementFee || 0) - (a.managementFee || 0)).map((bc) => (
+                            {activeComplexes.sort((a, b) => (Number(b.managementFee) || 0) - (Number(a.managementFee) || 0)).map((bc) => (
                                 <tr key={bc.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
                                     <td className="px-6 py-4 font-mono text-xs">{bc.bcNumber}</td>
                                     <td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{bc.name}</td>
@@ -200,7 +200,7 @@ const Financials: React.FC = () => {
                                         <span className="px-2 py-1 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded text-[10px] font-bold uppercase tracking-tight">{bc.managerName || 'Unassigned'}</span>
                                     </td>
                                     <td className="px-6 py-4 text-right font-mono font-bold text-emerald-600">
-                                        ${(bc.managementFee || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        ${(Number(bc.managementFee) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </td>
                                 </tr>
                             ))}
