@@ -131,7 +131,7 @@ const DisclosureGenerator: React.FC = () => {
   const [lawyerAddress, setLawyerAddress] = useState<string>('');
   const [lawyerEmail, setLawyerEmail] = useState<string>('');
   const [instalmentAmount, setInstalmentAmount] = useState<string>('');
-  const [levyOutstanding, setLevyOutstanding] = useState<string>('');
+  const [outstandingItems, setOutstandingItems] = useState<Array<{description: string; amount: string}>>([]);
   const [legalProceedings, setLegalProceedings] = useState<boolean>(false);
   const [ruleChangeAfterS146, setRuleChangeAfterS146] = useState(false);
   const [pcdsPreparationDate, setPcdsPreparationDate] = useState('');
@@ -168,6 +168,12 @@ const DisclosureGenerator: React.FC = () => {
   const _wdesc = (selectedComplex?.waterRateDescription || '').toLowerCase();
   const isBcOnCharged = (_wdesc.includes('on-charged') || _wdesc.includes('on charged')) &&
     !_wdesc.includes('utility agent') && !_wdesc.includes('third party');
+  const levyHint = selectedComplex?.approvedBudget && selectedComplex?.units
+    ? `= $${(Number(selectedComplex.approvedBudget) / Number(selectedComplex.units)).toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (budget ÷ units)`
+    : null;
+  const missingInstallmentYear = (selectedComplex?.levyDueDateSchedule || []).some(e => !e.year);
+  const outstandingTotal = outstandingItems.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
+
   const filteredComplexes = complexSearch
     ? complexes.filter(c => c.name.toLowerCase().includes(complexSearch.toLowerCase()) || c.bcNumber.toLowerCase().includes(complexSearch.toLowerCase()))
     : complexes;
@@ -193,7 +199,7 @@ const DisclosureGenerator: React.FC = () => {
     setLawyerAddress('');
     setLawyerEmail('');
     setInstalmentAmount('');
-    setLevyOutstanding('');
+    setOutstandingItems([]);
     setLegalProceedings(false);
     setRuleChangeAfterS146(false);
     setPcdsPreparationDate('');
@@ -220,7 +226,7 @@ const DisclosureGenerator: React.FC = () => {
     return `${brk.name} (${brk.email || 'info@prop101.co.nz'})`;
   };
 
-  const buildMergeData = (): Record<string, string> => {
+  const buildMergeData = (): Record<string, unknown> => {
     if (!selectedComplex) return {};
     const fyDates = deriveFyDates(selectedComplex.financialYearStart || '1 April', selectedComplex.financialYearEnd || '31 March');
     const remediationText = selectedComplex.remedialWorkDone
@@ -294,7 +300,7 @@ const DisclosureGenerator: React.FC = () => {
         return selectedComplex.levyDueDates || '[Due Dates]';
       })(),
       instalmentAmount:     formatNZD(instalmentAmount, '[Instalment Amount]'),
-      levyOutstanding:      formatNZD(levyOutstanding, '[Outstanding Amount]'),
+      levyOutstanding:      outstandingTotal > 0 ? `$${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '[Outstanding Amount]',
       legalProceedings:     legalProceedings ? 'has been' : 'has not been',
       ruleChangeAfterS146:  ruleChangeAfterS146 ? 'have' : 'have not',
       meteredCharges:       isBcOnCharged ? 'are' : 'are not',
@@ -357,6 +363,10 @@ const DisclosureGenerator: React.FC = () => {
       Last_Water_Meter_Reading: vals.lastWaterMeterReading,
       Last_Water_Charge: vals.lastWaterCharge,
       Invoice_Amount: vals.invoiceAmount,
+      Outstanding_Items: outstandingItems.map((item, idx) => {
+        const roman = ['i','ii','iii','iv','v','vi','vii','viii','ix','x'];
+        return { Index: `(${roman[idx] ?? String(idx + 1)})`, Description: item.description || '', Amount: formatNZD(item.amount, '') };
+      }),
       // lowercase_underscore (matches old HTML template tag names)
       bc_name: vals.bcName, bc_number: vals.bcNumber, address: vals.bcAddress,
       current_date: vals.currentDate, unit_number: vals.unitNumber, unit_levy: vals.unitLevy,
@@ -384,6 +394,10 @@ const DisclosureGenerator: React.FC = () => {
       bc_account_name: vals.bcAccountName, bc_account_number: vals.bcAccountNumber,
       levy_instalments: vals.levyInstalments, levy_due_dates: vals.levyDueDates,
       instalment_amount: vals.instalmentAmount, levy_outstanding: vals.levyOutstanding,
+      outstanding_items: outstandingItems.map((item, idx) => {
+        const roman = ['i','ii','iii','iv','v','vi','vii','viii','ix','x'];
+        return { index: `(${roman[idx] ?? String(idx + 1)})`, description: item.description || '', amount: formatNZD(item.amount, '') };
+      }),
       legal_proceedings: vals.legalProceedings,
       rule_change_after_s146_issued: vals.ruleChangeAfterS146,
       pcds_preparation_date: vals.pcdsPreparationDate,
@@ -441,7 +455,7 @@ const DisclosureGenerator: React.FC = () => {
       html = html.split('{{%Manager_Signature}}').join(sigHtml);
       html = html.split('{{Manager_Signature}}').join(sigHtml);
       html = html.replace(/\{\{[\s\S]*?\}\}/g, m => '{{' + m.slice(2, -2).replace(/<[^>]*>/g, '') + '}}');
-      Object.entries(data).forEach(([k, v]) => { html = html.split(`{{${k}}}`).join(v); });
+      Object.entries(data).forEach(([k, v]) => { if (typeof v === 'string') html = html.split(`{{${k}}}`).join(v); });
       setPreviewHtml(html);
     } catch (e) {
       console.error('Preview error:', e);
@@ -598,6 +612,7 @@ const DisclosureGenerator: React.FC = () => {
                 <div>
                   <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Annual Levy ($)</label>
                   <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 4500" value={unitLevy} onChange={e => setUnitLevy(e.target.value)} />
+                  {levyHint && <p className="text-[10px] text-slate-400 mt-0.5">{levyHint}</p>}
                 </div>
               </div>
               <div>
@@ -624,13 +639,29 @@ const DisclosureGenerator: React.FC = () => {
                     <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Lawyer Email</label>
                     <input type="email" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. jane@smithco.co.nz" value={lawyerEmail} onChange={e => setLawyerEmail(e.target.value)} />
                   </div>
+                  {missingInstallmentYear && (
+                    <div className="rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 p-2 text-xs text-amber-700 dark:text-amber-300">
+                      Warning: some levy instalment schedule entries are missing a year. Update the complex's Levy &amp; Debt tab before generating.
+                    </div>
+                  )}
                   <div className="pt-3 border-t dark:border-slate-800">
                     <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Instalment Amount ($)</label>
                     <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => setInstalmentAmount(e.target.value)} />
                   </div>
-                  <div>
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Levy Outstanding as at Date of Preparation ($)</label>
-                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 0" value={levyOutstanding} onChange={e => setLevyOutstanding(e.target.value)} />
+                  <div className="pt-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[8px] font-bold text-slate-500 uppercase">Outstanding Items</label>
+                      <button type="button" onClick={() => setOutstandingItems(prev => [...prev, { description: '', amount: '' }])} className="text-[10px] text-pink-500 hover:text-pink-700 font-medium">+ Add item</button>
+                    </div>
+                    {outstandingItems.length === 0 && <p className="text-[10px] text-slate-400">No outstanding items (total will show as $0.00)</p>}
+                    {outstandingItems.map((item, idx) => (
+                      <div key={idx} className="flex gap-2 mb-1 items-center">
+                        <input type="text" className="flex-1 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Description (e.g. Levy Instalment)" value={item.description} onChange={e => setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it))} />
+                        <input type="text" className="w-24 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Amount $" value={item.amount} onChange={e => setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it))} />
+                        <button type="button" onClick={() => setOutstandingItems(prev => prev.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-red-500 text-xs">✕</button>
+                      </div>
+                    ))}
+                    {outstandingItems.length > 0 && <p className="text-[10px] text-slate-500 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
                   </div>
                 </>
               )}
@@ -665,13 +696,29 @@ const DisclosureGenerator: React.FC = () => {
                     <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Lawyer Email</label>
                     <input type="email" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. jane@smithco.co.nz" value={lawyerEmail} onChange={e => setLawyerEmail(e.target.value)} />
                   </div>
+                  {missingInstallmentYear && (
+                    <div className="rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 p-2 text-xs text-amber-700 dark:text-amber-300">
+                      Warning: some levy instalment schedule entries are missing a year. Update the complex's Levy &amp; Debt tab before generating.
+                    </div>
+                  )}
                   <div className="pt-3 border-t dark:border-slate-800">
                     <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Instalment Amount ($)</label>
                     <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => setInstalmentAmount(e.target.value)} />
                   </div>
-                  <div>
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Levy Outstanding as at Date of Preparation ($)</label>
-                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 0" value={levyOutstanding} onChange={e => setLevyOutstanding(e.target.value)} />
+                  <div className="pt-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[8px] font-bold text-slate-500 uppercase">Outstanding Items</label>
+                      <button type="button" onClick={() => setOutstandingItems(prev => [...prev, { description: '', amount: '' }])} className="text-[10px] text-pink-500 hover:text-pink-700 font-medium">+ Add item</button>
+                    </div>
+                    {outstandingItems.length === 0 && <p className="text-[10px] text-slate-400">No outstanding items (total will show as $0.00)</p>}
+                    {outstandingItems.map((item, idx) => (
+                      <div key={idx} className="flex gap-2 mb-1 items-center">
+                        <input type="text" className="flex-1 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Description (e.g. Levy Instalment)" value={item.description} onChange={e => setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it))} />
+                        <input type="text" className="w-24 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Amount $" value={item.amount} onChange={e => setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it))} />
+                        <button type="button" onClick={() => setOutstandingItems(prev => prev.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-red-500 text-xs">✕</button>
+                      </div>
+                    ))}
+                    {outstandingItems.length > 0 && <p className="text-[10px] text-slate-500 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
                   </div>
                   <div className="pt-3 border-t dark:border-slate-800 grid grid-cols-2 gap-3">
                     <div>
