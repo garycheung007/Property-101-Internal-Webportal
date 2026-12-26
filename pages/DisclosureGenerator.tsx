@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
 import ImageModule from 'docxtemplater-image-module-free';
@@ -479,6 +479,13 @@ const DisclosureGenerator: React.FC = () => {
       a.download = `${bcNum} ${selectedComplex.name} – ${docType.toUpperCase()} Unit ${unitNumber || 'TBC'}.docx`;
       a.click();
       URL.revokeObjectURL(a.href);
+      if (selectedComplex?.id) {
+        try {
+          await updateDoc(doc(db, 'complexes', selectedComplex.id), {
+            disclosureLog: arrayUnion({ date: new Date().toISOString(), docType, unit: unitNumber || '', generatedBy: user?.name || '' }),
+          });
+        } catch {}
+      }
     } catch (e) {
       console.error('Word export error:', e);
       alert('Word export failed. Make sure the template uses {{Tag}} placeholders (not Word MERGEFIELD codes).');

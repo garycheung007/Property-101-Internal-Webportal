@@ -311,6 +311,8 @@ export interface BodyCorporate {
   onboardingProgress?: Record<string, OnboardingTaskProgress>;
   onboardingNotes?: OnboardingNote[];
 
+  disclosureLog?: Array<{ date: string; docType: string; unit: string; generatedBy: string }>;
+
   // AGM Cycle / Financial Year End workflow
   agmCycleYear?: number;
   agmCycleFinancialsNeededBy?: string;

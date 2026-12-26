@@ -103,7 +103,7 @@ const ComplexList: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<'active' | 'archived' | 'all'>('active');
   const hasInitializedFilter = useRef(false);
   const [selectedComplexId, setSelectedComplexId] = useState<string | null>(null);
-  const [initialModalTab, setInitialModalTab] = useState<'details' | 'settings' | 'insurance' | 'meetings' | 'disclosure' | 'logs' | 'conflict'>('details');
+  const [initialModalTab, setInitialModalTab] = useState<'details' | 'levy' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'>('details');
   const [showAddModal, setShowAddModal] = useState(false);
 
   const selectedComplex = complexes.find(c => c.id === selectedComplexId) || null;
@@ -126,7 +126,7 @@ const ComplexList: React.FC = () => {
     const tabParam = searchParams.get('tab');
     if (idParam) {
         setSelectedComplexId(idParam);
-        if (tabParam && ['details', 'settings', 'insurance', 'meetings', 'disclosure', 'logs', 'conflict'].includes(tabParam)) setInitialModalTab(tabParam as any);
+        if (tabParam && ['details', 'levy', 'insurance', 'meetings', 'compliance', 'disclosure', 'logs'].includes(tabParam)) setInitialModalTab(tabParam as any);
     }
   }, [searchParams]);
 
@@ -437,7 +437,7 @@ function buildMonthlySchedule(n: number, startMonth: number, day: number, startY
     });
 }
 
-const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (bc: BodyCorporate) => void; initialTab?: 'details' | 'settings' | 'insurance' | 'meetings' | 'disclosure' | 'logs' | 'conflict' }> = ({ complex, onClose, onSave, initialTab = 'details' }) => {
+const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (bc: BodyCorporate) => void; initialTab?: 'details' | 'levy' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs' }> = ({ complex, onClose, onSave, initialTab = 'details' }) => {
     const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded } = useData();
     const { user: currentUser } = useAuth();
     useEffect(() => { loadMeetings(); }, [loadMeetings]);
@@ -445,7 +445,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const [form, setForm] = useState<BodyCorporate>(complex);
     const [baseline, setBaseline] = useState<BodyCorporate>(complex);
     const [hasBuildingManager, setHasBuildingManager] = useState<boolean>(!!complex.buildingManagerName);
-    const [activeTab, setActiveTab] = useState<'details' | 'settings' | 'insurance' | 'meetings' | 'disclosure' | 'logs' | 'conflict'>(initialTab);
+    const [activeTab, setActiveTab] = useState<'details' | 'levy' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'>(initialTab);
     const [selectedConflictId, setSelectedConflictId] = useState<string | null>(null);
     const [conflictForm, setConflictForm] = useState<Partial<ConflictEntry>>({});
     const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
@@ -462,6 +462,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const [ltmpEditing, setLtmpEditing] = useState(false);
     const [portfolioEditing, setPortfolioEditing] = useState(false);
     const [complianceEditing, setComplianceEditing] = useState(false);
+    const [hsEditing, setHsEditing] = useState(false);
     const [bwofDraft, setBwofDraft] = useState<string>(complex.bwofExpiry || '');
     const bwofDraftRef = useRef<string>(complex.bwofExpiry || '');
     const [insurancePolicyEditing, setInsurancePolicyEditing] = useState(false);
@@ -969,13 +970,13 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                 <div className="flex border-b dark:border-slate-800 px-6 overflow-x-auto bg-white dark:bg-slate-900 transition-colors flex-shrink-0">
                     {([
-                        { id: 'details', label: 'Overview', icon: Building },
-                        { id: 'settings', label: 'Settings', icon: Settings2 },
-                        { id: 'insurance', label: 'Insurance', icon: ShieldCheck, alert: insuranceExpired },
+                        { id: 'details', label: 'Property', icon: Building },
                         { id: 'meetings', label: 'Meetings', icon: Calendar, count: upcomingMeetingsCount },
-                        { id: 'conflict', label: 'Conflicts', icon: ClipboardCheck },
-                        { id: 'disclosure', label: 'Statutory', icon: FileSignature },
-                        { id: 'logs', label: 'Activity', icon: History }
+                        { id: 'insurance', label: 'Insurance', icon: ShieldCheck, alert: insuranceExpired },
+                        { id: 'levy', label: 'Levy & Debt', icon: DollarSign },
+                        { id: 'compliance', label: 'Compliance', icon: ClipboardCheck },
+                        { id: 'disclosure', label: 'Disclosure', icon: FileSignature },
+                        { id: 'logs', label: 'History', icon: History }
                     ] as Array<{ id: string; label: string; icon: React.ElementType; alert?: boolean; count?: number }>).map(tab => {
                         const Icon = tab.icon;
                         return (
@@ -1157,9 +1158,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         </div>
                                     </div>
                                 )}
-                                <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-                                    {/* Portfolio — col-span-3 */}
-                                    <div className="lg:col-span-3 bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
+                                <div>
+                                    {/* Portfolio */}
+                                    <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
                                         <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
                                             <Building size={16} className="text-pink-600" /> Portfolio
                                             {portfolioEditing ? (
@@ -1298,46 +1299,6 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             </div>
                                         </div>
                                     </div>
-                                    {/* BWOF & Compliance — col-span-2 */}
-                                    <div className="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
-                                        <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
-                                            <Shield size={16} className="text-pink-600" /> BWOF & Compliance
-                                            {complianceEditing ? (
-                                                <button onClick={() => setComplianceEditing(false)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 uppercase tracking-wider transition-colors"><Check size={12} /> Done</button>
-                                            ) : (
-                                                <button onClick={() => setComplianceEditing(true)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors"><Pencil size={12} /> Edit</button>
-                                            )}
-                                        </h3>
-                                        <div className="space-y-4">
-                                            <div>
-                                                <div className="flex items-center justify-between mb-1">
-                                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest">BWOF Expiry Date</label>
-                                                    {complianceEditing && currentUser?.role === 'admin' && form.bwofExpiry && (
-                                                        <button type="button" onClick={handleBwofRemove} className="text-[10px] font-bold text-pink-500 hover:text-pink-700 dark:hover:text-pink-300 transition-colors">Remove</button>
-                                                    )}
-                                                </div>
-                                                {complianceEditing ? (
-                                                    <div className="relative">
-                                                        <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-                                                        <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm cursor-pointer" value={bwofDraft} onChange={e => { setBwofDraft(e.target.value); bwofDraftRef.current = e.target.value; }} onBlur={() => handleBwofDateChange(bwofDraftRef.current)} />
-                                                    </div>
-                                                ) : (
-                                                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.bwofExpiry ? formatDateNZ(form.bwofExpiry) : 'Not set'}</p>
-                                                )}
-                                            </div>
-                                            <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Compliance Company</label>
-                                                {complianceEditing ? (
-                                                    <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.complianceCompany || ''} onChange={e => setForm({...form, complianceCompany: e.target.value})}>
-                                                        <option value="">-- Choose Contractor --</option>
-                                                        {bwofCos.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
-                                                    </select>
-                                                ) : (
-                                                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.complianceCompany || '—'}</p>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
                                 </div>
                                 {/* Building Manager */}
                                 <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
@@ -1399,72 +1360,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 </div>
                             </div>
                         </div>
-                        {/* Debt Collection History */}
-                        {(form.levyDueDateSchedule || []).length > 0 && (
-                        <div>
-                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-[.14em] mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">Debt Collection</p>
-                            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border dark:border-slate-800 overflow-hidden">
-                                <div className="flex items-center justify-between px-5 py-3 border-b dark:border-slate-800 bg-red-50/50 dark:bg-red-950/10">
-                                    <h3 className="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase tracking-widest flex items-center gap-2">
-                                        <DollarSign size={13} /> Levy Debt Collection History
-                                    </h3>
-                                    <span className="text-[10px] text-slate-400">{form.levyInstalments || '?'} instalments/yr · Reminder: {form.debtCollectionReminderDays ?? 7}d after due</span>
-                                </div>
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-xs border-collapse">
-                                        <thead>
-                                            <tr className="border-b dark:border-slate-800">
-                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">#</th>
-                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Due Date</th>
-                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Status</th>
-                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Last Updated By</th>
-                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400">Note</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {(form.levyDueDateSchedule || []).map((entry, idx) => {
-                                                const yr = entry.year ?? new Date().getFullYear();
-                                                const dueDateStr = `${yr}-${String(entry.month).padStart(2,'0')}-${String(entry.day).padStart(2,'0')}`;
-                                                const dueDate = new Date(yr, entry.month - 1, entry.day);
-                                                const todayDate = new Date(); todayDate.setHours(0,0,0,0);
-                                                const daysOverdue = Math.ceil((todayDate.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
-                                                const instStatus = (form.levyInstalmentStatuses || []).find(s => s.dueDate === dueDateStr);
-                                                const statusCfg: Record<string, { label: string; cls: string }> = {
-                                                    new: { label: 'New', cls: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' },
-                                                    contacted: { label: 'Contacted', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400' },
-                                                    letter_sent: { label: 'Letter Sent', cls: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400' },
-                                                    resolved: { label: 'Resolved', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' },
-                                                    escalated: { label: 'Escalated', cls: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400' },
-                                                };
-                                                const sc = instStatus ? (statusCfg[instStatus.status] || statusCfg.new) : null;
-                                                return (
-                                                    <tr key={dueDateStr} className="border-b dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                                                        <td className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-200">#{idx + 1}</td>
-                                                        <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">{dueDate.toLocaleDateString('en-NZ')}</td>
-                                                        <td className="px-4 py-2.5">
-                                                            {sc ? (
-                                                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${sc.cls}`}>{sc.label}</span>
-                                                            ) : daysOverdue > 0 ? (
-                                                                <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400">{daysOverdue}d overdue</span>
-                                                            ) : (
-                                                                <span className="text-slate-400 text-[10px]">Not yet due</span>
-                                                            )}
-                                                        </td>
-                                                        <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400 whitespace-nowrap">{instStatus?.updatedBy || '—'}</td>
-                                                        <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400 max-w-[200px] truncate">{instStatus?.note || '—'}</td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-                        )}
                         </div>
                     )}
 
-                    {activeTab === 'settings' && (
+                    {activeTab === 'levy' && (
                         <div className="space-y-6">
                         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
                             <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
@@ -1593,49 +1492,65 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 )}
                             </div>
                         </div>
-                        {currentUser?.role === 'admin' && (
-                        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
-                            <div className="flex items-center justify-between border-b dark:border-slate-800 pb-3">
-                                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                                    <Calendar size={16} className="text-pink-600" /> Meeting Date Settings
-                                </h3>
-                                {form.meetingDateSettings && Object.values(form.meetingDateSettings).some(v => v !== undefined) && (
-                                    <button onClick={() => setForm(prev => ({ ...prev, meetingDateSettings: undefined }))} className="text-[10px] font-bold text-slate-400 hover:text-red-500 transition-colors uppercase tracking-widest">Reset to defaults</button>
-                                )}
-                            </div>
-                            <p className="text-xs text-slate-400">Override system defaults for this complex. Leave blank to use system defaults.</p>
-                            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                                {([
-                                    { key: 'noiPreferDays', label: 'NOI Preferred (days before)', hint: 'Notice of Intention — how many days before the meeting you aim to send the NOI. This sets your preferred send date.' },
-                                    { key: 'noiDeadlineDays', label: 'NOI Deadline (days before)', hint: 'Notice of Intention — the statutory minimum days before the meeting that the NOI must be sent. Used to calculate the legal deadline.' },
-                                    { key: 'nomPreferDays', label: 'NOM Preferred (days before)', hint: 'Notice of Meeting — how many days before the meeting you aim to send the NOM (agenda + papers).' },
-                                    { key: 'nomDeadlineDays', label: 'NOM Deadline (days before)', hint: 'Notice of Meeting — the statutory minimum days before the meeting that the NOM must be sent.' },
-                                    { key: 'minutesPreferDays', label: 'Minutes Preferred (days after)', hint: 'How many days after the meeting you aim to send the confirmed minutes to owners.' },
-                                    { key: 'minutesDeadlineDays', label: 'Minutes Deadline (days after)', hint: 'The maximum days after the meeting by which minutes must be distributed under the rules.' },
-                                ] as { key: keyof MeetingDateSettings; label: string; hint: string }[]).map(({ key, label, hint }) => {
-                                    const typeKey = form.type === 'Incorporated Society' ? 'rs' : 'bc';
-                                    const sysDefault = systemSettings.meetingDateSettings?.[typeKey]?.[key] ?? DEFAULT_MEETING_DATE_SETTINGS[typeKey][key];
-                                    return (
-                                        <div key={key}>
-                                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">{label}<FieldHint text={hint} /></label>
-                                            <input
-                                                type="number"
-                                                min={1}
-                                                placeholder={`${sysDefault} (default)`}
-                                                className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm"
-                                                value={form.meetingDateSettings?.[key] ?? ''}
-                                                onChange={e => {
-                                                    const val = e.target.value ? parseInt(e.target.value) : undefined;
-                                                    setForm(prev => {
-                                                        const updated = { ...(prev.meetingDateSettings || {}), [key]: val };
-                                                        const hasAny = Object.values(updated).some(v => v !== undefined);
-                                                        return { ...prev, meetingDateSettings: hasAny ? updated as Partial<MeetingDateSettings> : undefined };
-                                                    });
-                                                }}
-                                            />
-                                        </div>
-                                    );
-                                })}
+                        {/* Debt Collection History */}
+                        {(form.levyDueDateSchedule || []).length > 0 && (
+                        <div>
+                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-[.14em] mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">Debt Collection History</p>
+                            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border dark:border-slate-800 overflow-hidden">
+                                <div className="flex items-center justify-between px-5 py-3 border-b dark:border-slate-800 bg-red-50/50 dark:bg-red-950/10">
+                                    <h3 className="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase tracking-widest flex items-center gap-2">
+                                        <DollarSign size={13} /> Levy Debt Collection History
+                                    </h3>
+                                    <span className="text-[10px] text-slate-400">{form.levyInstalments || '?'} instalments/yr · Reminder: {form.debtCollectionReminderDays ?? 7}d after due</span>
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-xs border-collapse">
+                                        <thead>
+                                            <tr className="border-b dark:border-slate-800">
+                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">#</th>
+                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Due Date</th>
+                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Status</th>
+                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Last Updated By</th>
+                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400">Note</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {(form.levyDueDateSchedule || []).map((entry, idx) => {
+                                                const yr = entry.year ?? new Date().getFullYear();
+                                                const dueDateStr = `${yr}-${String(entry.month).padStart(2,'0')}-${String(entry.day).padStart(2,'0')}`;
+                                                const dueDate = new Date(yr, entry.month - 1, entry.day);
+                                                const todayDate = new Date(); todayDate.setHours(0,0,0,0);
+                                                const daysOverdue = Math.ceil((todayDate.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+                                                const instStatus = (form.levyInstalmentStatuses || []).find(s => s.dueDate === dueDateStr);
+                                                const statusCfg: Record<string, { label: string; cls: string }> = {
+                                                    new: { label: 'New', cls: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' },
+                                                    contacted: { label: 'Contacted', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400' },
+                                                    letter_sent: { label: 'Letter Sent', cls: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400' },
+                                                    resolved: { label: 'Resolved', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' },
+                                                    escalated: { label: 'Escalated', cls: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400' },
+                                                };
+                                                const sc = instStatus ? (statusCfg[instStatus.status] || statusCfg.new) : null;
+                                                return (
+                                                    <tr key={dueDateStr} className="border-b dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                                                        <td className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-200">#{idx + 1}</td>
+                                                        <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">{dueDate.toLocaleDateString('en-NZ')}</td>
+                                                        <td className="px-4 py-2.5">
+                                                            {sc ? (
+                                                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${sc.cls}`}>{sc.label}</span>
+                                                            ) : daysOverdue > 0 ? (
+                                                                <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400">{daysOverdue}d overdue</span>
+                                                            ) : (
+                                                                <span className="text-slate-400 text-[10px]">Not yet due</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400 whitespace-nowrap">{instStatus?.updatedBy || '—'}</td>
+                                                        <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400 max-w-[200px] truncate">{instStatus?.note || '—'}</td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         </div>
                         )}
@@ -1945,14 +1860,62 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             {/* ── RIGHT PANEL ── */}
                             <div className="flex-1 overflow-y-auto bg-slate-50/30 dark:bg-slate-950/30">
                                 {!selectedMeetingId ? (
-                                    <div className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center">
-                                        <div className="w-14 h-14 rounded-2xl bg-pink-50 dark:bg-pink-900/20 flex items-center justify-center">
-                                            <Calendar size={28} className="text-pink-400" />
+                                    <div className="p-6 space-y-6">
+                                        <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
+                                            <div className="w-14 h-14 rounded-2xl bg-pink-50 dark:bg-pink-900/20 flex items-center justify-center">
+                                                <Calendar size={28} className="text-pink-400" />
+                                            </div>
+                                            <div>
+                                                <h4 className="font-bold text-slate-600 dark:text-slate-300 mb-1">Select a meeting</h4>
+                                                <p className="text-xs text-slate-400 max-w-xs">Choose a meeting from the list, or schedule a new one.</p>
+                                            </div>
                                         </div>
-                                        <div>
-                                            <h4 className="font-bold text-slate-600 dark:text-slate-300 mb-1">Select a meeting</h4>
-                                            <p className="text-xs text-slate-400 max-w-xs">Choose a meeting from the list, or schedule a new one.</p>
+                                        {currentUser?.role === 'admin' && (
+                                        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
+                                            <div className="flex items-center justify-between border-b dark:border-slate-800 pb-3">
+                                                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                                                    <Calendar size={16} className="text-pink-600" /> Meeting Date Settings
+                                                </h3>
+                                                {form.meetingDateSettings && Object.values(form.meetingDateSettings).some(v => v !== undefined) && (
+                                                    <button onClick={() => setForm(prev => ({ ...prev, meetingDateSettings: undefined }))} className="text-[10px] font-bold text-slate-400 hover:text-red-500 transition-colors uppercase tracking-widest">Reset to defaults</button>
+                                                )}
+                                            </div>
+                                            <p className="text-xs text-slate-400">Override system defaults for this complex. Leave blank to use system defaults.</p>
+                                            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                                                {([
+                                                    { key: 'noiPreferDays', label: 'NOI Preferred (days before)', hint: 'Notice of Intention — how many days before the meeting you aim to send the NOI. This sets your preferred send date.' },
+                                                    { key: 'noiDeadlineDays', label: 'NOI Deadline (days before)', hint: 'Notice of Intention — the statutory minimum days before the meeting that the NOI must be sent. Used to calculate the legal deadline.' },
+                                                    { key: 'nomPreferDays', label: 'NOM Preferred (days before)', hint: 'Notice of Meeting — how many days before the meeting you aim to send the NOM (agenda + papers).' },
+                                                    { key: 'nomDeadlineDays', label: 'NOM Deadline (days before)', hint: 'Notice of Meeting — the statutory minimum days before the meeting that the NOM must be sent.' },
+                                                    { key: 'minutesPreferDays', label: 'Minutes Preferred (days after)', hint: 'How many days after the meeting you aim to send the confirmed minutes to owners.' },
+                                                    { key: 'minutesDeadlineDays', label: 'Minutes Deadline (days after)', hint: 'The maximum days after the meeting by which minutes must be distributed under the rules.' },
+                                                ] as { key: keyof MeetingDateSettings; label: string; hint: string }[]).map(({ key, label, hint }) => {
+                                                    const typeKey = form.type === 'Incorporated Society' ? 'rs' : 'bc';
+                                                    const sysDefault = systemSettings.meetingDateSettings?.[typeKey]?.[key] ?? DEFAULT_MEETING_DATE_SETTINGS[typeKey][key];
+                                                    return (
+                                                        <div key={key}>
+                                                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">{label}<FieldHint text={hint} /></label>
+                                                            <input
+                                                                type="number"
+                                                                min={1}
+                                                                placeholder={`${sysDefault} (default)`}
+                                                                className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm"
+                                                                value={form.meetingDateSettings?.[key] ?? ''}
+                                                                onChange={e => {
+                                                                    const val = e.target.value ? parseInt(e.target.value) : undefined;
+                                                                    setForm(prev => {
+                                                                        const updated = { ...(prev.meetingDateSettings || {}), [key]: val };
+                                                                        const hasAny = Object.values(updated).some(v => v !== undefined);
+                                                                        return { ...prev, meetingDateSettings: hasAny ? updated as Partial<MeetingDateSettings> : undefined };
+                                                                    });
+                                                                }}
+                                                            />
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
                                         </div>
+                                        )}
                                     </div>
                                 ) : (
                                     <div className="p-6 space-y-4">
@@ -2465,8 +2428,90 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         </div>
                     )}
 
-                    {activeTab === 'conflict' && (
-                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 min-h-[500px] animate-in fade-in slide-in-from-bottom-4 duration-300">
+                    {activeTab === 'compliance' && (
+                        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
+                        {/* H&S Plan */}
+                        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
+                            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                <Shield size={16} className="text-pink-600" /> Health &amp; Safety Plan
+                                {hsEditing ? (
+                                    <button onClick={() => setHsEditing(false)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 uppercase tracking-wider transition-colors"><Check size={12} /> Done</button>
+                                ) : (
+                                    <button onClick={() => setHsEditing(true)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors"><Pencil size={12} /> Edit</button>
+                                )}
+                            </h3>
+                            <div
+                                className={`flex items-center justify-between p-3 rounded-2xl border dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 select-none ${hsEditing ? 'cursor-pointer' : 'cursor-default'}`}
+                                onClick={() => hsEditing && setForm(f => ({ ...f, hasHsReport: !f.hasHsReport }))}
+                            >
+                                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">H&amp;S Plan in place</span>
+                                <div className={`w-12 h-6 rounded-full p-1 transition-colors ${form.hasHsReport ? 'bg-pink-600' : 'bg-slate-300 dark:bg-slate-700'}`}>
+                                    <div className={`w-4 h-4 bg-white rounded-full transition-transform ${form.hasHsReport ? 'translate-x-6' : 'translate-x-0'}`}></div>
+                                </div>
+                            </div>
+                            {form.hasHsReport && (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Plan Date</label>
+                                        {hsEditing ? (
+                                            <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.hsReportDate || ''} onChange={e => setForm({ ...form, hsReportDate: e.target.value })} />
+                                        ) : (
+                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.hsReportDate ? formatDateNZ(form.hsReportDate) : '—'}</p>
+                                        )}
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Prepared By</label>
+                                        {hsEditing ? (
+                                            <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.hsReportBy || ''} onChange={e => setForm({ ...form, hsReportBy: e.target.value })} placeholder="Name or company" />
+                                        ) : (
+                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.hsReportBy || '—'}</p>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                        {/* BWOF & Compliance */}
+                        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
+                            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                <Shield size={16} className="text-pink-600" /> BWOF &amp; Compliance
+                                {complianceEditing ? (
+                                    <button onClick={() => setComplianceEditing(false)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 uppercase tracking-wider transition-colors"><Check size={12} /> Done</button>
+                                ) : (
+                                    <button onClick={() => setComplianceEditing(true)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors"><Pencil size={12} /> Edit</button>
+                                )}
+                            </h3>
+                            <div className="space-y-4">
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest">BWOF Expiry Date</label>
+                                        {complianceEditing && currentUser?.role === 'admin' && form.bwofExpiry && (
+                                            <button type="button" onClick={handleBwofRemove} className="text-[10px] font-bold text-pink-500 hover:text-pink-700 dark:hover:text-pink-300 transition-colors">Remove</button>
+                                        )}
+                                    </div>
+                                    {complianceEditing ? (
+                                        <div className="relative">
+                                            <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                            <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm cursor-pointer" value={bwofDraft} onChange={e => { setBwofDraft(e.target.value); bwofDraftRef.current = e.target.value; }} onBlur={() => handleBwofDateChange(bwofDraftRef.current)} />
+                                        </div>
+                                    ) : (
+                                        <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.bwofExpiry ? formatDateNZ(form.bwofExpiry) : 'Not set'}</p>
+                                    )}
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Compliance Company</label>
+                                    {complianceEditing ? (
+                                        <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.complianceCompany || ''} onChange={e => setForm({...form, complianceCompany: e.target.value})}>
+                                            <option value="">-- Choose Contractor --</option>
+                                            {bwofCos.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                                        </select>
+                                    ) : (
+                                        <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.complianceCompany || '—'}</p>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                        {/* Conflict of Interest Register */}
+                        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 min-h-[500px]">
                             <div className="lg:col-span-3">
                                 {selectedConflictId ? (
                                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-xl space-y-5">
@@ -2564,6 +2609,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     </button>
                                 </div>
                             </div>
+                        </div>
                         </div>
                     )}
 
@@ -2895,6 +2941,39 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         : (systemSettings.disclosureStandardParagraph || 'Standard paragraph not configured. Set it in Admin Panel → Compliance/Settings.')
                                     }
                                 </div>
+                            </div>
+
+                            {/* Generation Log */}
+                            <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800">
+                                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3 mb-4">
+                                    <FileSignature size={14} className="text-pink-600" /> Generation Log
+                                </h3>
+                                {(form.disclosureLog || []).length === 0 ? (
+                                    <p className="text-xs text-slate-400 italic text-center py-4">No documents generated yet.</p>
+                                ) : (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-xs border-collapse">
+                                            <thead>
+                                                <tr className="border-b dark:border-slate-800">
+                                                    <th className="px-3 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Date</th>
+                                                    <th className="px-3 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Document</th>
+                                                    <th className="px-3 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Unit</th>
+                                                    <th className="px-3 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400">Generated By</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {[...(form.disclosureLog || [])].reverse().map((entry, idx) => (
+                                                    <tr key={idx} className="border-b dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                                                        <td className="px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">{new Date(entry.date).toLocaleDateString('en-NZ')}</td>
+                                                        <td className="px-3 py-2"><span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-50 dark:bg-pink-900/20 text-pink-600 dark:text-pink-400">{entry.docType.toUpperCase()}</span></td>
+                                                        <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{entry.unit || '—'}</td>
+                                                        <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{entry.generatedBy || '—'}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}
