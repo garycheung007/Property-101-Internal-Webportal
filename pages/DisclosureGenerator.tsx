@@ -500,9 +500,20 @@ const DisclosureGenerator: React.FC = () => {
           });
         } catch {}
       }
-    } catch (e) {
+    } catch (e: unknown) {
       console.error('Word export error:', e);
-      alert('Word export failed. Make sure the template uses {{Tag}} placeholders (not Word MERGEFIELD codes).');
+      let detail = '';
+      if (e && typeof e === 'object') {
+        const err = e as { properties?: { errors?: Array<{ message?: string; properties?: { xtag?: string; id?: string } }> }; message?: string };
+        if (err.properties?.errors?.length) {
+          detail = err.properties.errors.map(sub =>
+            sub.properties?.xtag ? `"{{${sub.properties.xtag}}}" — ${sub.message}` : sub.message || ''
+          ).filter(Boolean).join('\n');
+        } else if (err.message) {
+          detail = err.message;
+        }
+      }
+      alert('Word export failed.\n\n' + (detail || 'Make sure the template uses {{Tag}} placeholders (not Word MERGEFIELD codes).\n\nIf you just uploaded the amended template, try again — if the problem persists, the template may need to be re-uploaded.'));
     }
   };
 
