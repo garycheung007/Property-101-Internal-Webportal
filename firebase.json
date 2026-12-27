@@ -13,7 +13,8 @@
       }
     ]
   },
-  "storage": {
-    "rules": "storage.rules"
-  }
+  "storage": [{
+    "rules": "storage.rules",
+    "bucket": "property-101-internal-portal.firebasestorage.app"
+  }]
 }
