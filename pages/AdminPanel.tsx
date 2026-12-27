@@ -469,7 +469,14 @@ const AdminPanel: React.FC = () => {
             const storageRef = ref(storage, storagePath);
             await uploadBytes(storageRef, file);
             const storageUrl = await getDownloadURL(storageRef);
-            const record: TemplateFileRecord = { name: file.name, storageUrl, storagePath, uploadedAt: new Date().toISOString() };
+            const arrayBuffer = await file.arrayBuffer();
+            const bytes = new Uint8Array(arrayBuffer);
+            const chunks: string[] = [];
+            for (let i = 0; i < bytes.length; i += 8192) {
+                chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
+            }
+            const data = btoa(chunks.join(''));
+            const record: TemplateFileRecord = { name: file.name, storageUrl, storagePath, uploadedAt: new Date().toISOString(), data };
             await setDoc(doc(db, 'templates_v2', key), record);
             setDocxTemplates(prev => ({ ...prev, [key]: record }));
             showToast('Template uploaded.', 'success');
