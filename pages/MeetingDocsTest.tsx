@@ -108,10 +108,14 @@ const resolveTemplate = async (tpl: TemplateFileRecord): Promise<ArrayBuffer> =>
       const match = url.pathname.match(/\/v0\/b\/[^/]+\/o\/(.+)/);
       if (match) return await getBytes(ref(storage, decodeURIComponent(match[1])));
     } catch {}
-    const res = await fetch(tpl.storageUrl);
-    return res.arrayBuffer();
+    try {
+      const res = await fetch(tpl.storageUrl);
+      if (!res.ok) throw new Error('fetch failed');
+      return res.arrayBuffer();
+    } catch {}
   }
-  return toArrayBuffer(tpl.data!);
+  if (tpl.data) return toArrayBuffer(tpl.data);
+  throw new Error('No template data available');
 };
 
 const dataUrlToBuffer = (dataUrl: string): ArrayBuffer => {
