@@ -86,9 +86,13 @@ const resolveTemplate = async (tpl: TemplateFileRecord): Promise<ArrayBuffer> =>
             const match = url.pathname.match(/\/v0\/b\/[^/]+\/o\/(.+)/);
             if (match) return await getBytes(ref(storage, decodeURIComponent(match[1])));
         } catch {}
-        const res = await fetch(tpl.storageUrl);
-        if (!res.ok) throw new Error(`Template fetch failed: ${res.status}`);
-        return res.arrayBuffer();
+        try {
+            const res = await fetch(tpl.storageUrl);
+            if (!res.ok) throw new Error(`Template fetch failed: ${res.status}`);
+            return res.arrayBuffer();
+        } catch {
+            // fall through to data fallback
+        }
     }
     if (!tpl.data) throw new Error('No template data available');
     return toArrayBuffer(tpl.data);
