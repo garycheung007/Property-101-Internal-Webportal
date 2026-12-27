@@ -69,9 +69,16 @@ const toArrayBuffer = (base64: string): ArrayBuffer => {
     return bytes.buffer;
 };
 
+// NOTE: if a template is re-uploaded via Admin Panel, the Firestore `data` field
+// (populated here as a geo-restriction fallback) will not auto-update — it must be
+// refreshed manually so the fallback doesn't serve a stale template.
 const resolveTemplate = async (tpl: TemplateFileRecord): Promise<ArrayBuffer> => {
     if (tpl.storagePath) {
-        return await getBytes(ref(storage, tpl.storagePath));
+        try {
+            return await getBytes(ref(storage, tpl.storagePath));
+        } catch {
+            // fall through to storageUrl / data fallbacks
+        }
     }
     if (tpl.storageUrl) {
         try {
@@ -80,9 +87,11 @@ const resolveTemplate = async (tpl: TemplateFileRecord): Promise<ArrayBuffer> =>
             if (match) return await getBytes(ref(storage, decodeURIComponent(match[1])));
         } catch {}
         const res = await fetch(tpl.storageUrl);
+        if (!res.ok) throw new Error(`Template fetch failed: ${res.status}`);
         return res.arrayBuffer();
     }
-    return toArrayBuffer(tpl.data!);
+    if (!tpl.data) throw new Error('No template data available');
+    return toArrayBuffer(tpl.data);
 };
 
 const dataUrlToBuffer = (dataUrl: string): ArrayBuffer => {
