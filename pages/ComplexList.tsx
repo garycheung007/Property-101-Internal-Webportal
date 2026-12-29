@@ -104,7 +104,7 @@ const ComplexList: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<'active' | 'archived' | 'all'>('active');
   const hasInitializedFilter = useRef(false);
   const [selectedComplexId, setSelectedComplexId] = useState<string | null>(null);
-  const [initialModalTab, setInitialModalTab] = useState<'details' | 'levy' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'>('details');
+  const [initialModalTab, setInitialModalTab] = useState<'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'>('details');
   const [showAddModal, setShowAddModal] = useState(false);
 
   const selectedComplex = complexes.find(c => c.id === selectedComplexId) || null;
@@ -127,7 +127,7 @@ const ComplexList: React.FC = () => {
     const tabParam = searchParams.get('tab');
     if (idParam) {
         setSelectedComplexId(idParam);
-        if (tabParam && ['details', 'levy', 'insurance', 'meetings', 'compliance', 'disclosure', 'logs'].includes(tabParam)) setInitialModalTab(tabParam as any);
+        if (tabParam && ['details', 'levy', 'units', 'insurance', 'meetings', 'compliance', 'disclosure', 'logs'].includes(tabParam)) setInitialModalTab(tabParam as any);
     }
   }, [searchParams]);
 
@@ -1798,7 +1798,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     <th className="text-right px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest w-40">Utility Interest</th>
                                                     {totalUI > 0 && <th className="text-right px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Share %</th>}
                                                     {totalUI > 0 && hasBudget && <th className="text-right px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Annual Levy</th>}
-                                                    <th className="w-10" />
+                                                    {isAdmin && <th className="w-10" />}
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y dark:divide-slate-800">
@@ -1835,7 +1835,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                         onChange={e => {
                                                                             const reg = [...register];
                                                                             reg[idx] = { ...reg[idx], utilityInterest: parseFloat(e.target.value) || 0 };
-                                                                            setForm({ ...form, unitRegister: reg });
+                                                                            setForm({ ...form, unitRegister: reg, unitRegisterEqualDefault: false });
                                                                         }}
                                                                     />
                                                                 ) : (

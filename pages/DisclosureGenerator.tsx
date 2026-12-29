@@ -822,7 +822,7 @@ const DisclosureGenerator: React.FC = () => {
                   <div className="pt-3 border-t dark:border-slate-800">
                     <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
                       Instalment Amount ($)
-                      {selectedComplex?.unitRegister?.length && unitNumber && getUnitLevyData(unitNumber)?.instalment ? <span className="ml-1 text-emerald-500 font-normal normal-case">auto</span> : null}
+                      {selectedComplex?.unitRegister?.length && unitNumber && getUnitLevyData(unitNumber)?.instalment ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-500' : 'text-emerald-500'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
                     </label>
                     <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => setInstalmentAmount(e.target.value)} />
                   </div>
