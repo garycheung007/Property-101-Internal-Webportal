@@ -157,7 +157,7 @@ const buildIframeSrcDoc = (html: string) =>
 const MeetingDocsTest: React.FC = () => {
   const { complexes, managers, systemSettings } = useData();
   const { user, hasPermission } = useAuth();
-  const isAdmin = hasPermission('manage_templates');
+  const canManageTemplates = hasPermission('manage_templates');
 
   const [templates, setTemplates] = useState<Partial<Record<TemplateKey, TemplateFileRecord>>>({});
   const [selectedBcId, setSelectedBcId] = useState('');
@@ -507,7 +507,7 @@ const MeetingDocsTest: React.FC = () => {
           </div>
 
           {/* Merge field reference */}
-          {isAdmin && (
+          {canManageTemplates && (
             <details className="bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
               <summary className="px-4 py-3 font-bold text-slate-500 cursor-pointer select-none uppercase tracking-widest text-[10px]">
                 Merge Field Reference

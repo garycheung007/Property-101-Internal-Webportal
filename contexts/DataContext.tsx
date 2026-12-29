@@ -240,7 +240,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     generateReminders(liveComplexes, systemSettings.insuranceSettings || DEFAULT_INSURANCE_SETTINGS, systemSettings.meetingChecklistTemplates, systemSettings.meetingDateSettings, systemSettings)
   ), [liveComplexes, systemSettings]);
 
-  const managers = rolesLoaded
+  const managers = (rolesLoaded && roles.length > 0)
     ? users.filter(u => roles.find(r => r.id === u.role)?.isManager === true)
     : users.filter(u => u.role === 'admin' || u.role === 'account_manager'); // fallback until roles load
 
@@ -358,6 +358,14 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     DEFAULT_ROLE_SEEDS.forEach(role => batch.set(doc(db, 'roles', role.id), cleanData(role)));
     await batch.commit();
   };
+
+  // Seed default roles on first login by any user, not just when admin visits AdminPanel
+  useEffect(() => {
+    if (!rolesLoaded || roles.length > 0) return;
+    const batch = writeBatch(db);
+    DEFAULT_ROLE_SEEDS.forEach(r => batch.set(doc(db, 'roles', r.id), cleanData(r)));
+    batch.commit();
+  }, [rolesLoaded, roles.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const restoreData = async (data: any) => {
     const batch = writeBatch(db);

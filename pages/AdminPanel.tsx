@@ -475,7 +475,7 @@ const AdminPanel: React.FC = () => {
     }, []);
 
     // Seed default roles once on Admin Panel mount (only if collection is empty)
-    useEffect(() => { if (rolesLoaded) seedDefaultRoles(); }, [rolesLoaded, seedDefaultRoles]);
+    useEffect(() => { if (rolesLoaded) seedDefaultRoles(); }, [rolesLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Sync local role editing state when selected role changes
     useEffect(() => {

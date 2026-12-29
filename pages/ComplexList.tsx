@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Navigate } from 'react-router-dom';
 import {
     Search, ShieldCheck, ShieldAlert, X, Calendar, RefreshCw, Save,
     CheckCircle2, DollarSign, Clock, MapPin, History, Plus, Trash2,
@@ -177,6 +177,7 @@ const ComplexList: React.FC = () => {
     }
   };
 
+  if (!hasPermission('view_complexes')) return <Navigate to="/" replace />;
   return (
     <div className="space-y-6">
        <div className="flex flex-col sm:flex-row justify-between items-center gap-4">

@@ -202,7 +202,7 @@ const ContractorList: React.FC = () => {
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end gap-1">
-                                                {hasPermission('delete_contractors') && (
+                                                {hasPermission('manage_contractors') && (
                                                     <button
                                                         onClick={() => handleTogglePreferred(c)}
                                                         className={`p-2 rounded-lg transition-colors ${c.isPreferred ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20' : 'text-slate-300 dark:text-slate-600 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20'}`}
@@ -220,6 +220,7 @@ const ContractorList: React.FC = () => {
                                                     <Edit2 size={16} />
                                                 </button>
                                                 )}
+                                                {hasPermission('delete_contractors') && (
                                                 <button
                                                     onClick={(e) => handleDelete(e, c)}
                                                     disabled={isDeleting}
@@ -228,6 +229,7 @@ const ContractorList: React.FC = () => {
                                                 >
                                                     {isDeleting ? <Loader2 size={16} className="animate-spin text-red-500" /> : <Trash2 size={16} />}
                                                 </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
