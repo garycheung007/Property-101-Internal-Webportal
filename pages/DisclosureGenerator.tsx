@@ -165,6 +165,21 @@ const DisclosureGenerator: React.FC = () => {
   const [pendingDownload, setPendingDownload] = useState<'docx' | null>(null);
 
   const selectedComplex = complexes.find(c => c.id === selectedBcId);
+
+  const getUnitLevyData = (unitNum: string): { annual: number; instalment: number | null } | null => {
+    const reg = selectedComplex?.unitRegister;
+    if (!reg || !reg.length) return null;
+    const unit = reg.find(u => u.unitNumber === unitNum);
+    if (!unit) return null;
+    const totalUI = reg.reduce((s, u) => s + u.utilityInterest, 0);
+    if (totalUI === 0) return null;
+    const budget = parseFloat((selectedComplex?.approvedBudget || '').replace(/[^0-9.]/g, ''));
+    if (isNaN(budget) || budget <= 0) return null;
+    const annual = (unit.utilityInterest / totalUI) * budget;
+    const n = parseInt(selectedComplex?.levyInstalments || '0');
+    return { annual, instalment: n > 0 ? annual / n : null };
+  };
+
   const activeTier = pricingTiers.find(t => t.id === invoiceTierId);
   const invoiceAmount = invoiceTierId === 'other'
     ? invoiceCustomAmount
@@ -237,6 +252,35 @@ const DisclosureGenerator: React.FC = () => {
     if (!brk) return 'TBC';
     if (brk.notingRequirements?.length) return `${brk.name} (${brk.notingRequirements.map(r => r.detail).join(', ')})`;
     return `${brk.name} (${brk.email || 'info@prop101.co.nz'})`;
+  };
+
+  const generateLevyItems = (): Array<{ desc: string; amount: string }> => {
+    if (!selectedComplex) return [];
+    const n = parseInt(selectedComplex.levyInstalments || '0');
+    if (n <= 0 || n > 12) return [];
+    const schedule = selectedComplex.levyDueDateSchedule;
+    if (!schedule || schedule.length < n) return [];
+    const fyStartParsed = parseDayMonth(selectedComplex.financialYearStart || '1 April');
+    const fyEndParsed = parseDayMonth(selectedComplex.financialYearEnd || '31 March');
+    if (!fyStartParsed || !fyEndParsed) return [];
+    const today = new Date();
+    const cy = today.getFullYear();
+    const fyStartYear = today >= new Date(cy, fyStartParsed.month, fyStartParsed.day) ? cy : cy - 1;
+    const fyStart = new Date(fyStartYear, fyStartParsed.month, fyStartParsed.day);
+    const monthsPerPeriod = 12 / n;
+    const addMonths = (d: Date, m: number): Date => { const r = new Date(d); r.setMonth(r.getMonth() + m); return r; };
+    const fmtDate = (d: Date) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    const amtStr = instalmentAmount ? formatNZD(instalmentAmount, '[Amount]') : '[Instalment Amount]';
+    return Array.from({ length: n }, (_, i) => {
+      const periodStart = addMonths(fyStart, i * monthsPerPeriod);
+      const periodEnd = new Date(addMonths(fyStart, (i + 1) * monthsPerPeriod).getTime() - 86400000);
+      const sch = schedule[i];
+      const dueYear = (sch.month - 1) >= fyStartParsed.month ? fyStartYear : fyStartYear + 1;
+      const dueDate = new Date(dueYear, sch.month - 1, sch.day);
+      const dueDateStr = `${sch.day} ${MONTH_NAMES[sch.month - 1]} ${dueYear}`;
+      const desc = `Levy Instalment (${fmtDate(periodStart)} - ${fmtDate(periodEnd)}) - ${dueDate <= today ? `Due on ${dueDateStr}` : 'Invoice not yet raised'}`;
+      return { desc, amount: amtStr };
+    });
   };
 
   const buildMergeData = (): Record<string, unknown> => {
@@ -380,6 +424,18 @@ const DisclosureGenerator: React.FC = () => {
         const roman = ['i','ii','iii','iv','v','vi','vii','viii','ix','x'];
         return { Index: `(${roman[idx] ?? String(idx + 1)})`, Description: item.description || '', Amount: formatNZD(item.amount, '') };
       }),
+      // Levy instalment breakdown (auto-generated from FY schedule)
+      ...(() => {
+        const items = generateLevyItems();
+        const tags: Record<string, string> = {};
+        for (let i = 0; i < 4; i++) {
+          tags[`Levy_Item_${i + 1}_Desc`] = items[i]?.desc || '';
+          tags[`Levy_Item_${i + 1}_Amount`] = items[i]?.amount || '';
+          tags[`levy_item_${i + 1}_desc`] = items[i]?.desc || '';
+          tags[`levy_item_${i + 1}_amount`] = items[i]?.amount || '';
+        }
+        return tags;
+      })(),
       // lowercase_underscore (matches old HTML template tag names)
       bc_name: vals.bcName, bc_number: vals.bcNumber, address: vals.bcAddress,
       current_date: vals.currentDate, unit_number: vals.unitNumber, unit_levy: vals.unitLevy,
@@ -628,13 +684,51 @@ const DisclosureGenerator: React.FC = () => {
               <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                 <Edit3 size={14} className="text-pink-600" /> 3. Unit Info
               </label>
+              {selectedComplex?.unitRegisterEqualDefault && (
+                <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 rounded-lg px-3 py-2 mb-2">
+                  <span className="text-amber-500 mt-0.5 flex-shrink-0">⚠</span>
+                  <p className="text-[10px] text-amber-700 dark:text-amber-400"><strong>Equal-share defaults</strong> — utility interests haven't been confirmed yet. Auto-filled levy amounts may not be accurate.</p>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Unit / PU</label>
-                  <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 5A" value={unitNumber} onChange={e => setUnitNumber(e.target.value)} />
+                  <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
+                    Unit / PU
+                    {selectedComplex?.unitRegister?.length ? <span className="ml-1 text-pink-500">▾</span> : null}
+                  </label>
+                  {selectedComplex?.unitRegister?.length ? (
+                    <select
+                      className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500"
+                      value={unitNumber}
+                      onChange={e => {
+                        const num = e.target.value;
+                        setUnitNumber(num);
+                        if (num) {
+                          const data = getUnitLevyData(num);
+                          if (data) {
+                            setUnitLevy(data.annual.toFixed(2));
+                            if (data.instalment !== null) setInstalmentAmount(data.instalment.toFixed(2));
+                          }
+                        } else {
+                          setUnitLevy('');
+                          setInstalmentAmount('');
+                        }
+                      }}
+                    >
+                      <option value="">— Select unit —</option>
+                      {selectedComplex.unitRegister.map(u => (
+                        <option key={u.unitNumber} value={u.unitNumber}>{u.unitNumber}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 5A" value={unitNumber} onChange={e => setUnitNumber(e.target.value)} />
+                  )}
                 </div>
                 <div>
-                  <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Annual Levy ($)</label>
+                  <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
+                    Annual Levy ($)
+                    {selectedComplex?.unitRegister?.length && unitNumber && getUnitLevyData(unitNumber) ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-500' : 'text-emerald-500'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
+                  </label>
                   <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 4500" value={unitLevy} onChange={e => setUnitLevy(e.target.value)} />
                   {levyHint && <p className="text-[10px] text-slate-400 mt-0.5">{levyHint}</p>}
                 </div>
@@ -726,7 +820,10 @@ const DisclosureGenerator: React.FC = () => {
                     </div>
                   )}
                   <div className="pt-3 border-t dark:border-slate-800">
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Instalment Amount ($)</label>
+                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
+                      Instalment Amount ($)
+                      {selectedComplex?.unitRegister?.length && unitNumber && getUnitLevyData(unitNumber)?.instalment ? <span className="ml-1 text-emerald-500 font-normal normal-case">auto</span> : null}
+                    </label>
                     <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => setInstalmentAmount(e.target.value)} />
                   </div>
                   <div className="pt-2">
@@ -744,6 +841,20 @@ const DisclosureGenerator: React.FC = () => {
                     ))}
                     {outstandingItems.length > 0 && <p className="text-[10px] text-slate-500 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
                   </div>
+                  {(() => { const levyItems = generateLevyItems(); return levyItems.length > 0 && (
+                    <div className="pt-3 border-t dark:border-slate-800">
+                      <label className="block text-[8px] font-bold text-slate-500 uppercase mb-2">Instalment Breakdown (auto-generated)</label>
+                      <div className="space-y-1.5">
+                        {levyItems.map((item, i) => (
+                          <div key={i} className="flex items-start justify-between gap-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg px-3 py-2 text-[11px]">
+                            <span className="text-slate-600 dark:text-slate-300 leading-snug">{item.desc}</span>
+                            <span className="font-mono font-bold text-slate-700 dark:text-slate-200 shrink-0">{item.amount}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-slate-400 mt-1.5">These descriptions populate <span className="font-mono">&#123;&#123;Levy_Item_1_Desc&#125;&#125;</span> … <span className="font-mono">&#123;&#123;Levy_Item_{levyItems.length}_Desc&#125;&#125;</span> in your template.</p>
+                    </div>
+                  ); })()}
                   <div className="pt-3 border-t dark:border-slate-800 grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Last Water Meter Reading (if any)</label>

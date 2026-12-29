@@ -10,9 +10,10 @@ import {
     ToggleLeft, Check, AlertCircle, MapPinHouse,
     User, Building, HardHat, Contact, Phone, Mail, ClipboardCheck,
     Briefcase, Shield, UserCircle, PartyPopper, CalendarRange, Sparkles,
-    FileSignature, Activity, AlertOctagon, Info, Pencil, ChevronRight, Droplets, Download, Edit2, Settings2, Copy
+    FileSignature, Activity, AlertOctagon, Info, Pencil, ChevronRight, Droplets, Download, Edit2, Settings2, Copy,
+    Hash, Upload, AlertTriangle
 } from 'lucide-react';
-import { BodyCorporate, Meeting, InsuranceStepStatus, WorkflowStepConfig, MeetingChecklistItem, ConflictEntry, MeetingDateSettings, PostMeetingField } from '../types';
+import { BodyCorporate, Meeting, InsuranceStepStatus, WorkflowStepConfig, MeetingChecklistItem, ConflictEntry, MeetingDateSettings, PostMeetingField, UnitEntry } from '../types';
 import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplates';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS, DEFAULT_POST_MEETING_FIELDS } from '../constants/defaults';
 import FieldHint from '../components/FieldHint';
@@ -437,7 +438,7 @@ function buildMonthlySchedule(n: number, startMonth: number, day: number, startY
     });
 }
 
-const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (bc: BodyCorporate) => void; initialTab?: 'details' | 'levy' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs' }> = ({ complex, onClose, onSave, initialTab = 'details' }) => {
+const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (bc: BodyCorporate) => void; initialTab?: 'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs' }> = ({ complex, onClose, onSave, initialTab = 'details' }) => {
     const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded } = useData();
     const { user: currentUser } = useAuth();
     useEffect(() => { loadMeetings(); }, [loadMeetings]);
@@ -445,7 +446,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const [form, setForm] = useState<BodyCorporate>(complex);
     const [baseline, setBaseline] = useState<BodyCorporate>(complex);
     const [hasBuildingManager, setHasBuildingManager] = useState<boolean>(!!complex.buildingManagerName);
-    const [activeTab, setActiveTab] = useState<'details' | 'levy' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'>(initialTab);
+    const [activeTab, setActiveTab] = useState<'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'>(initialTab);
+    const [unitImportPreview, setUnitImportPreview] = useState<UnitEntry[] | null>(null);
+    const unitCsvRef = useRef<HTMLInputElement>(null);
     const [selectedConflictId, setSelectedConflictId] = useState<string | null>(null);
     const [conflictForm, setConflictForm] = useState<Partial<ConflictEntry>>({});
     const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
@@ -914,6 +917,30 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         }
     };
 
+    const handleUnitCsvImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const text = (ev.target?.result as string) || '';
+            const lines = text.split(/\r?\n/).filter(l => l.trim());
+            const parsed: UnitEntry[] = [];
+            const errors: string[] = [];
+            lines.forEach((line, i) => {
+                const parts = line.split(',').map(p => p.trim().replace(/^["']|["']$/g, ''));
+                if (parts.length < 2 || !parts[0]) return;
+                const ui = parseFloat(parts[1]);
+                if (isNaN(ui) || ui <= 0) { errors.push(`Row ${i + 1}: invalid utility interest "${parts[1]}"`); return; }
+                parsed.push({ unitNumber: parts[0], utilityInterest: ui });
+            });
+            if (errors.length > 0) { alert(`Import errors:\n${errors.join('\n')}`); return; }
+            if (parsed.length === 0) { alert('No valid rows found in the CSV.'); return; }
+            setUnitImportPreview(parsed);
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+    };
+
     const handleSaveWithLogs = async () => {
         const { updatedForm } = applyMeetingForm();
         if (!currentUser) { onSave(updatedForm); return; }
@@ -974,6 +1001,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         { id: 'meetings', label: 'Meetings', icon: Calendar, count: upcomingMeetingsCount },
                         { id: 'insurance', label: 'Insurance', icon: ShieldCheck, alert: insuranceExpired },
                         { id: 'levy', label: 'Levy & Debt', icon: DollarSign },
+                        { id: 'units', label: 'Units', icon: Hash },
                         { id: 'compliance', label: 'Compliance', icon: ClipboardCheck },
                         { id: 'disclosure', label: 'Disclosure', icon: FileSignature },
                         { id: 'logs', label: 'History', icon: History }
@@ -1657,6 +1685,228 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         )}
                         </div>
                     )}
+
+                    {activeTab === 'units' && (() => {
+                        const isAdmin = currentUser?.role === 'admin';
+                        const register = form.unitRegister || [];
+                        const totalUI = register.reduce((s, u) => s + u.utilityInterest, 0);
+                        const budgetRaw = (form.approvedBudget || '').replace(/[^0-9.]/g, '');
+                        const budget = parseFloat(budgetRaw);
+                        const hasBudget = !isNaN(budget) && budget > 0;
+                        const unitCount = parseInt(String(form.units || '0')) || 0;
+                        const initEqualShares = () => {
+                            if (unitCount <= 0) return;
+                            const newReg = Array.from({ length: unitCount }, (_, i) => ({ unitNumber: String(i + 1), utilityInterest: 1 }));
+                            setForm(prev => ({ ...prev, unitRegister: newReg, unitRegisterEqualDefault: true }));
+                        };
+                        return (
+                        <div className="space-y-6">
+                            {/* Equal-default warning banner */}
+                            {form.unitRegisterEqualDefault && register.length > 0 && (
+                                <div className="flex items-start gap-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 rounded-xl px-4 py-3">
+                                    <AlertTriangle size={16} className="text-amber-500 mt-0.5 flex-shrink-0" />
+                                    <div>
+                                        <p className="text-xs font-bold text-amber-800 dark:text-amber-300">Equal-share defaults — not yet verified</p>
+                                        <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">These utility interests were auto-generated as equal shares. They may not match the actual ownership interests in the BC rules or title documents. <strong>Do not rely on these levy splits</strong> until interests have been confirmed and updated.</p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Read-only notice for non-admins */}
+                            {!isAdmin && (
+                                <div className="flex items-start gap-3 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3">
+                                    <Info size={16} className="text-slate-400 mt-0.5 flex-shrink-0" />
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">Unit register is <strong>read-only</strong> for your role. Contact an Admin to add, edit, or import units.</p>
+                                </div>
+                            )}
+
+                            <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
+                                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                    <Hash size={16} className="text-pink-600" /> Annual Levy Budget
+                                </h3>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Annual Levy Budget ($)</label>
+                                        <input
+                                            type="text"
+                                            disabled={!isAdmin}
+                                            className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                                            placeholder="e.g. 150000"
+                                            value={form.approvedBudget || ''}
+                                            onChange={e => setForm({ ...form, approvedBudget: e.target.value })}
+                                        />
+                                    </div>
+                                    <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-center">
+                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Units</p>
+                                        <p className="text-2xl font-bold text-slate-800 dark:text-white">{register.length}</p>
+                                    </div>
+                                    <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-center">
+                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Total Utility Interest</p>
+                                        <p className="text-2xl font-bold text-slate-800 dark:text-white">{totalUI > 0 ? totalUI.toLocaleString('en-NZ') : '—'}</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border dark:border-slate-800 overflow-hidden">
+                                <div className="flex items-center justify-between px-6 py-4 border-b dark:border-slate-800">
+                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Unit List</span>
+                                    {isAdmin && (
+                                    <div className="flex items-center gap-2">
+                                        <input ref={unitCsvRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleUnitCsvImport} />
+                                        <button
+                                            onClick={() => unitCsvRef.current?.click()}
+                                            className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest border dark:border-slate-700 rounded-lg text-slate-500 hover:text-pink-600 hover:border-pink-400 transition-colors"
+                                        >
+                                            <Upload size={12} /> Import CSV
+                                        </button>
+                                        <button
+                                            onClick={() => setForm(prev => ({ ...prev, unitRegister: [...(prev.unitRegister || []), { unitNumber: '', utilityInterest: 0 }] }))}
+                                            className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest bg-pink-600 text-white rounded-lg hover:bg-pink-700 transition-colors"
+                                        >
+                                            <Plus size={12} /> Add Unit
+                                        </button>
+                                    </div>
+                                    )}
+                                </div>
+                                {register.length === 0 ? (
+                                    <div className="p-12 text-center text-slate-400 text-sm space-y-3">
+                                        {isAdmin ? (
+                                            <>
+                                                <p className="italic">No unit register yet.</p>
+                                                {unitCount > 0 ? (
+                                                    <button
+                                                        onClick={initEqualShares}
+                                                        className="inline-flex items-center gap-2 px-4 py-2 bg-pink-600 text-white text-xs font-bold uppercase tracking-widest rounded-lg hover:bg-pink-700 transition-colors"
+                                                    >
+                                                        <Plus size={12} /> Initialize with equal shares ({unitCount} units)
+                                                    </button>
+                                                ) : (
+                                                    <p className="text-[11px]">Set the Number of Units in the Property tab first, then return here to initialize.</p>
+                                                )}
+                                                <p className="text-[11px]">Or use "Add Unit" / "Import CSV" above to enter interests manually.</p>
+                                            </>
+                                        ) : (
+                                            <p className="italic">No unit register set up yet.</p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-sm">
+                                            <thead>
+                                                <tr className="bg-slate-50 dark:bg-slate-800/50">
+                                                    <th className="text-left px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest w-40">Unit</th>
+                                                    <th className="text-right px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest w-40">Utility Interest</th>
+                                                    {totalUI > 0 && <th className="text-right px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Share %</th>}
+                                                    {totalUI > 0 && hasBudget && <th className="text-right px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Annual Levy</th>}
+                                                    <th className="w-10" />
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y dark:divide-slate-800">
+                                                {register.map((unit, idx) => {
+                                                    const share = totalUI > 0 ? (unit.utilityInterest / totalUI) * 100 : 0;
+                                                    const annualLevy = hasBudget && totalUI > 0 ? (unit.utilityInterest / totalUI) * budget : null;
+                                                    return (
+                                                        <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                                                            <td className="px-4 py-2">
+                                                                {isAdmin ? (
+                                                                    <input
+                                                                        type="text"
+                                                                        className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500"
+                                                                        placeholder="e.g. 1"
+                                                                        value={unit.unitNumber}
+                                                                        onChange={e => {
+                                                                            const reg = [...register];
+                                                                            reg[idx] = { ...reg[idx], unitNumber: e.target.value };
+                                                                            setForm({ ...form, unitRegister: reg });
+                                                                        }}
+                                                                    />
+                                                                ) : (
+                                                                    <span className="text-sm font-medium dark:text-white">{unit.unitNumber}</span>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-4 py-2">
+                                                                {isAdmin ? (
+                                                                    <input
+                                                                        type="number"
+                                                                        min={0}
+                                                                        step={0.001}
+                                                                        className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 text-sm text-right outline-none focus:ring-1 focus:ring-pink-500"
+                                                                        value={unit.utilityInterest || ''}
+                                                                        onChange={e => {
+                                                                            const reg = [...register];
+                                                                            reg[idx] = { ...reg[idx], utilityInterest: parseFloat(e.target.value) || 0 };
+                                                                            setForm({ ...form, unitRegister: reg });
+                                                                        }}
+                                                                    />
+                                                                ) : (
+                                                                    <span className="text-sm text-right block font-mono tabular-nums dark:text-white">{unit.utilityInterest.toLocaleString('en-NZ', { maximumFractionDigits: 4 })}</span>
+                                                                )}
+                                                            </td>
+                                                            {totalUI > 0 && (
+                                                                <td className="px-4 py-2 text-right font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                                                                    {share.toFixed(3)}%
+                                                                </td>
+                                                            )}
+                                                            {totalUI > 0 && hasBudget && annualLevy !== null && (
+                                                                <td className="px-4 py-2 text-right font-mono font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                                                                    ${annualLevy.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                                </td>
+                                                            )}
+                                                            {isAdmin && (
+                                                            <td className="px-4 py-2 text-right">
+                                                                <button
+                                                                    onClick={() => setForm({ ...form, unitRegister: register.filter((_, i) => i !== idx) })}
+                                                                    className="p-1 text-slate-300 hover:text-red-500 transition-colors"
+                                                                >
+                                                                    <Trash2 size={14} />
+                                                                </button>
+                                                            </td>
+                                                            )}
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </div>
+                            <p className="text-[11px] text-slate-400 -mt-2">CSV format: column 1 = unit number, column 2 = utility interest. No header row required. Importing replaces the entire register.</p>
+
+                            {unitImportPreview && (
+                                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+                                    <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-sm shadow-2xl border dark:border-slate-800 p-6 space-y-4">
+                                        <h3 className="font-bold text-slate-800 dark:text-white">Confirm CSV Import</h3>
+                                        <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4 space-y-2 text-sm">
+                                            <div className="flex justify-between">
+                                                <span className="text-slate-500">Units to import</span>
+                                                <span className="font-bold dark:text-white">{unitImportPreview.length}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-slate-500">Total utility interest</span>
+                                                <span className="font-bold dark:text-white">{unitImportPreview.reduce((s, u) => s + u.utilityInterest, 0).toLocaleString('en-NZ')}</span>
+                                            </div>
+                                        </div>
+                                        <p className="text-xs text-slate-400">This will replace the existing unit register for this complex.</p>
+                                        <div className="flex gap-3">
+                                            <button
+                                                onClick={() => setUnitImportPreview(null)}
+                                                className="flex-1 py-2.5 rounded-xl border dark:border-slate-700 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                                            >
+                                                Cancel
+                                            </button>
+                                            <button
+                                                onClick={() => { setForm(prev => ({ ...prev, unitRegister: unitImportPreview, unitRegisterEqualDefault: false })); setUnitImportPreview(null); }}
+                                                className="flex-1 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-700 text-white text-sm font-bold transition-colors"
+                                            >
+                                                Import {unitImportPreview.length} units
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                        );
+                    })()}
 
                     {activeTab === 'insurance' && (
                         <div className="space-y-5">

@@ -168,6 +168,11 @@ export interface DocumentTemplates {
   cpl?: string;
 }
 
+export interface UnitEntry {
+  unitNumber: string;
+  utilityInterest: number;
+}
+
 export interface BodyCorporate {
   id: string;
   bcNumber: string; 
@@ -292,6 +297,8 @@ export interface BodyCorporate {
   levyInsuranceSeparate?: boolean;
   levyInsuranceBudget?: number;
   levyInsuranceSplitMethod?: 'equal' | 'utility_interest';
+  unitRegister?: UnitEntry[];
+  unitRegisterEqualDefault?: boolean;
   debtCollectionReminderDays?: number;
 
   notes?: string;

@@ -4,6 +4,8 @@
 - **Always ask the user's permission before making any code changes.** Describe the change and wait for approval first.
 - **Before proposing any code change, read the Feature Registry** (`memory/feature_registry.md` in the auto-memory folder) and explicitly confirm which listed items the change affects. After the change is applied, re-read the relevant section and verify nothing was dropped.
 - **After any code change that adds or removes a feature, tab, field, button, or function, update the Feature Registry** (`memory/feature_registry.md`) to reflect the new state. Do this immediately after the change is applied, before reporting the task as complete.
+- **Always test in the live portal before declaring a task done.** For every task — code changes, template uploads, config changes, anything — open the portal in the browser, go through the actual workflow, and visually confirm the result works end-to-end. Checking code or XML alone is not sufficient.
+- **Exhaust all available tools before asking the user to do anything manually.** Try every browser tool, PowerShell command, COM automation, and file inspection approach available before asking Gary to perform a step. Gary is not a developer — manual workarounds should be a last resort, not a first response.
 
 ## Project Overview
 Internal staff portal for Property 101 Group (NZ-based Body Corporate and Incorporated Society management company). Manages complexes, insurance workflows, meetings, contractors, document generation, and statutory disclosures.
