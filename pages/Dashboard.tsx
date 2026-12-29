@@ -74,7 +74,7 @@ const Dashboard: React.FC = () => {
           return;
         }
       } catch {}
-      if (user.role === 'support' && user.supportedManagerName) {
+      if (user.supportedManagerName) {
         const managerHasComplexes = complexes.some(c => !c.isArchived && c.managerName?.trim().toLowerCase() === user.supportedManagerName?.trim().toLowerCase());
         if (managerHasComplexes) setSelectedManager(user.supportedManagerName);
       } else if (managers.some(m => m.id === user.id)) {
