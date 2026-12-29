@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // NOTE: hardcodes 'admin' string — custom roles cannot gain Firestore-level
+    // admin write access without editing this file. Accepted limitation.
+    function isAdmin() {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // roles: authenticated read; admin-only write
+    match /roles/{roleId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // users: authenticated read
+    // admin: full create/update/delete (intentional — admins manage staff accounts)
+    // own document: update safe fields only — prevents role self-escalation via console
+    // NOTE: Firestore ORs these rules — both apply independently, no conflict.
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+      allow update: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data)
+             .affectedKeys().hasOnly(['signatureUrl', 'emailDigestEnabled', 'title', 'name']);
+    }
+
+    // All other collections: authenticated read/write (preserves existing behaviour)
+    // meetings are a subcollection of complexes — covered by complexes/{doc=**}
+    match /complexes/{doc=**}       { allow read, write: if isSignedIn(); }
+    match /contractors/{doc=**}     { allow read, write: if isSignedIn(); }
+    match /invoices/{doc=**}        { allow read, write: if isSignedIn(); }
+    match /responseLibrary/{doc=**} { allow read, write: if isSignedIn(); }
+    match /settings/{doc=**}        { allow read, write: if isSignedIn(); }
+    match /templates_v2/{doc=**}    { allow read, write: if isSignedIn(); }
+    match /snoozed_alerts/{doc=**}  { allow read, write: if isSignedIn(); }
+    match /comments/{doc=**}        { allow read, write: if isSignedIn(); }
+  }
+}

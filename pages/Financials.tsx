@@ -10,7 +10,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1', '#ec4899'];
 
 const Financials: React.FC = () => {
-    const { user } = useAuth();
+    const { user, hasPermission } = useAuth();
     const { complexes, loading } = useData();
     const { theme } = useTheme();
     const [chartView, setChartView] = useState<'revenue' | 'complexes' | 'units' | 'meetings'>('revenue');
@@ -18,7 +18,7 @@ const Financials: React.FC = () => {
         ? { borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.3)', backgroundColor: '#1e293b', color: '#fff' }
         : { borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.08)', backgroundColor: '#ffffff', color: '#1e293b' };
 
-    if (!user) return <Navigate to="/" replace />;
+    if (!hasPermission('view_portfolio_overview')) return <Navigate to="/" replace />;
 
     const activeComplexes = complexes.filter(c => !c.isArchived);
     const totalFees = activeComplexes.reduce((acc, c) => acc + (Number(c.managementFee) || 0), 0);
@@ -140,7 +140,7 @@ const Financials: React.FC = () => {
                     <h3 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2 dark:text-white">
                         <TrendingUp size={18} className="text-emerald-500" /> {activeChart.label}
                     </h3>
-                    {user.role === 'admin' && (
+                    {hasPermission('admin_panel') && (
                         <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1 text-xs font-bold">
                             {(['revenue', 'complexes', 'units', 'meetings'] as const).map(v => (
                                 <button

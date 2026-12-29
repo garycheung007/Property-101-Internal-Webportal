@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
+import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { TrendingUp, Users, Building, DollarSign, Download, FileSpreadsheet, Filter, Clock } from 'lucide-react';
@@ -34,6 +36,7 @@ const MultiLineTick = (props: any) => {
 
 const Reports: React.FC = () => {
     const { complexes, managers } = useData();
+    const { hasPermission } = useAuth();
     const { theme } = useTheme();
     const activeComplexes = complexes.filter(c => !c.isArchived);
     const [selectedManagerForReport, setSelectedManagerForReport] = useState<string>('');
@@ -163,6 +166,7 @@ const Reports: React.FC = () => {
         document.body.removeChild(link);
     };
 
+    if (!hasPermission('view_reports')) return <Navigate to="/" replace />;
     return (
         <div className="space-y-6 animate-fade-in">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">

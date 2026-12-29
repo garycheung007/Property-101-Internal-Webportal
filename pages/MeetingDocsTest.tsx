@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { Navigate } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
@@ -155,8 +156,8 @@ const buildIframeSrcDoc = (html: string) =>
 
 const MeetingDocsTest: React.FC = () => {
   const { complexes, managers, systemSettings } = useData();
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { user, hasPermission } = useAuth();
+  const canManageTemplates = hasPermission('manage_templates');
 
   const [templates, setTemplates] = useState<Partial<Record<TemplateKey, TemplateFileRecord>>>({});
   const [selectedBcId, setSelectedBcId] = useState('');
@@ -203,7 +204,7 @@ const MeetingDocsTest: React.FC = () => {
   const assignedManager = selectedComplex ? managers.find(m => m.name === selectedComplex.managerName) : undefined;
   const isIsoc = selectedComplex?.type === 'Incorporated Society';
   const activeKeys: TemplateKey[] = (isIsoc ? IS_KEYS : BC_KEYS).filter(
-    k => isAdmin || (k !== 'debtCollectionFlowchart' && k !== 'debtCollectionFlowchartIsoc')
+    k => hasPermission('view_debt_flowchart') || (k !== 'debtCollectionFlowchart' && k !== 'debtCollectionFlowchartIsoc')
   );
 
   const MEETING_DEPENDENT_KEYS = new Set<TemplateKey>([
@@ -486,6 +487,7 @@ const MeetingDocsTest: React.FC = () => {
     );
   };
 
+  if (!hasPermission('generate_documents')) return <Navigate to="/" replace />;
   return (
     <>
     <div className="h-[calc(100vh-8rem)]">
@@ -505,7 +507,7 @@ const MeetingDocsTest: React.FC = () => {
           </div>
 
           {/* Merge field reference */}
-          {isAdmin && (
+          {canManageTemplates && (
             <details className="bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
               <summary className="px-4 py-3 font-bold text-slate-500 cursor-pointer select-none uppercase tracking-widest text-[10px]">
                 Merge Field Reference

@@ -1,5 +1,6 @@
 
 import React, { useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Contractor, ContractorCategory, NotingMethod, NotingRequirement } from '../types';
@@ -7,7 +8,7 @@ import { HardHat, Search, Plus, Phone, Mail, Edit2, Trash2, X, Info, PlusCircle,
 
 const ContractorList: React.FC = () => {
     const { contractors, addContractor, updateContractor, deleteContractor, systemSettings, complexes } = useData();
-    const { user } = useAuth();
+    const { user, hasPermission } = useAuth();
     const [searchTerm, setSearchTerm] = useState('');
     const [filterCategory, setFilterCategory] = useState('all');
     const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
@@ -95,6 +96,7 @@ const ContractorList: React.FC = () => {
         { label: 'Insurance Valuer', filter: (bc: typeof complexes[0]) => !bc.insuranceValuer },
     ].map(g => ({ ...g, missing: complexes.filter(c => !c.isArchived && g.filter(c)) })).filter(g => g.missing.length > 0);
 
+    if (!hasPermission('view_contractors')) return <Navigate to="/" replace />;
     return (
         <div className="space-y-6">
             <div className="flex justify-between items-center">
@@ -102,12 +104,14 @@ const ContractorList: React.FC = () => {
                     <h1 className="text-2xl font-bold text-slate-800 dark:text-white transition-colors">Contractors</h1>
                     <p className="text-slate-500 dark:text-slate-400">Directory of service providers and brokers.</p>
                 </div>
-                <button 
+                {hasPermission('manage_contractors') && (
+                <button
                     onClick={() => setIsModalOpen(true)}
                     className="bg-pink-600 hover:bg-pink-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg transition-all"
                 >
                     <Plus size={18} /> Add Contractor
                 </button>
+                )}
             </div>
 
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden transition-colors">
@@ -198,7 +202,7 @@ const ContractorList: React.FC = () => {
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end gap-1">
-                                                {user?.role === 'admin' && (
+                                                {hasPermission('manage_contractors') && (
                                                     <button
                                                         onClick={() => handleTogglePreferred(c)}
                                                         className={`p-2 rounded-lg transition-colors ${c.isPreferred ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20' : 'text-slate-300 dark:text-slate-600 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20'}`}
@@ -207,6 +211,7 @@ const ContractorList: React.FC = () => {
                                                         <Star size={16} className={c.isPreferred ? 'fill-amber-500' : ''} />
                                                     </button>
                                                 )}
+                                                {hasPermission('manage_contractors') && (
                                                 <button
                                                     onClick={() => handleEdit(c)}
                                                     className="p-2 text-slate-400 hover:text-pink-600 hover:bg-pink-50 dark:hover:bg-pink-900/20 rounded-lg transition-colors"
@@ -214,6 +219,8 @@ const ContractorList: React.FC = () => {
                                                 >
                                                     <Edit2 size={16} />
                                                 </button>
+                                                )}
+                                                {hasPermission('delete_contractors') && (
                                                 <button
                                                     onClick={(e) => handleDelete(e, c)}
                                                     disabled={isDeleting}
@@ -222,6 +229,7 @@ const ContractorList: React.FC = () => {
                                                 >
                                                     {isDeleting ? <Loader2 size={16} className="animate-spin text-red-500" /> : <Trash2 size={16} />}
                                                 </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>

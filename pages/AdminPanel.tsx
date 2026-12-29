@@ -9,12 +9,13 @@ import { db, storage, firebaseConfig } from '../firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { BodyCorporate, User, UserRole, ComplexType, SystemSettings, Contractor, ContractorCategory, InsuranceSettings, WorkflowStepConfig, MeetingChecklistItem, ReminderType, TemplateFileRecord, MeetingDateSettings, InvoicePricingTier, PostMeetingField } from '../types';
+import { BodyCorporate, User, UserRole, ComplexType, SystemSettings, Contractor, ContractorCategory, InsuranceSettings, WorkflowStepConfig, MeetingChecklistItem, ReminderType, TemplateFileRecord, MeetingDateSettings, InvoicePricingTier, PostMeetingField, Role, Permission } from '../types';
+import { PERMISSION_CATEGORIES, PERMISSION_LABELS } from '../constants/permissions';
 import {
     Users, Building, Plus, Upload, Search, Settings,
     UserPlus, Archive, Edit2, ArchiveRestore, Save, X, Trash2, Database, ShieldCheck, Terminal,
     LayoutGrid, Loader2, HardHat, ClipboardCheck, PlusCircle, AlertTriangle, FileText,
-    Activity, CheckCircle2, MinusCircle, AlertCircle, FileSignature, Droplets, Download, GripVertical, Calendar, DollarSign, Bell, Wrench, Mail
+    Activity, CheckCircle2, MinusCircle, AlertCircle, FileSignature, Droplets, Download, GripVertical, Calendar, DollarSign, Bell, Wrench, Mail, Shield, Lock
 } from 'lucide-react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import FieldHint from '../components/FieldHint';
@@ -24,7 +25,9 @@ const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1'
 
 const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: (u: User) => Promise<void>; allUsers: User[] }> = ({ user, onClose, onSave, allUsers }) => {
     const isCreating = !user;
-    const [form, setForm] = useState<Partial<User>>(user || { role: 'account_manager' });
+    const { roles, rolesLoaded, managers } = useData();
+    const defaultRole = roles.length > 0 ? roles[0].id : 'account_manager';
+    const [form, setForm] = useState<Partial<User>>(user || { role: defaultRole });
     const [isSaving, setIsSaving] = useState(false);
     const [password, setPassword] = useState('');
     const [authError, setAuthError] = useState('');
@@ -74,18 +77,18 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
                 <div className="p-6 space-y-4">
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Full Name</label><input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.name || ''} onChange={e => setForm({...form, name: e.target.value})} /></div>
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Email</label><input type="email" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.email || ''} onChange={e => setForm({...form, email: e.target.value})} /></div>
-                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Role</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white" value={form.role || 'account_manager'} onChange={e => setForm({...form, role: e.target.value as any, supportedManagerName: undefined})}><option value="admin">Admin</option><option value="account_manager">Manager</option><option value="support">Support</option><option value="accounts">Accounts</option></select></div>
-                    {form.role === 'support' && (
+                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Role</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white" value={form.role || defaultRole} onChange={e => setForm({...form, role: e.target.value as any, supportedManagerName: undefined})}>{rolesLoaded ? roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>) : <option value={form.role || ''}>{form.role || 'Loading...'}</option>}</select></div>
+                    {rolesLoaded && (() => { const selectedRole = roles.find(r => r.id === form.role); return !selectedRole?.isManager; })() && (
                         <div>
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Assigned Manager</label>
                             <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white" value={form.supportedManagerName || ''} onChange={e => setForm({...form, supportedManagerName: e.target.value || undefined})}>
                                 <option value="">— Not assigned —</option>
-                                {allUsers.filter(u => u.role === 'account_manager').map(m => <option key={m.id} value={m.name}>{m.name}</option>)}
+                                {managers.map(m => <option key={m.id} value={m.name}>{m.name}</option>)}
                             </select>
-                            <p className="text-[10px] text-slate-400 mt-1">Support staff will default to this manager's portfolio filter when they log in.</p>
+                            <p className="text-[10px] text-slate-400 mt-1">Staff will default to this manager's portfolio filter when they log in.</p>
                         </div>
                     )}
-                    {(form.role === 'account_manager' || form.role === 'admin') && (
+                    {rolesLoaded && (() => { const selectedRole = roles.find(r => r.id === form.role); return selectedRole?.isManager; })() && (
                         <div className="flex items-center justify-between py-1">
                             <div>
                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Email Digest</label>
@@ -336,21 +339,30 @@ const DEFAULT_EMAIL_TEMPLATES = {
 
 const AdminPanel: React.FC = () => {
     const navigate = useNavigate();
-    const { user: currentUser } = useAuth();
+    const { user: currentUser, hasPermission } = useAuth();
     const {
         complexes, managers, users, contractors, systemSettings, loading: dataLoading,
+        roles, rolesLoaded, addRole, updateRole, deleteRole, seedDefaultRoles,
         addUser, updateUser, updateSystemSettings, initializeDummyData, toggleArchiveComplex, updateComplex,
         restoreData, bulkUpdateComplexes, addComplexes,
         pricingTiers, updateInvoicePricingTiers,
     } = useData();
-    
+
     const { showToast } = useToast();
-    const [activeTab, setActiveTab] = useState<'properties' | 'contractors' | 'users' | 'settings' | 'meetings' | 'templates' | 'diagnostics' | 'data'>('properties');
+    const [activeTab, setActiveTab] = useState<'properties' | 'contractors' | 'users' | 'roles' | 'settings' | 'meetings' | 'templates' | 'diagnostics' | 'data'>('properties');
     const [templateSubTab, setTemplateSubTab] = useState<'bc' | 'isoc' | 'disclosure' | 'conflict' | 'invoicePricing' | 'emailTemplates'>('bc');
     const [searchTerm, setSearchTerm] = useState('');
     const [editingUser, setEditingUser] = useState<User | null>(null);
     const [isUserModalOpen, setIsUserModalOpen] = useState(false);
-    
+
+    // Roles tab state
+    const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
+    const [localRolePerms, setLocalRolePerms] = useState<Set<Permission>>(new Set());
+    const [localRoleIsManager, setLocalRoleIsManager] = useState(false);
+    const [isNewRole, setIsNewRole] = useState(false);
+    const [newRoleNameInput, setNewRoleNameInput] = useState('');
+    const [roleSaving, setRoleSaving] = useState(false);
+
     const [bwofMessage, setBwofMessage] = useState(systemSettings.bwofConfirmationMessage || '');
     const [localEmailDigestEnabled, setLocalEmailDigestEnabled] = useState(systemSettings.emailDigestEnabled ?? false);
 
@@ -461,6 +473,50 @@ const AdminPanel: React.FC = () => {
             setDocxTemplates(loaded);
         });
     }, []);
+
+    // Seed default roles once on Admin Panel mount (only if collection is empty)
+    useEffect(() => { if (rolesLoaded) seedDefaultRoles(); }, [rolesLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Sync local role editing state when selected role changes
+    useEffect(() => {
+        if (!selectedRoleId || isNewRole) return;
+        const role = roles.find(r => r.id === selectedRoleId);
+        if (role) {
+            setLocalRolePerms(new Set(role.permissions));
+            setLocalRoleIsManager(role.isManager);
+        }
+    }, [selectedRoleId, roles, isNewRole]);
+
+    const handleSaveRole = async () => {
+        setRoleSaving(true);
+        try {
+            if (isNewRole) {
+                const id = newRoleNameInput.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+                if (!id || !newRoleNameInput.trim()) { showToast('Role name is required.', 'error'); return; }
+                if (roles.some(r => r.id === id)) { showToast(`A role with ID "${id}" already exists.`, 'error'); return; }
+                await addRole({ id, name: newRoleNameInput.trim(), isSystem: false, isManager: localRoleIsManager, permissions: Array.from(localRolePerms) });
+                setIsNewRole(false);
+                setSelectedRoleId(id);
+                setNewRoleNameInput('');
+                showToast('Role created. Users will see it on next login.', 'success');
+            } else if (selectedRoleId) {
+                const role = roles.find(r => r.id === selectedRoleId);
+                if (!role) return;
+                await updateRole({ ...role, isManager: localRoleIsManager, permissions: Array.from(localRolePerms) });
+                showToast('Role saved. Changes take effect on next login.', 'success');
+            }
+        } finally {
+            setRoleSaving(false);
+        }
+    };
+
+    const handleDeleteRole = async (roleId: string) => {
+        const assignedCount = users.filter(u => u.role === roleId).length;
+        if (assignedCount > 0) { showToast(`Cannot delete — ${assignedCount} user${assignedCount !== 1 ? 's are' : ' is'} assigned to this role.`, 'error'); return; }
+        await deleteRole(roleId);
+        if (selectedRoleId === roleId) { setSelectedRoleId(null); setLocalRolePerms(new Set()); }
+        showToast('Role deleted.', 'success');
+    };
 
     const handleDocxUpload = async (key: string, file: File) => {
         setUploadingDocx(key);
@@ -745,7 +801,7 @@ const AdminPanel: React.FC = () => {
     };
     // ────────────────────────────────────────────────────────────────────────
 
-    if (currentUser?.role !== 'admin') return <Navigate to="/" replace />;
+    if (!hasPermission('admin_panel')) return <Navigate to="/" replace />;
 
     const handleSaveSettings = async () => {
         await updateSystemSettings({
@@ -795,6 +851,7 @@ const AdminPanel: React.FC = () => {
                     { id: 'properties', label: 'Properties', icon: <Building size={16}/> },
                     { id: 'contractors', label: 'Contractors', icon: <HardHat size={16}/> },
                     { id: 'users', label: 'Users', icon: <Users size={16}/> },
+                    { id: 'roles', label: 'Roles', icon: <Shield size={16}/> },
                     null,
                     { id: 'settings', label: 'Compliance', icon: <Settings size={16}/> },
                     { id: 'templates', label: 'Templates', icon: <FileText size={16}/> },
@@ -1465,6 +1522,130 @@ const AdminPanel: React.FC = () => {
                             </div>
                             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 overflow-hidden">
                                 <table className="w-full text-left text-sm"><thead className="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase font-bold text-slate-500"><tr><th className="px-6 py-4">Name</th><th className="px-6 py-4">Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Digest</th><th className="px-6 py-4 text-right">Actions</th></tr></thead><tbody className="divide-y dark:divide-slate-800">{filteredUsers.map((u) => (<tr key={u.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors text-slate-600 dark:text-slate-400"><td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{u.name}</td><td className="px-6 py-4">{u.email}</td><td className="px-6 py-4 capitalize">{u.role}</td><td className="px-6 py-4">{(u.role === 'account_manager' || u.role === 'admin') ? (u.emailDigestEnabled ? <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"><Bell size={11}/>On</span> : <span className="text-[10px] text-slate-400">Off</span>) : <span className="text-[10px] text-slate-300 dark:text-slate-600">—</span>}</td><td className="px-6 py-4 text-right"><button onClick={() => {setEditingUser(u); setIsUserModalOpen(true);}} className="p-1.5 hover:text-pink-600 transition-colors"><Edit2 size={16}/></button></td></tr>))}</tbody></table>
+                            </div>
+                        </div>
+                    )}
+
+                    {activeTab === 'roles' && (
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            {/* Left column — role list */}
+                            <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 overflow-hidden self-start">
+                                <div className="px-5 py-4 border-b dark:border-slate-800 flex items-center justify-between">
+                                    <h2 className="text-xs font-bold uppercase tracking-widest text-slate-500 flex items-center gap-2"><Shield size={14} className="text-pink-600"/>Roles</h2>
+                                    <span className="text-[10px] text-slate-400">{roles.length} role{roles.length !== 1 ? 's' : ''}</span>
+                                </div>
+                                {!rolesLoaded ? (
+                                    <div className="flex items-center justify-center py-12 text-slate-400"><Loader2 size={20} className="animate-spin mr-2"/>Loading...</div>
+                                ) : (
+                                    <div className="divide-y dark:divide-slate-800">
+                                        {roles.map(role => {
+                                            const assignedCount = users.filter(u => u.role === role.id).length;
+                                            const isSelected = selectedRoleId === role.id && !isNewRole;
+                                            return (
+                                                <div key={role.id} onClick={() => { setSelectedRoleId(role.id); setIsNewRole(false); }}
+                                                    className={`px-5 py-4 cursor-pointer flex items-center justify-between gap-3 transition-colors ${isSelected ? 'bg-pink-50 dark:bg-pink-950/30' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'}`}>
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="font-semibold text-sm text-slate-800 dark:text-white truncate">{role.name}</div>
+                                                        <div className="flex items-center gap-2 mt-0.5">
+                                                            <span className={`text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ${role.isSystem ? 'bg-slate-100 dark:bg-slate-800 text-slate-500' : 'bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400'}`}>{role.isSystem ? 'System' : 'Custom'}</span>
+                                                            <span className="text-[10px] text-slate-400">{role.permissions.length} perm{role.permissions.length !== 1 ? 's' : ''}</span>
+                                                            <span className="text-[10px] text-slate-400">{assignedCount} user{assignedCount !== 1 ? 's' : ''}</span>
+                                                        </div>
+                                                    </div>
+                                                    {!role.isSystem && (
+                                                        <button onClick={e => { e.stopPropagation(); handleDeleteRole(role.id); }}
+                                                            className="p-1.5 text-slate-300 hover:text-red-500 transition-colors flex-shrink-0"
+                                                            title={assignedCount > 0 ? 'Cannot delete — users assigned' : 'Delete role'}>
+                                                            <Trash2 size={14}/>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                                <div className="px-5 py-4 border-t dark:border-slate-800">
+                                    <button onClick={() => { setIsNewRole(true); setSelectedRoleId(null); setLocalRolePerms(new Set()); setLocalRoleIsManager(false); setNewRoleNameInput(''); }}
+                                        className="w-full flex items-center justify-center gap-2 px-4 py-2 border border-dashed border-pink-300 dark:border-pink-800 text-pink-600 dark:text-pink-400 rounded-lg text-xs font-bold hover:bg-pink-50 dark:hover:bg-pink-950/20 transition-colors">
+                                        <Plus size={14}/> New Role
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Right column — permission editor */}
+                            <div className="lg:col-span-2">
+                                {!selectedRoleId && !isNewRole ? (
+                                    <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 flex flex-col items-center justify-center py-20 text-slate-400">
+                                        <Shield size={32} className="mb-3 opacity-30"/>
+                                        <p className="text-sm">Select a role to edit permissions</p>
+                                    </div>
+                                ) : (
+                                    <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 overflow-hidden">
+                                        <div className="px-6 py-5 border-b dark:border-slate-800 flex items-center justify-between gap-4">
+                                            <div className="flex-1 min-w-0">
+                                                {isNewRole ? (
+                                                    <div>
+                                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Role Name</label>
+                                                        <input type="text" value={newRoleNameInput} onChange={e => setNewRoleNameInput(e.target.value)}
+                                                            placeholder="e.g. Senior Manager" autoFocus
+                                                            className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm font-semibold"/>
+                                                        {newRoleNameInput.trim() && (
+                                                            <p className="text-[10px] text-slate-400 mt-1">ID: {newRoleNameInput.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}</p>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <div>
+                                                        <div className="text-lg font-bold text-slate-800 dark:text-white">{roles.find(r => r.id === selectedRoleId)?.name}</div>
+                                                        {roles.find(r => r.id === selectedRoleId)?.isSystem && (
+                                                            <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-0.5"><Lock size={10}/>System role — name and ID are fixed</div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-4 flex-shrink-0">
+                                                <label className="flex items-center gap-2 cursor-pointer">
+                                                    <span className="text-xs text-slate-500 dark:text-slate-400">Is Manager</span>
+                                                    <button type="button" onClick={() => setLocalRoleIsManager(v => !v)}
+                                                        className={`relative w-9 h-5 rounded-full transition-colors ${localRoleIsManager ? 'bg-pink-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
+                                                        <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${localRoleIsManager ? 'translate-x-4' : ''}`}/>
+                                                    </button>
+                                                </label>
+                                                {isNewRole && (
+                                                    <button onClick={() => { setIsNewRole(false); setSelectedRoleId(null); }} className="text-slate-400 hover:text-slate-600 transition-colors p-1"><X size={16}/></button>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="p-6 space-y-6">
+                                            {PERMISSION_CATEGORIES.map(cat => (
+                                                <div key={cat.label}>
+                                                    <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-3">{cat.label}</div>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                        {cat.keys.map(key => (
+                                                            <label key={key} className="flex items-center gap-3 p-3 rounded-lg border dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors">
+                                                                <input type="checkbox" checked={localRolePerms.has(key)} onChange={e => {
+                                                                    const next = new Set(localRolePerms);
+                                                                    if (e.target.checked) next.add(key); else next.delete(key);
+                                                                    setLocalRolePerms(next);
+                                                                }} className="rounded text-pink-600 flex-shrink-0"/>
+                                                                <span className="text-sm text-slate-700 dark:text-slate-300">{PERMISSION_LABELS[key]}</span>
+                                                            </label>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        <div className="px-6 py-4 border-t dark:border-slate-800 flex items-center justify-between">
+                                            <p className="text-[11px] text-slate-400 italic">Changes take effect on next login.</p>
+                                            <button onClick={handleSaveRole} disabled={roleSaving || (isNewRole && !newRoleNameInput.trim())}
+                                                className="flex items-center gap-2 px-5 py-2.5 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                                                {roleSaving ? <Loader2 size={14} className="animate-spin"/> : <Save size={14}/>}
+                                                {isNewRole ? 'Create Role' : 'Save Changes'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}

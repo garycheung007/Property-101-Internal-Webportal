@@ -13,7 +13,7 @@ import { useSidebar } from '../contexts/SidebarContext';
 import { ReminderType } from '../types';
 
 const Sidebar: React.FC = () => {
-  const { logout, user, isAuthenticated } = useAuth();
+  const { logout, user, isAuthenticated, hasPermission } = useAuth();
   const { loading, syncError, reminders, snoozedAlerts } = useData();
   const { theme, toggleTheme } = useTheme();
   const { collapsed, mobileOpen, toggleCollapsed, closeMobile } = useSidebar();
@@ -123,13 +123,13 @@ const Sidebar: React.FC = () => {
           <NavLink to="/financial"  icon={<Receipt size={20} />}         label="Financial" />
           <NavLink to="/help"       icon={<BookOpen size={20} />}        label="User Guide" />
 
-          {user?.role === 'admin' && (
+          {(hasPermission('admin_panel') || hasPermission('view_portfolio_overview')) && (
             <div className={`pt-3 mt-3 border-t border-pink-800 dark:border-slate-800 space-y-1`}>
               {!collapsed && (
                 <p className="px-3 text-[10px] font-semibold text-pink-300 dark:text-slate-500 uppercase tracking-wider mb-1">Administration</p>
               )}
-              <NavLink to="/financials" icon={<DollarSign size={20} />} label="Portfolio" />
-              <NavLink to="/admin"      icon={<Settings size={20} />}   label="Admin Panel" />
+              {hasPermission('view_portfolio_overview') && <NavLink to="/financials" icon={<DollarSign size={20} />} label="Portfolio" />}
+              {hasPermission('admin_panel') && <NavLink to="/admin"      icon={<Settings size={20} />}   label="Admin Panel" />}
             </div>
           )}
         </nav>

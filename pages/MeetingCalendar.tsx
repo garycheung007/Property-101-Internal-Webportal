@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Navigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -59,9 +59,9 @@ const KEY_DATE_LEGEND: Array<{ type: KeyDate['type']; label: string; color: stri
 
 const MeetingCalendar: React.FC = () => {
   const { complexes, loadMeetings, systemSettings } = useData();
-  useEffect(() => { loadMeetings(); }, [loadMeetings]);
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const navigate = useNavigate();
+  useEffect(() => { loadMeetings(); }, [loadMeetings]);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -159,6 +159,7 @@ const MeetingCalendar: React.FC = () => {
   for (let i = 0; i < firstDay; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
 
+  if (!hasPermission('view_meeting_calendar')) return <Navigate to="/" replace />;
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">

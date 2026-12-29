@@ -332,7 +332,38 @@ export interface BodyCorporate {
   agmCycleFinancialsStatus?: 'not_started' | 'in_progress' | 'done';
 }
 
-export type UserRole = 'admin' | 'account_manager' | 'support' | 'accounts';
+// WHY string not union: custom roles created in Admin Panel have arbitrary IDs;
+// narrowing back to a union would break custom role assignment.
+export type UserRole = string;
+
+export type Permission =
+  // Admin
+  | 'admin_panel' | 'manage_users' | 'manage_templates' | 'manage_system_settings' | 'manage_roles'
+  // Dashboard
+  | 'view_dashboard' | 'manage_debt_collection'
+  // Complexes
+  | 'view_complexes' | 'edit_complex_property' | 'edit_complex_meetings'
+  | 'edit_complex_insurance' | 'edit_complex_levy' | 'edit_complex_units'
+  | 'edit_complex_compliance' | 'edit_complex_disclosure'
+  | 'edit_complex_admin_fields' | 'view_complex_history' | 'unlock_meeting_agenda'
+  // Documents
+  | 'generate_documents' | 'view_debt_flowchart' | 'generate_disclosure'
+  // Financial
+  | 'view_portfolio_overview' | 'view_oncharge_invoices'
+  | 'create_edit_invoices' | 'delete_restore_invoices' | 'view_fye_schedule'
+  // Other pages
+  | 'view_reports' | 'view_meeting_calendar' | 'create_edit_meetings'
+  | 'view_response_library' | 'manage_response_library'
+  | 'view_contractors' | 'manage_contractors' | 'delete_contractors'
+  | 'view_new_business' | 'manage_new_business';
+
+export interface Role {
+  id: string;
+  name: string;
+  isSystem: boolean;
+  isManager: boolean;
+  permissions: Permission[];
+}
 
 export interface User {
   id: string;

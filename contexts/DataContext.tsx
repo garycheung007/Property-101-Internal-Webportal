@@ -8,12 +8,13 @@ import { db } from '../firebase';
 import { useAuth } from './AuthContext';
 import {
   BodyCorporate, Reminder, User, Meeting, UserRole,
-  Contractor, ActionComment, SystemSettings, SnoozedAlert, Invoice, InvoicePricingTier, ResponseTemplate
+  Contractor, ActionComment, SystemSettings, SnoozedAlert, Invoice, InvoicePricingTier, ResponseTemplate, Role
 } from '../types';
 import {
   DEFAULT_CATEGORIES, DEFAULT_INSURANCE_SETTINGS,
   DEFAULT_MEETING_CHECKLIST, DEFAULT_BWOF_MESSAGE, DEFAULT_INVOICE_PRICING_TIERS
 } from '../constants/defaults';
+import { DEFAULT_ROLE_SEEDS } from '../constants/permissions';
 import { DEFAULT_TEMPLATES, DEFAULT_CONFLICT_REGISTER_TEMPLATE, CHAIRPERSON_TABLE_HTML, COMMITTEE_TABLE_HTML } from '../constants/defaultTemplates';
 import { generateReminders } from '../utils/generateReminders';
 
@@ -22,6 +23,12 @@ interface DataContextType {
   reminders: Reminder[];
   managers: User[];
   users: User[];
+  roles: Role[];
+  rolesLoaded: boolean;
+  addRole: (role: Role) => Promise<void>;
+  updateRole: (role: Role) => Promise<void>;
+  deleteRole: (roleId: string) => Promise<void>;
+  seedDefaultRoles: () => Promise<void>;
   contractors: Contractor[];
   actionComments: ActionComment[];
   systemSettings: SystemSettings;
@@ -162,6 +169,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [baseComplexes, setBaseComplexes] = useState<BodyCorporate[]>([]);
   const [allMeetings, setAllMeetings] = useState<Record<string, Meeting[]>>({});
   const [users, setUsers] = useState<User[]>([]);
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [rolesLoaded, setRolesLoaded] = useState(false);
   const [contractors, setContractors] = useState<Contractor[]>([]);
   const [actionComments, setActionComments] = useState<ActionComment[]>([]);
   const [snoozedAlerts, setSnoozedAlerts] = useState<SnoozedAlert[]>([]);
@@ -185,6 +194,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     );
 
     const unsubUsers       = onSnapshot(collection(db, 'users'),       s => setUsers(s.docs.map(d => ({ id: d.id, ...d.data() } as User))));
+    const unsubRoles       = onSnapshot(collection(db, 'roles'),       s => { setRoles(s.docs.map(d => ({ id: d.id, ...d.data() } as Role))); setRolesLoaded(true); });
     const unsubContractors = onSnapshot(collection(db, 'contractors'),  s => setContractors(s.docs.map(d => ({ id: d.id, ...d.data() } as Contractor))));
     const unsubComments    = onSnapshot(collection(db, 'comments'),       s => setActionComments(s.docs.map(d => ({ id: d.id, ...d.data() } as ActionComment))));
     const unsubSnoozed     = onSnapshot(collection(db, 'snoozed_alerts'), s => setSnoozedAlerts(s.docs.map(d => ({ id: d.id, ...d.data() } as SnoozedAlert))));
@@ -206,7 +216,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
     });
 
-    return () => { unsubComplexes(); unsubUsers(); unsubContractors(); unsubComments(); unsubSnoozed(); unsubSettings(); unsubInvoices(); unsubResponses(); };
+    return () => { unsubComplexes(); unsubUsers(); unsubRoles(); unsubContractors(); unsubComments(); unsubSnoozed(); unsubSettings(); unsubInvoices(); unsubResponses(); };
   }, [isAuthenticated]);
 
   const loadMeetings = useCallback(async () => {
@@ -230,7 +240,9 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     generateReminders(liveComplexes, systemSettings.insuranceSettings || DEFAULT_INSURANCE_SETTINGS, systemSettings.meetingChecklistTemplates, systemSettings.meetingDateSettings, systemSettings)
   ), [liveComplexes, systemSettings]);
 
-  const managers = users.filter(u => u.role === 'admin' || u.role === 'account_manager');
+  const managers = (rolesLoaded && roles.length > 0)
+    ? users.filter(u => roles.find(r => r.id === u.role)?.isManager === true)
+    : users.filter(u => u.role === 'admin' || u.role === 'account_manager'); // fallback until roles load
 
   const addComplex = async (bc: BodyCorporate) => {
     const bcId = bc.id || `bc_${Date.now()}`;
@@ -337,6 +349,24 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const updateResponseTemplate = async (t: ResponseTemplate) => setDoc(doc(db, 'responseLibrary', t.id), cleanData(t), { merge: true });
   const deleteResponseTemplate = async (id: string) => deleteDoc(doc(db, 'responseLibrary', id));
 
+  const addRole    = async (role: Role) => setDoc(doc(db, 'roles', role.id), cleanData(role));
+  const updateRole = async (role: Role) => setDoc(doc(db, 'roles', role.id), cleanData(role), { merge: true });
+  const deleteRole = async (roleId: string) => deleteDoc(doc(db, 'roles', roleId));
+  const seedDefaultRoles = async () => {
+    if (!rolesLoaded || roles.length > 0) return; // only seed after confirmed empty
+    const batch = writeBatch(db);
+    DEFAULT_ROLE_SEEDS.forEach(role => batch.set(doc(db, 'roles', role.id), cleanData(role)));
+    await batch.commit();
+  };
+
+  // Seed default roles on first login by any user, not just when admin visits AdminPanel
+  useEffect(() => {
+    if (!rolesLoaded || roles.length > 0) return;
+    const batch = writeBatch(db);
+    DEFAULT_ROLE_SEEDS.forEach(r => batch.set(doc(db, 'roles', r.id), cleanData(r)));
+    batch.commit();
+  }, [rolesLoaded, roles.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const restoreData = async (data: any) => {
     const batch = writeBatch(db);
     if (data.complexes)      data.complexes.forEach((bc: any)   => batch.set(doc(db, 'complexes',   bc.id), cleanData(bc),  { merge: true }));
@@ -370,7 +400,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   return (
     <DataContext.Provider value={{
-      complexes, reminders, managers, users, contractors, actionComments, snoozedAlerts, systemSettings, loading, syncError, meetingsLoaded, loadMeetings,
+      complexes, reminders, managers, users, roles, rolesLoaded, contractors, actionComments, snoozedAlerts, systemSettings, loading, syncError, meetingsLoaded, loadMeetings,
       addComplex, addComplexes, updateComplex, toggleArchiveComplex, getComplex, assignManagerToComplex,
       addUser, updateUser, deleteUser, updateUserRole, addMeeting, updateMeeting, deleteMeeting,
       addContractor, addContractors, updateContractor, deleteContractor,
@@ -379,6 +409,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       pricingTiers: systemSettings.invoicePricingTiers || DEFAULT_INVOICE_PRICING_TIERS,
       updateInvoicePricingTiers,
       responseTemplates, addResponseTemplate, updateResponseTemplate, deleteResponseTemplate,
+      addRole, updateRole, deleteRole, seedDefaultRoles,
     }}>{children}</DataContext.Provider>
   );
 };

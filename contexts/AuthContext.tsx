@@ -1,12 +1,15 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { User } from '../types';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { User, Permission } from '../types';
+import { collection, query, where, getDocs, getDoc, doc } from 'firebase/firestore';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from '../firebase';
+import { getFallbackPermissions } from '../constants/permissions';
 
 interface AuthContextType {
   user: User | null;
+  permissions: Set<Permission>;
+  hasPermission: (key: Permission) => boolean;
   login: (username: string, password: string) => Promise<boolean>;
   logout: () => void;
   isAuthenticated: boolean;
@@ -27,22 +30,43 @@ const fetchUserProfile = async (email: string): Promise<User | null> => {
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [permissions, setPermissions] = useState<Set<Permission>>(new Set());
   const [isAuthReady, setIsAuthReady] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser && firebaseUser.email) {
-        const profile = await fetchUserProfile(firebaseUser.email);
-        setUser(profile ?? {
-          id: firebaseUser.uid,
-          email: firebaseUser.email,
-          name: firebaseUser.displayName || firebaseUser.email,
-          role: 'support'
-        });
-      } else {
+      try {
+        if (firebaseUser && firebaseUser.email) {
+          const profile = await fetchUserProfile(firebaseUser.email);
+          const resolvedProfile = profile ?? {
+            id: firebaseUser.uid,
+            email: firebaseUser.email,
+            name: firebaseUser.displayName || firebaseUser.email,
+            role: 'support',
+          };
+
+          let perms: Set<Permission>;
+          try {
+            const roleSnap = await getDoc(doc(db, 'roles', resolvedProfile.role));
+            perms = roleSnap.exists()
+              ? new Set<Permission>(roleSnap.data().permissions as Permission[])
+              : getFallbackPermissions(resolvedProfile.role);
+          } catch {
+            perms = getFallbackPermissions(resolvedProfile.role);
+          }
+
+          setUser(resolvedProfile as User);
+          setPermissions(perms);
+        } else {
+          setUser(null);
+          setPermissions(new Set());
+        }
+      } catch {
         setUser(null);
+        setPermissions(new Set());
+      } finally {
+        setIsAuthReady(true);
       }
-      setIsAuthReady(true);
     });
     return () => unsubscribe();
   }, []);
@@ -62,10 +86,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const logout = () => {
     signOut(auth);
     setUser(null);
+    setPermissions(new Set());
   };
 
+  const hasPermission = (key: Permission): boolean => permissions.has(key);
+
   return (
-    <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!user, isAuthReady }}>
+    <AuthContext.Provider value={{ user, permissions, hasPermission, login, logout, isAuthenticated: !!user, isAuthReady }}>
       {children}
     </AuthContext.Provider>
   );
