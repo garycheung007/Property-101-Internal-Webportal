@@ -1831,7 +1831,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                         min={0}
                                                                         step={0.001}
                                                                         className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 text-sm text-right outline-none focus:ring-1 focus:ring-pink-500"
-                                                                        value={unit.utilityInterest || ''}
+                                                                        value={unit.utilityInterest}
                                                                         onChange={e => {
                                                                             const reg = [...register];
                                                                             reg[idx] = { ...reg[idx], utilityInterest: parseFloat(e.target.value) || 0 };

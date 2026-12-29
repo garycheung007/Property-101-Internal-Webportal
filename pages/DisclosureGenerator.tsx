@@ -144,6 +144,8 @@ const DisclosureGenerator: React.FC = () => {
   const [lawyerAddress, setLawyerAddress] = useState<string>('');
   const [lawyerEmail, setLawyerEmail] = useState<string>('');
   const [instalmentAmount, setInstalmentAmount] = useState<string>('');
+  const [unitLevyIsAuto, setUnitLevyIsAuto] = useState<boolean>(false);
+  const [instalmentIsAuto, setInstalmentIsAuto] = useState<boolean>(false);
   const [outstandingItems, setOutstandingItems] = useState<Array<{description: string; amount: string}>>([]);
   const [legalProceedings, setLegalProceedings] = useState<boolean>(false);
   const [ruleChangeAfterS146, setRuleChangeAfterS146] = useState(false);
@@ -227,6 +229,8 @@ const DisclosureGenerator: React.FC = () => {
     setLawyerAddress('');
     setLawyerEmail('');
     setInstalmentAmount('');
+    setUnitLevyIsAuto(false);
+    setInstalmentIsAuto(false);
     setOutstandingItems([]);
     setLegalProceedings(false);
     setRuleChangeAfterS146(false);
@@ -707,11 +711,15 @@ const DisclosureGenerator: React.FC = () => {
                           const data = getUnitLevyData(num);
                           if (data) {
                             setUnitLevy(data.annual.toFixed(2));
-                            if (data.instalment !== null) setInstalmentAmount(data.instalment.toFixed(2));
+                            setUnitLevyIsAuto(true);
+                            if (data.instalment !== null) { setInstalmentAmount(data.instalment.toFixed(2)); setInstalmentIsAuto(true); }
+                            else setInstalmentIsAuto(false);
                           }
                         } else {
                           setUnitLevy('');
                           setInstalmentAmount('');
+                          setUnitLevyIsAuto(false);
+                          setInstalmentIsAuto(false);
                         }
                       }}
                     >
@@ -727,9 +735,9 @@ const DisclosureGenerator: React.FC = () => {
                 <div>
                   <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
                     Annual Levy ($)
-                    {selectedComplex?.unitRegister?.length && unitNumber && getUnitLevyData(unitNumber) ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-500' : 'text-emerald-500'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
+                    {selectedComplex?.unitRegister?.length && unitNumber && unitLevyIsAuto ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-500' : 'text-emerald-500'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
                   </label>
-                  <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 4500" value={unitLevy} onChange={e => setUnitLevy(e.target.value)} />
+                  <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 4500" value={unitLevy} onChange={e => { setUnitLevy(e.target.value); setUnitLevyIsAuto(false); }} />
                   {levyHint && <p className="text-[10px] text-slate-400 mt-0.5">{levyHint}</p>}
                 </div>
               </div>
@@ -764,7 +772,7 @@ const DisclosureGenerator: React.FC = () => {
                   )}
                   <div className="pt-3 border-t dark:border-slate-800">
                     <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Instalment Amount ($)</label>
-                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => setInstalmentAmount(e.target.value)} />
+                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => { setInstalmentAmount(e.target.value); setInstalmentIsAuto(false); }} />
                   </div>
                   <div className="pt-2">
                     <div className="flex items-center justify-between mb-1">
@@ -822,9 +830,9 @@ const DisclosureGenerator: React.FC = () => {
                   <div className="pt-3 border-t dark:border-slate-800">
                     <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
                       Instalment Amount ($)
-                      {selectedComplex?.unitRegister?.length && unitNumber && getUnitLevyData(unitNumber)?.instalment ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-500' : 'text-emerald-500'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
+                      {selectedComplex?.unitRegister?.length && unitNumber && instalmentIsAuto ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-500' : 'text-emerald-500'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
                     </label>
-                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => setInstalmentAmount(e.target.value)} />
+                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => { setInstalmentAmount(e.target.value); setInstalmentIsAuto(false); }} />
                   </div>
                   <div className="pt-2">
                     <div className="flex items-center justify-between mb-1">
