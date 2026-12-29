@@ -104,8 +104,8 @@ const RichEditor: React.FC<{
 
 const ResponseLibrary: React.FC = () => {
   const { responseTemplates, deleteResponseTemplate, complexes } = useData();
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { user, hasPermission } = useAuth();
+  const isAdmin = hasPermission('manage_templates');
 
   const [searchTerm, setSearchTerm]             = useState('');
   const [filterCategory, setFilterCategory]     = useState('all');

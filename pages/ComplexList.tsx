@@ -95,7 +95,7 @@ const isMeetingPassed = (dateStr?: string) => {
 
 const ComplexList: React.FC = () => {
   const { complexes, updateComplex, addComplex, managers, initializeDummyData, addMeeting, updateMeeting, deleteMeeting } = useData();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState('');
@@ -181,7 +181,7 @@ const ComplexList: React.FC = () => {
     <div className="space-y-6">
        <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
         <div><h1 className="text-2xl font-bold text-slate-800 dark:text-white">Properties</h1><p className="text-slate-500">View and Update Portfolios</p></div>
-        {user?.role === 'admin' && (
+        {hasPermission('edit_complex_admin_fields') && (
           <button onClick={() => setShowAddModal(true)} className="flex items-center gap-2 px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg text-sm font-medium transition-colors">
             <Plus size={16} /> Add Complex
           </button>
@@ -440,7 +440,9 @@ function buildMonthlySchedule(n: number, startMonth: number, day: number, startY
 
 const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (bc: BodyCorporate) => void; initialTab?: 'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs' }> = ({ complex, onClose, onSave, initialTab = 'details' }) => {
     const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded } = useData();
-    const { user: currentUser } = useAuth();
+    const { user: currentUser, hasPermission } = useAuth();
+    const canEditAdminFields = hasPermission('edit_complex_admin_fields');
+    const canEditUnits = hasPermission('edit_complex_units');
     useEffect(() => { loadMeetings(); }, [loadMeetings]);
     const { showToast } = useToast();
     const [form, setForm] = useState<BodyCorporate>(complex);
@@ -1154,7 +1156,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         <div>
                             <p className="text-[9px] font-bold text-slate-400 uppercase tracking-[.14em] mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">Details</p>
                             <div className="space-y-4">
-                                {currentUser?.role === 'admin' && (
+                                {canEditAdminFields && (
                                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
                                         <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
                                             <Pencil size={16} className="text-pink-600" /> Property Information
@@ -1200,7 +1202,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <div className="space-y-4">
                                             <div>
                                                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Account Manager</label>
-                                                {portfolioEditing && currentUser?.role === 'admin' ? (
+                                                {portfolioEditing && canEditAdminFields ? (
                                                     <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.managerName || ''} onChange={e => setForm({...form, managerName: e.target.value})}>
                                                         <option value="">-- Choose Manager --</option>
                                                         {managers.map(m => <option key={m.id} value={m.name}>{m.name}</option>)}
@@ -1212,7 +1214,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             <div className="grid grid-cols-2 gap-4">
                                                 <div>
                                                     <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">FY Start</label>
-                                                    {portfolioEditing && currentUser?.role === 'admin' ? (
+                                                    {portfolioEditing && canEditAdminFields ? (
                                                         <div className="flex gap-1.5">
                                                             <input type="number" min="1" max="31" placeholder="D" value={parseFyField(form.financialYearStart || '').day} onChange={e => setForm(f => ({ ...f, financialYearStart: `${e.target.value} ${parseFyField(f.financialYearStart || '').month || 'April'}` }))} className="w-14 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm text-center outline-none" />
                                                             <select value={parseFyField(form.financialYearStart || '').month} onChange={e => setForm(f => ({ ...f, financialYearStart: `${parseFyField(f.financialYearStart || '').day || '1'} ${e.target.value}` }))} className="flex-1 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none">
@@ -1225,7 +1227,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 </div>
                                                 <div>
                                                     <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">FY End</label>
-                                                    {portfolioEditing && currentUser?.role === 'admin' ? (
+                                                    {portfolioEditing && canEditAdminFields ? (
                                                         <div className="flex gap-1.5">
                                                             <input type="number" min="1" max="31" placeholder="D" value={parseFyField(form.financialYearEnd || '').day} onChange={e => setForm(f => ({ ...f, financialYearEnd: `${e.target.value} ${parseFyField(f.financialYearEnd || '').month || 'March'}` }))} className="w-14 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm text-center outline-none" />
                                                             <select value={parseFyField(form.financialYearEnd || '').month} onChange={e => setForm(f => ({ ...f, financialYearEnd: `${parseFyField(f.financialYearEnd || '').day || '31'} ${e.target.value}` }))} className="flex-1 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none">
@@ -1238,8 +1240,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 </div>
                                             </div>
                                             <div
-                                                className={`flex items-center justify-between p-3 rounded-2xl border dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 select-none ${portfolioEditing && currentUser?.role === 'admin' ? 'cursor-pointer' : 'cursor-default'}`}
-                                                onClick={() => portfolioEditing && currentUser?.role === 'admin' && setForm(f => ({ ...f, isGstRegistered: !f.isGstRegistered }))}
+                                                className={`flex items-center justify-between p-3 rounded-2xl border dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 select-none ${portfolioEditing && canEditAdminFields ? 'cursor-pointer' : 'cursor-default'}`}
+                                                onClick={() => portfolioEditing && canEditAdminFields && setForm(f => ({ ...f, isGstRegistered: !f.isGstRegistered }))}
                                             >
                                                 <div className="flex flex-col">
                                                     <span className="text-xs font-medium text-slate-700 dark:text-slate-300">GST Registered</span>
@@ -1274,7 +1276,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             </div>
                                             <div>
                                                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Contracted Committee Meetings</label>
-                                                {portfolioEditing && currentUser?.role === 'admin' ? (
+                                                {portfolioEditing && canEditAdminFields ? (
                                                     <div className="relative">
                                                         <Clock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                                                         <input type="number" className="w-full pl-10 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.numberOfCommitteeMeetings || 0} onChange={e => setForm({...form, numberOfCommitteeMeetings: parseInt(e.target.value) || 0})} placeholder="0" />
@@ -1288,7 +1290,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             </div>
                                             <div>
                                                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Management Start Date</label>
-                                                {portfolioEditing && currentUser?.role === 'admin' ? (
+                                                {portfolioEditing && canEditAdminFields ? (
                                                     <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.managementStartDate || ''} onChange={e => setForm({...form, managementStartDate: e.target.value})} />
                                                 ) : (
                                                     <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.managementStartDate ? formatDateNZ(form.managementStartDate) : 'N/A'}</p>
@@ -1296,7 +1298,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             </div>
                                             <div>
                                                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Onboarding Type</label>
-                                                {portfolioEditing && currentUser?.role === 'admin' ? (
+                                                {portfolioEditing && canEditAdminFields ? (
                                                     <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.onboardingType || ''} onChange={e => setForm({...form, onboardingType: e.target.value as import('../types').OnboardingType || undefined})}>
                                                         <option value="">— Not set —</option>
                                                         <option value="New Development">New Development</option>
@@ -1396,12 +1398,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
                             <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
                                 <DollarSign size={16} className="text-pink-600" /> Body Corporate Bank Account &amp; Levy
-                                {currentUser?.role !== 'admin' && <Lock size={12} className="text-slate-400 ml-auto" />}
+                                {!canEditAdminFields && <Lock size={12} className="text-slate-400 ml-auto" />}
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Account Name</label>
-                                    {currentUser?.role === 'admin' ? (
+                                    {canEditAdminFields ? (
                                         <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.bcAccountName || ''} onChange={e => setForm({...form, bcAccountName: e.target.value})} placeholder="e.g. BC 12345 Sunset Apartments" />
                                     ) : (
                                         <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.bcAccountName || 'N/A'}</p>
@@ -1409,7 +1411,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Account Number</label>
-                                    {currentUser?.role === 'admin' ? (
+                                    {canEditAdminFields ? (
                                         <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.bcAccountNumber || ''} onChange={e => setForm({...form, bcAccountNumber: e.target.value})} placeholder="e.g. 02-0108-0123456-000" />
                                     ) : (
                                         <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.bcAccountNumber || 'N/A'}</p>
@@ -1687,7 +1689,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     )}
 
                     {activeTab === 'units' && (() => {
-                        const isAdmin = currentUser?.role === 'admin';
+                        const isAdmin = canEditUnits;
                         const register = form.unitRegister || [];
                         const totalUI = register.reduce((s, u) => s + u.utilityInterest, 0);
                         const budgetRaw = (form.approvedBudget || '').replace(/[^0-9.]/g, '');
@@ -2221,7 +2223,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <p className="text-xs text-slate-400 max-w-xs">Choose a meeting from the list, or schedule a new one.</p>
                                             </div>
                                         </div>
-                                        {currentUser?.role === 'admin' && (
+                                        {canEditAdminFields && (
                                         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
                                             <div className="flex items-center justify-between border-b dark:border-slate-800 pb-3">
                                                 <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
@@ -2276,7 +2278,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <div className="flex items-center gap-3">
                                                     <h3 className="font-bold text-xs uppercase tracking-widest text-slate-400 dark:text-white">{selectedMeetingId === 'new' ? 'Schedule New Meeting' : 'Meeting Details'}</h3>
                                                     {effectiveLocked && <span className="text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded uppercase flex items-center gap-1"><Lock size={10} /> Locked</span>}
-                                                    {isMeetingLocked && !adminUnlocked && currentUser?.role === 'admin' && (
+                                                    {isMeetingLocked && !adminUnlocked && canEditAdminFields && (
                                                         <button onClick={() => setAdminUnlocked(true)} className="text-[9px] font-bold text-pink-600 hover:text-pink-700 px-2 py-0.5 rounded border border-pink-200 hover:border-pink-300 uppercase transition-colors">Unlock</button>
                                                     )}
                                                 </div>
@@ -2835,7 +2837,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 <div>
                                     <div className="flex items-center justify-between mb-1">
                                         <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest">BWOF Expiry Date</label>
-                                        {complianceEditing && currentUser?.role === 'admin' && form.bwofExpiry && (
+                                        {complianceEditing && canEditAdminFields && form.bwofExpiry && (
                                             <button type="button" onClick={handleBwofRemove} className="text-[10px] font-bold text-pink-500 hover:text-pink-700 dark:hover:text-pink-300 transition-colors">Remove</button>
                                         )}
                                     </div>

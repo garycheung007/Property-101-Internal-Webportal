@@ -155,8 +155,8 @@ const buildIframeSrcDoc = (html: string) =>
 
 const MeetingDocsTest: React.FC = () => {
   const { complexes, managers, systemSettings } = useData();
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { user, hasPermission } = useAuth();
+  const isAdmin = hasPermission('manage_templates');
 
   const [templates, setTemplates] = useState<Partial<Record<TemplateKey, TemplateFileRecord>>>({});
   const [selectedBcId, setSelectedBcId] = useState('');

@@ -10,7 +10,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1', '#ec4899'];
 
 const Financials: React.FC = () => {
-    const { user } = useAuth();
+    const { user, hasPermission } = useAuth();
     const { complexes, loading } = useData();
     const { theme } = useTheme();
     const [chartView, setChartView] = useState<'revenue' | 'complexes' | 'units' | 'meetings'>('revenue');
@@ -140,7 +140,7 @@ const Financials: React.FC = () => {
                     <h3 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2 dark:text-white">
                         <TrendingUp size={18} className="text-emerald-500" /> {activeChart.label}
                     </h3>
-                    {user.role === 'admin' && (
+                    {hasPermission('admin_panel') && (
                         <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1 text-xs font-bold">
                             {(['revenue', 'complexes', 'units', 'meetings'] as const).map(v => (
                                 <button

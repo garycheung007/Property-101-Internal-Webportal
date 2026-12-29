@@ -16,8 +16,8 @@ const parseFyeDate = (fyeStr: string, year: number): Date | null => {
 };
 
 const Financial: React.FC = () => {
-    const { user } = useAuth();
-    const { invoices, markInvoiceRecovered, addInvoice, deleteInvoice, restoreInvoice, unrecoverInvoice, complexes, pricingTiers, updateComplex, systemSettings, loadMeetings } = useData();
+    const { user, hasPermission } = useAuth();
+    const { invoices, markInvoiceRecovered, addInvoice, deleteInvoice, restoreInvoice, unrecoverInvoice, complexes, pricingTiers, updateComplex, systemSettings, loadMeetings, managers } = useData();
     const [activeTab, setActiveTab] = useState<'invoices' | 'fye'>('invoices');
 
     // FYE Schedule state
@@ -59,7 +59,7 @@ const Financial: React.FC = () => {
 
     if (!user) return <Navigate to="/" replace />;
 
-    const canDeleteRestore = user.role === 'admin' || user.role === 'accounts';
+    const canDeleteRestore = hasPermission('delete_restore_invoices');
 
     const activeInvoices = invoices.filter(i => !i.deletedAt);
     const outstandingInvoices = activeInvoices
@@ -383,8 +383,8 @@ const Financial: React.FC = () => {
                                             const confirmedByAccounts = isCycleDataCurrent && bc.agmCycleFinancialsConfirmedByAccounts;
                                             const finStatus = isCycleDataCurrent ? bc.agmCycleFinancialsStatus : undefined;
                                             const notes = isCycleDataCurrent ? bc.agmCycleFinancialsNotes : undefined;
-                                            const isAccounts = user?.role === 'accounts' || user?.role === 'admin';
-                                            const isManager = user?.role === 'admin' || user?.role === 'account_manager';
+                                            const isAccounts = hasPermission('create_edit_invoices');
+                                            const isManager = managers.some(m => m.id === user?.id);
                                             const isLoading = fyeUpdatingId === bc.id;
                                             const defaultBy = new Date(upcomingFYE.getTime() + defaultLeadWeeks * 7 * 24 * 60 * 60 * 1000);
 

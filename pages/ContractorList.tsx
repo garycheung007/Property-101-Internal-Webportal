@@ -7,7 +7,7 @@ import { HardHat, Search, Plus, Phone, Mail, Edit2, Trash2, X, Info, PlusCircle,
 
 const ContractorList: React.FC = () => {
     const { contractors, addContractor, updateContractor, deleteContractor, systemSettings, complexes } = useData();
-    const { user } = useAuth();
+    const { user, hasPermission } = useAuth();
     const [searchTerm, setSearchTerm] = useState('');
     const [filterCategory, setFilterCategory] = useState('all');
     const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
@@ -198,7 +198,7 @@ const ContractorList: React.FC = () => {
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end gap-1">
-                                                {user?.role === 'admin' && (
+                                                {hasPermission('delete_contractors') && (
                                                     <button
                                                         onClick={() => handleTogglePreferred(c)}
                                                         className={`p-2 rounded-lg transition-colors ${c.isPreferred ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20' : 'text-slate-300 dark:text-slate-600 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20'}`}
