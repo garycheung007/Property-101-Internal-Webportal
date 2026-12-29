@@ -1,11 +1,11 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { initializeApp, deleteApp } from 'firebase/app';
-import { getAuth, createUserWithEmailAndPassword } from 'firebase/auth';
+import { getAuth, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplates';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS, DEFAULT_POST_MEETING_FIELDS } from '../constants/defaults';
-import { db, storage, firebaseConfig } from '../firebase';
+import { db, auth, storage, firebaseConfig } from '../firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -15,7 +15,7 @@ import {
     Users, Building, Plus, Upload, Search, Settings,
     UserPlus, Archive, Edit2, ArchiveRestore, Save, X, Trash2, Database, ShieldCheck, Terminal,
     LayoutGrid, Loader2, HardHat, ClipboardCheck, PlusCircle, AlertTriangle, FileText,
-    Activity, CheckCircle2, MinusCircle, AlertCircle, FileSignature, Droplets, Download, GripVertical, Calendar, DollarSign, Bell, Wrench, Mail, Shield, Lock
+    Activity, CheckCircle2, MinusCircle, AlertCircle, FileSignature, Droplets, Download, GripVertical, Calendar, DollarSign, Bell, Wrench, Mail, Shield, Lock, KeyRound
 } from 'lucide-react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import FieldHint from '../components/FieldHint';
@@ -32,6 +32,9 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
     const [password, setPassword] = useState('');
     const [authError, setAuthError] = useState('');
     const [pendingSignatureFile, setPendingSignatureFile] = useState<File | null>(null);
+    const [resetSent, setResetSent] = useState(false);
+    const [resetError, setResetError] = useState('');
+    const [isSendingReset, setIsSendingReset] = useState(false);
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -70,18 +73,57 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
         }
     };
 
+    const handleSendReset = async () => {
+        setIsSendingReset(true);
+        setResetError('');
+        setResetSent(false);
+        try {
+            await sendPasswordResetEmail(auth, form.email!);
+            setResetSent(true);
+        } catch (err: any) {
+            setResetError(err?.message || 'Failed to send reset email.');
+        } finally {
+            setIsSendingReset(false);
+        }
+    };
+
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-md shadow-2xl border dark:border-slate-800 flex flex-col overflow-hidden">
-                <div className="p-4 border-b dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950"><h3 className="font-bold text-xs uppercase tracking-widest dark:text-white">{user ? 'Edit Staff Profile' : 'New Staff Member'}</h3><button onClick={onClose} aria-label="Close" className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full transition-colors"><X size={18}/></button></div>
-                <div className="p-6 space-y-4">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-md shadow-2xl border dark:border-slate-800 flex flex-col overflow-hidden max-h-[90vh]">
+                <div className="p-4 border-b dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950 flex-shrink-0"><h3 className="font-bold text-xs uppercase tracking-widest dark:text-white">{user ? 'Edit Staff Profile' : 'New Staff Member'}</h3><button onClick={onClose} aria-label="Close" className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full transition-colors"><X size={18}/></button></div>
+                <div className="p-6 space-y-4 overflow-y-auto">
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Full Name</label><input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.name || ''} onChange={e => setForm({...form, name: e.target.value})} /></div>
-                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Email</label><input type="email" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.email || ''} onChange={e => setForm({...form, email: e.target.value})} /></div>
-                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Role</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white" value={form.role || defaultRole} onChange={e => setForm({...form, role: e.target.value as any, supportedManagerName: undefined})}>{rolesLoaded ? roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>) : <option value={form.role || ''}>{form.role || 'Loading...'}</option>}</select></div>
+                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Job Title</label><input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" placeholder="e.g. Portfolio Manager" value={form.title || ''} onChange={e => setForm({...form, title: e.target.value})} /></div>
+                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Phone</label><input type="tel" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.phone || ''} onChange={e => setForm({...form, phone: e.target.value})} /></div>
+                    <div>
+                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Email</label>
+                        {isCreating
+                            ? <input type="email" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.email || ''} onChange={e => setForm({...form, email: e.target.value})} />
+                            : <div className="w-full border dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-sm text-slate-500 dark:text-slate-400 cursor-default select-all">{form.email}</div>
+                        }
+                        {!isCreating && <p className="text-[10px] text-slate-400 mt-1">Email cannot be changed here — use Firebase Console → Authentication to update login email.</p>}
+                    </div>
+                    {!isCreating && (
+                        <div className="border dark:border-slate-700 rounded-xl p-4 bg-slate-50 dark:bg-slate-800/50">
+                            <div className="flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Password Reset</p>
+                                    <p className="text-[10px] text-slate-400 mt-0.5 truncate">Sends a reset link to <span className="font-medium">{form.email}</span></p>
+                                </div>
+                                <button type="button" onClick={handleSendReset} disabled={isSendingReset || resetSent} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border dark:border-slate-600 rounded-lg hover:border-pink-500 hover:text-pink-600 dark:text-slate-300 transition-colors disabled:opacity-50 flex-shrink-0">
+                                    {isSendingReset ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
+                                    {resetSent ? 'Sent!' : 'Send Reset Email'}
+                                </button>
+                            </div>
+                            {resetError && <p className="text-xs text-red-600 dark:text-red-400 mt-2">{resetError}</p>}
+                            {resetSent && <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-2">Reset link sent — check their inbox.</p>}
+                        </div>
+                    )}
+                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Role</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white dark:bg-slate-800" value={form.role || defaultRole} onChange={e => setForm({...form, role: e.target.value as any, supportedManagerName: undefined})}>{rolesLoaded ? roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>) : <option value={form.role || ''}>{form.role || 'Loading...'}</option>}</select></div>
                     {rolesLoaded && (() => { const selectedRole = roles.find(r => r.id === form.role); return !selectedRole?.isManager; })() && (
                         <div>
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Assigned Manager</label>
-                            <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white" value={form.supportedManagerName || ''} onChange={e => setForm({...form, supportedManagerName: e.target.value || undefined})}>
+                            <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white dark:bg-slate-800" value={form.supportedManagerName || ''} onChange={e => setForm({...form, supportedManagerName: e.target.value || undefined})}>
                                 <option value="">— Not assigned —</option>
                                 {managers.map(m => <option key={m.id} value={m.name}>{m.name}</option>)}
                             </select>
@@ -94,11 +136,7 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Email Digest</label>
                                 <p className="text-[10px] text-slate-400 mt-0.5">Receive daily summary of high-priority alerts</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setForm({...form, emailDigestEnabled: !form.emailDigestEnabled})}
-                                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 ${form.emailDigestEnabled ? 'bg-pink-600' : 'bg-slate-200 dark:bg-slate-700'}`}
-                            >
+                            <button type="button" onClick={() => setForm({...form, emailDigestEnabled: !form.emailDigestEnabled})} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 ${form.emailDigestEnabled ? 'bg-pink-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
                                 <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${form.emailDigestEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
                             </button>
                         </div>
@@ -343,7 +381,7 @@ const AdminPanel: React.FC = () => {
     const {
         complexes, managers, users, contractors, systemSettings, loading: dataLoading,
         roles, rolesLoaded, addRole, updateRole, deleteRole, seedDefaultRoles,
-        addUser, updateUser, updateSystemSettings, initializeDummyData, toggleArchiveComplex, updateComplex,
+        addUser, updateUser, deleteUser, updateSystemSettings, initializeDummyData, toggleArchiveComplex, updateComplex,
         restoreData, bulkUpdateComplexes, addComplexes,
         pricingTiers, updateInvoicePricingTiers,
     } = useData();
@@ -354,6 +392,7 @@ const AdminPanel: React.FC = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [editingUser, setEditingUser] = useState<User | null>(null);
     const [isUserModalOpen, setIsUserModalOpen] = useState(false);
+    const [deletingUser, setDeletingUser] = useState<User | null>(null);
 
     // Roles tab state
     const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
@@ -1521,7 +1560,7 @@ const AdminPanel: React.FC = () => {
                                 <button onClick={() => {setEditingUser(null); setIsUserModalOpen(true);}} className="bg-pink-600 hover:bg-pink-700 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2"><UserPlus size={16} /> Add Staff</button>
                             </div>
                             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 overflow-hidden">
-                                <table className="w-full text-left text-sm"><thead className="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase font-bold text-slate-500"><tr><th className="px-6 py-4">Name</th><th className="px-6 py-4">Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Digest</th><th className="px-6 py-4 text-right">Actions</th></tr></thead><tbody className="divide-y dark:divide-slate-800">{filteredUsers.map((u) => (<tr key={u.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors text-slate-600 dark:text-slate-400"><td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{u.name}</td><td className="px-6 py-4">{u.email}</td><td className="px-6 py-4 capitalize">{u.role}</td><td className="px-6 py-4">{(u.role === 'account_manager' || u.role === 'admin') ? (u.emailDigestEnabled ? <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"><Bell size={11}/>On</span> : <span className="text-[10px] text-slate-400">Off</span>) : <span className="text-[10px] text-slate-300 dark:text-slate-600">—</span>}</td><td className="px-6 py-4 text-right"><button onClick={() => {setEditingUser(u); setIsUserModalOpen(true);}} className="p-1.5 hover:text-pink-600 transition-colors"><Edit2 size={16}/></button></td></tr>))}</tbody></table>
+                                <table className="w-full text-left text-sm"><thead className="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase font-bold text-slate-500"><tr><th className="px-6 py-4">Name</th><th className="px-6 py-4">Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Digest</th><th className="px-6 py-4 text-right">Actions</th></tr></thead><tbody className="divide-y dark:divide-slate-800">{filteredUsers.map((u) => (<tr key={u.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors text-slate-600 dark:text-slate-400"><td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{u.name}{u.title && <div className="text-[11px] text-slate-400 font-normal">{u.title}</div>}</td><td className="px-6 py-4">{u.email}</td><td className="px-6 py-4">{rolesLoaded ? (roles.find(r => r.id === u.role)?.name ?? u.role) : u.role}</td><td className="px-6 py-4">{rolesLoaded && roles.find(r => r.id === u.role)?.isManager ? (u.emailDigestEnabled ? <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"><Bell size={11}/>On</span> : <span className="text-[10px] text-slate-400">Off</span>) : <span className="text-[10px] text-slate-300 dark:text-slate-600">—</span>}</td><td className="px-6 py-4 text-right flex items-center justify-end gap-1"><button onClick={() => {setEditingUser(u); setIsUserModalOpen(true);}} className="p-1.5 hover:text-pink-600 transition-colors" title="Edit"><Edit2 size={16}/></button><button onClick={() => setDeletingUser(u)} disabled={u.id === currentUser?.id} className="p-1.5 hover:text-red-500 transition-colors disabled:opacity-30 disabled:cursor-not-allowed" title={u.id === currentUser?.id ? 'Cannot delete your own account' : 'Delete user'}><Trash2 size={16}/></button></td></tr>))}</tbody></table>
                             </div>
                         </div>
                     )}
@@ -2251,6 +2290,27 @@ const AdminPanel: React.FC = () => {
             )}
 
             {isUserModalOpen && <UserEditModal user={editingUser} onClose={() => setIsUserModalOpen(false)} onSave={async (u) => { if (editingUser) await updateUser(u); else await addUser(u); setIsUserModalOpen(false); }} allUsers={users} />}
+
+            {deletingUser && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-slate-800">
+                        <div className="p-6">
+                            <div className="flex items-start gap-4">
+                                <div className="p-2 bg-red-50 dark:bg-red-900/20 rounded-xl flex-shrink-0"><AlertTriangle size={20} className="text-red-600" /></div>
+                                <div>
+                                    <h3 className="font-bold text-slate-800 dark:text-white">Delete Staff Member?</h3>
+                                    <p className="text-sm text-slate-600 dark:text-slate-400 mt-1"><span className="font-semibold">{deletingUser.name}</span> ({deletingUser.email}) will be removed from the portal immediately.</p>
+                                    <p className="text-xs text-amber-700 dark:text-amber-400 mt-3 p-2.5 bg-amber-50 dark:bg-amber-900/20 rounded-lg leading-relaxed">This removes their portal record. To fully revoke login access, also delete them from <strong>Firebase Console → Authentication</strong>.</p>
+                                </div>
+                            </div>
+                            <div className="flex gap-3 mt-6">
+                                <button onClick={() => setDeletingUser(null)} className="flex-1 py-2.5 border dark:border-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors dark:text-white">Cancel</button>
+                                <button onClick={async () => { const name = deletingUser.name; await deleteUser(deletingUser.id); setDeletingUser(null); showToast(`${name} removed from portal.`, 'success'); }} className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-bold transition-colors">Delete</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
