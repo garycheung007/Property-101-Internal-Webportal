@@ -933,8 +933,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                 if (isNaN(ui) || ui <= 0) { errors.push(`Row ${i + 1}: invalid utility interest "${parts[1]}"`); return; }
                 parsed.push({ unitNumber: parts[0], utilityInterest: ui });
             });
-            if (errors.length > 0) { alert(`Import errors:\n${errors.join('\n')}`); return; }
-            if (parsed.length === 0) { alert('No valid rows found in the CSV.'); return; }
+            if (errors.length > 0) { showToast(`CSV import errors: ${errors.join('; ')}`, 'error'); return; }
+            if (parsed.length === 0) { showToast('No valid rows found in the CSV.', 'error'); return; }
             setUnitImportPreview(parsed);
         };
         reader.readAsText(file);
@@ -1817,7 +1817,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                         onChange={e => {
                                                                             const reg = [...register];
                                                                             reg[idx] = { ...reg[idx], unitNumber: e.target.value };
-                                                                            setForm({ ...form, unitRegister: reg });
+                                                                            setForm(prev => ({ ...prev, unitRegister: reg }));
                                                                         }}
                                                                     />
                                                                 ) : (
@@ -1835,7 +1835,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                         onChange={e => {
                                                                             const reg = [...register];
                                                                             reg[idx] = { ...reg[idx], utilityInterest: parseFloat(e.target.value) || 0 };
-                                                                            setForm({ ...form, unitRegister: reg, unitRegisterEqualDefault: false });
+                                                                            setForm(prev => ({ ...prev, unitRegister: reg, unitRegisterEqualDefault: false }));
                                                                         }}
                                                                     />
                                                                 ) : (
@@ -1855,7 +1855,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                             {isAdmin && (
                                                             <td className="px-4 py-2 text-right">
                                                                 <button
-                                                                    onClick={() => setForm({ ...form, unitRegister: register.filter((_, i) => i !== idx) })}
+                                                                    onClick={() => setForm(prev => ({ ...prev, unitRegister: register.filter((_, i) => i !== idx) }))}
                                                                     className="p-1 text-slate-300 hover:text-red-500 transition-colors"
                                                                 >
                                                                     <Trash2 size={14} />

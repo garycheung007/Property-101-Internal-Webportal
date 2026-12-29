@@ -738,7 +738,7 @@ const DisclosureGenerator: React.FC = () => {
                     {selectedComplex?.unitRegister?.length && unitNumber && unitLevyIsAuto ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-500' : 'text-emerald-500'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
                   </label>
                   <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 4500" value={unitLevy} onChange={e => { setUnitLevy(e.target.value); setUnitLevyIsAuto(false); }} />
-                  {levyHint && <p className="text-[10px] text-slate-400 mt-0.5">{levyHint}</p>}
+                  {levyHint && !(selectedComplex?.unitRegister?.length && unitNumber) && <p className="text-[10px] text-slate-400 mt-0.5">{levyHint}</p>}
                 </div>
               </div>
               <div>
