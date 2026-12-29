@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { Navigate } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
@@ -203,7 +204,7 @@ const MeetingDocsTest: React.FC = () => {
   const assignedManager = selectedComplex ? managers.find(m => m.name === selectedComplex.managerName) : undefined;
   const isIsoc = selectedComplex?.type === 'Incorporated Society';
   const activeKeys: TemplateKey[] = (isIsoc ? IS_KEYS : BC_KEYS).filter(
-    k => isAdmin || (k !== 'debtCollectionFlowchart' && k !== 'debtCollectionFlowchartIsoc')
+    k => hasPermission('view_debt_flowchart') || (k !== 'debtCollectionFlowchart' && k !== 'debtCollectionFlowchartIsoc')
   );
 
   const MEETING_DEPENDENT_KEYS = new Set<TemplateKey>([
@@ -486,6 +487,7 @@ const MeetingDocsTest: React.FC = () => {
     );
   };
 
+  if (!hasPermission('generate_documents')) return <Navigate to="/" replace />;
   return (
     <>
     <div className="h-[calc(100vh-8rem)]">

@@ -78,7 +78,7 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Full Name</label><input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.name || ''} onChange={e => setForm({...form, name: e.target.value})} /></div>
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Email</label><input type="email" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.email || ''} onChange={e => setForm({...form, email: e.target.value})} /></div>
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Role</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white" value={form.role || defaultRole} onChange={e => setForm({...form, role: e.target.value as any, supportedManagerName: undefined})}>{rolesLoaded ? roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>) : <option value={form.role || ''}>{form.role || 'Loading...'}</option>}</select></div>
-                    {(() => { const selectedRole = roles.find(r => r.id === form.role); return !selectedRole?.isManager; })() && (
+                    {rolesLoaded && (() => { const selectedRole = roles.find(r => r.id === form.role); return !selectedRole?.isManager; })() && (
                         <div>
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Assigned Manager</label>
                             <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white" value={form.supportedManagerName || ''} onChange={e => setForm({...form, supportedManagerName: e.target.value || undefined})}>
@@ -88,7 +88,7 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
                             <p className="text-[10px] text-slate-400 mt-1">Staff will default to this manager's portfolio filter when they log in.</p>
                         </div>
                     )}
-                    {(() => { const selectedRole = roles.find(r => r.id === form.role); return selectedRole?.isManager; })() && (
+                    {rolesLoaded && (() => { const selectedRole = roles.find(r => r.id === form.role); return selectedRole?.isManager; })() && (
                         <div className="flex items-center justify-between py-1">
                             <div>
                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Email Digest</label>
@@ -475,7 +475,7 @@ const AdminPanel: React.FC = () => {
     }, []);
 
     // Seed default roles once on Admin Panel mount (only if collection is empty)
-    useEffect(() => { if (rolesLoaded) seedDefaultRoles(); }, [rolesLoaded]);
+    useEffect(() => { if (rolesLoaded) seedDefaultRoles(); }, [rolesLoaded, seedDefaultRoles]);
 
     // Sync local role editing state when selected role changes
     useEffect(() => {

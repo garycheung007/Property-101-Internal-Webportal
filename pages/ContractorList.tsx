@@ -1,5 +1,6 @@
 
 import React, { useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Contractor, ContractorCategory, NotingMethod, NotingRequirement } from '../types';
@@ -95,6 +96,7 @@ const ContractorList: React.FC = () => {
         { label: 'Insurance Valuer', filter: (bc: typeof complexes[0]) => !bc.insuranceValuer },
     ].map(g => ({ ...g, missing: complexes.filter(c => !c.isArchived && g.filter(c)) })).filter(g => g.missing.length > 0);
 
+    if (!hasPermission('view_contractors')) return <Navigate to="/" replace />;
     return (
         <div className="space-y-6">
             <div className="flex justify-between items-center">
@@ -102,12 +104,14 @@ const ContractorList: React.FC = () => {
                     <h1 className="text-2xl font-bold text-slate-800 dark:text-white transition-colors">Contractors</h1>
                     <p className="text-slate-500 dark:text-slate-400">Directory of service providers and brokers.</p>
                 </div>
-                <button 
+                {hasPermission('manage_contractors') && (
+                <button
                     onClick={() => setIsModalOpen(true)}
                     className="bg-pink-600 hover:bg-pink-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg transition-all"
                 >
                     <Plus size={18} /> Add Contractor
                 </button>
+                )}
             </div>
 
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden transition-colors">
@@ -207,6 +211,7 @@ const ContractorList: React.FC = () => {
                                                         <Star size={16} className={c.isPreferred ? 'fill-amber-500' : ''} />
                                                     </button>
                                                 )}
+                                                {hasPermission('manage_contractors') && (
                                                 <button
                                                     onClick={() => handleEdit(c)}
                                                     className="p-2 text-slate-400 hover:text-pink-600 hover:bg-pink-50 dark:hover:bg-pink-900/20 rounded-lg transition-colors"
@@ -214,6 +219,7 @@ const ContractorList: React.FC = () => {
                                                 >
                                                     <Edit2 size={16} />
                                                 </button>
+                                                )}
                                                 <button
                                                     onClick={(e) => handleDelete(e, c)}
                                                     disabled={isDeleting}

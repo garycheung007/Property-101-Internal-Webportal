@@ -1,5 +1,6 @@
 
 import React, { useState, useMemo, useCallback } from 'react';
+import { Navigate } from 'react-router-dom';
 import {
   ArrowLeft, Plus, Search, ChevronDown, ChevronRight, CheckCircle2,
   AlertCircle, Clock, Building2, Users, Calendar, DollarSign,
@@ -939,6 +940,7 @@ const DetailView: React.FC<DetailViewProps> = ({ complex, onBack }) => {
 // ─── Pipeline List ────────────────────────────────────────────────────────────
 const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }) => {
   const { complexes, systemSettings } = useData();
+  const { hasPermission } = useAuth();
   const [stageFilter, setStageFilter] = useState<PipelineStage | 'all'>('all');
   const [search, setSearch] = useState('');
   const [showAddLead, setShowAddLead] = useState(false);
@@ -1014,9 +1016,11 @@ const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Pipeline, onboarding and go-live tracking</p>
         </div>
+        {hasPermission('manage_new_business') && (
         <button onClick={() => setShowAddLead(true)} className="flex items-center gap-2 px-4 py-2 bg-pink-600 text-white rounded-lg text-sm font-semibold hover:bg-pink-700 transition-colors">
           <Plus size={16} />New Lead
         </button>
+        )}
       </div>
 
       {/* Stat tiles */}
@@ -1135,6 +1139,7 @@ const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }
 // ─── Main Page ────────────────────────────────────────────────────────────────
 const NewBusiness: React.FC = () => {
   const { complexes } = useData();
+  const { hasPermission } = useAuth();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const selectedComplex = useMemo(() =>
@@ -1142,6 +1147,7 @@ const NewBusiness: React.FC = () => {
     [selectedId, complexes]
   );
 
+  if (!hasPermission('view_new_business')) return <Navigate to="/" replace />;
   return (
     <div className="max-w-5xl mx-auto">
       {selectedComplex ? (

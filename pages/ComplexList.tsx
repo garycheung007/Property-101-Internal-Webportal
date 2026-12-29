@@ -2278,13 +2278,15 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <div className="flex items-center gap-3">
                                                     <h3 className="font-bold text-xs uppercase tracking-widest text-slate-400 dark:text-white">{selectedMeetingId === 'new' ? 'Schedule New Meeting' : 'Meeting Details'}</h3>
                                                     {effectiveLocked && <span className="text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded uppercase flex items-center gap-1"><Lock size={10} /> Locked</span>}
-                                                    {isMeetingLocked && !adminUnlocked && canEditAdminFields && (
+                                                    {isMeetingLocked && !adminUnlocked && hasPermission('unlock_meeting_agenda') && (
                                                         <button onClick={() => setAdminUnlocked(true)} className="text-[9px] font-bold text-pink-600 hover:text-pink-700 px-2 py-0.5 rounded border border-pink-200 hover:border-pink-300 uppercase transition-colors">Unlock</button>
                                                     )}
                                                 </div>
+                                                {hasPermission('create_edit_meetings') && (
                                                 <button onClick={() => guardedSwitch('new')} className="flex items-center gap-1.5 px-3 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg text-xs font-bold transition-colors shadow-sm">
                                                     <Plus size={13} /> Schedule
                                                 </button>
+                                                )}
                                             </div>
 
                                             {/* Type / Date / Time / Venue */}

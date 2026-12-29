@@ -18,7 +18,7 @@ const Financials: React.FC = () => {
         ? { borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.3)', backgroundColor: '#1e293b', color: '#fff' }
         : { borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.08)', backgroundColor: '#ffffff', color: '#1e293b' };
 
-    if (!user) return <Navigate to="/" replace />;
+    if (!hasPermission('view_portfolio_overview')) return <Navigate to="/" replace />;
 
     const activeComplexes = complexes.filter(c => !c.isArchived);
     const totalFees = activeComplexes.reduce((acc, c) => acc + (Number(c.managementFee) || 0), 0);

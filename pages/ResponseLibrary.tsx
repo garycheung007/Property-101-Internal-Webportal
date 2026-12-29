@@ -1,5 +1,6 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { Navigate } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { ResponseTemplate, BodyCorporate } from '../types';
@@ -106,6 +107,7 @@ const ResponseLibrary: React.FC = () => {
   const { responseTemplates, deleteResponseTemplate, complexes } = useData();
   const { user, hasPermission } = useAuth();
   const isAdmin = hasPermission('manage_templates');
+  const canManageResponses = hasPermission('manage_response_library');
 
   const [searchTerm, setSearchTerm]             = useState('');
   const [filterCategory, setFilterCategory]     = useState('all');
@@ -195,6 +197,7 @@ const ResponseLibrary: React.FC = () => {
 
   const categoryColor = (cat: string) => CATEGORY_COLORS[cat] || CATEGORY_COLORS['Other'];
 
+  if (!hasPermission('view_response_library')) return <Navigate to="/" replace />;
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -203,7 +206,7 @@ const ResponseLibrary: React.FC = () => {
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Response Library</h1>
           <p className="text-slate-500 dark:text-slate-400">Pre-written responses for common enquiries.</p>
         </div>
-        {isAdmin && (
+        {canManageResponses && (
           <button
             onClick={() => setIsModalOpen(true)}
             className="bg-pink-600 hover:bg-pink-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg transition-all"
@@ -255,7 +258,7 @@ const ResponseLibrary: React.FC = () => {
                 <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg whitespace-nowrap ${categoryColor(t.category)}`}>
                   {t.category}
                 </span>
-                {isAdmin && (
+                {canManageResponses && (
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       onClick={e => handleEdit(e, t)}
@@ -332,7 +335,7 @@ const ResponseLibrary: React.FC = () => {
                 />
               </div>
               <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3 bg-slate-50 dark:bg-slate-950 shrink-0">
-                {isAdmin && (
+                {canManageResponses && (
                   <button
                     onClick={e => handleEdit(e, selectedTemplate)}
                     className="px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-colors flex items-center gap-2"

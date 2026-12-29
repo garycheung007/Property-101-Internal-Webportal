@@ -57,7 +57,7 @@ const Financial: React.FC = () => {
     const [creating, setCreating] = useState(false);
     const [createError, setCreateError] = useState('');
 
-    if (!user) return <Navigate to="/" replace />;
+    if (!user || !hasPermission('view_oncharge_invoices')) return <Navigate to="/" replace />;
 
     const canDeleteRestore = hasPermission('delete_restore_invoices');
 

@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
+import { Navigate } from 'react-router-dom';
 import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
@@ -130,7 +131,7 @@ const buildIframeSrcDoc = (html: string) =>
 
 const DisclosureGenerator: React.FC = () => {
   const { complexes, contractors, managers, invoices, addInvoice, pricingTiers, systemSettings } = useData();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
 
   const [selectedBcId, setSelectedBcId] = useState<string>('');
   const [complexSearch, setComplexSearch] = useState('');
@@ -614,6 +615,7 @@ const DisclosureGenerator: React.FC = () => {
     setPendingDownload(null);
   };
 
+  if (!hasPermission('generate_disclosure')) return <Navigate to="/" replace />;
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       <div>
