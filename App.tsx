@@ -1,5 +1,5 @@
 
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { DataProvider } from './contexts/DataContext';
@@ -21,18 +21,22 @@ import MeetingCalendar from './pages/MeetingCalendar';
 import UserGuide from './pages/UserGuide';
 import NewBusiness from './pages/NewBusiness';
 import Sidebar from './components/Sidebar';
+import GlobalSearch from './components/GlobalSearch';
 import { Menu } from 'lucide-react';
 
 const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated } = useAuth();
   const { collapsed, toggleMobile } = useSidebar();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const handleSearchOpen = useCallback(() => setSearchOpen(true), []);
   if (!isAuthenticated) return <Navigate to="/login" replace />;
 
   const mainMargin = collapsed ? 'lg:ml-[68px]' : 'lg:ml-64';
 
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
-      <Sidebar />
+      <Sidebar onSearchOpen={handleSearchOpen} />
+      <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} onOpen={handleSearchOpen} />
       {/* Mobile hamburger */}
       <button
         onClick={toggleMobile}

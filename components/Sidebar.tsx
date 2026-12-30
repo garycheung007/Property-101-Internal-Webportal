@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Building2, FileText, LogOut, BarChart3, Settings, HardHat,
   FileSignature, CloudCheck, AlertCircle, Sun, Moon, DollarSign, Receipt,
-  MessageSquare, Calendar, ChevronLeft, ChevronRight, Menu, X, BookOpen, TrendingUp
+  MessageSquare, Calendar, ChevronLeft, ChevronRight, Menu, X, BookOpen, TrendingUp, Search
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
@@ -12,7 +12,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useSidebar } from '../contexts/SidebarContext';
 import { ReminderType } from '../types';
 
-const Sidebar: React.FC = () => {
+const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
   const { logout, user, isAuthenticated, hasPermission } = useAuth();
   const { loading, syncError, reminders, snoozedAlerts } = useData();
   const { theme, toggleTheme } = useTheme();
@@ -111,6 +111,19 @@ const Sidebar: React.FC = () => {
 
         {/* Nav */}
         <nav className={`flex-1 ${collapsed ? 'px-2' : 'px-4'} space-y-1 mt-2 overflow-y-auto`}>
+          <button
+            onClick={onSearchOpen}
+            title="Search (Ctrl+K)"
+            className={`flex items-center gap-3 px-3 py-3 rounded-lg transition-colors text-pink-50 dark:text-slate-300 hover:text-white hover:bg-pink-800/50 dark:hover:bg-slate-800 w-full ${collapsed ? 'justify-center' : ''}`}
+          >
+            <Search size={20} className="flex-shrink-0" />
+            {!collapsed && (
+              <>
+                <span className="flex-1 text-left truncate text-sm">Search…</span>
+                <span className="text-[10px] font-mono text-pink-300 dark:text-slate-500 bg-pink-800/50 dark:bg-slate-800 px-1.5 py-0.5 rounded">Ctrl K</span>
+              </>
+            )}
+          </button>
           <NavLink to="/"           icon={<LayoutDashboard size={20} />} label="Dashboard"          badge={criticalCount} />
           <NavLink to="/complexes"    icon={<Building2 size={20} />}       label="Complexes" />
           <NavLink to="/new-business" icon={<TrendingUp size={20} />}    label="New Business" />
