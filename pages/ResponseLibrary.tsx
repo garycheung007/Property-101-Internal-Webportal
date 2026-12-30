@@ -3,7 +3,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { ResponseTemplate, BodyCorporate } from '../types';
+import { ResponseTemplate, BodyCorporate, Meeting } from '../types';
 import { MessageSquare, Search, Plus, Edit2, Trash2, X, Copy, Check, Loader2, Save, Bold, Italic, Underline, List, Link, Unlink } from 'lucide-react';
 
 const CATEGORIES = ['General', 'Insurance', 'Meetings', 'Levy Queries', 'Maintenance', 'Disclosure', 'Complaints', 'Other'];
@@ -104,7 +104,7 @@ const RichEditor: React.FC<{
 // ── Main component ────────────────────────────────────────────────────────────
 
 const ResponseLibrary: React.FC = () => {
-  const { responseTemplates, deleteResponseTemplate, complexes } = useData();
+  const { responseTemplates, deleteResponseTemplate, complexes, loadMeetings, meetingsLoaded } = useData();
   const { user, hasPermission } = useAuth();
   const isAdmin = hasPermission('manage_templates');
   const canManageResponses = hasPermission('manage_response_library');
@@ -117,6 +117,9 @@ const ResponseLibrary: React.FC = () => {
   const [deletingIds, setDeletingIds]           = useState<Set<string>>(new Set());
   const [copiedId, setCopiedId]                 = useState<string | null>(null);
   const [mergeComplexId, setMergeComplexId]     = useState('');
+  const [mergeMeetingId, setMergeMeetingId]     = useState('');
+  const [bracketValues, setBracketValues]       = useState<Record<string, string>>({});
+  const [meetingsLoading, setMeetingsLoading]   = useState(false);
 
   const formatDateStr = (dateStr: string | undefined): string => {
     if (!dateStr) return '';
@@ -128,7 +131,36 @@ const ResponseLibrary: React.FC = () => {
     return dateStr;
   };
 
-  const applyMergeFields = (text: string, bc: BodyCorporate): string =>
+  // Reset bracket fill-in values and meeting when template changes
+  useEffect(() => { setBracketValues({}); setMergeMeetingId(''); }, [selectedTemplate?.id]);
+
+  // Load all meetings when a complex is selected (if not yet loaded)
+  useEffect(() => {
+    setMergeMeetingId('');
+    if (mergeComplexId && !meetingsLoaded) {
+      setMeetingsLoading(true);
+      loadMeetings().finally(() => setMeetingsLoading(false));
+    }
+  }, [mergeComplexId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Extract [bracket] placeholders from raw HTML (deduplicated, in order)
+  const extractBrackets = (html: string): string[] => {
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const m of html.matchAll(/\[([^\]]+)\]/g)) {
+      if (!seen.has(m[1])) { seen.add(m[1]); unique.push(m[1]); }
+    }
+    return unique;
+  };
+
+  // Replace filled-in bracket values in text
+  const applyBrackets = (text: string, values: Record<string, string>): string =>
+    Object.entries(values).reduce(
+      (acc, [key, val]) => val ? acc.replaceAll(`[${key}]`, val) : acc,
+      text
+    );
+
+  const applyMergeFields = (text: string, bc: BodyCorporate, meeting?: Meeting): string =>
     text
       .replace(/\{\{BC_Name\}\}/gi,            bc.name)
       .replace(/\{\{BC_Number\}\}/gi,          bc.bcNumber)
@@ -138,7 +170,9 @@ const ResponseLibrary: React.FC = () => {
       .replace(/\{\{Manager_Email\}\}/gi,      user?.email || '')
       .replace(/\{\{Current_Date\}\}/gi,       new Date().toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' }))
       .replace(/\{\{AGM_Date\}\}/gi,           formatDateStr(bc.nextAgmDate))
-      .replace(/\{\{Financial_Year_End\}\}/gi, formatDateStr(bc.financialYearEnd));
+      .replace(/\{\{Financial_Year_End\}\}/gi, formatDateStr(bc.financialYearEnd))
+      .replace(/\{\{Meeting_Date\}\}/gi,       meeting ? formatDateStr(meeting.date) : '{{Meeting_Date}}')
+      .replace(/\{\{Meeting_Time\}\}/gi,       meeting ? (meeting.time || '') : '{{Meeting_Time}}');
 
   const filtered = useMemo(() => (
     responseTemplates
@@ -291,9 +325,20 @@ const ResponseLibrary: React.FC = () => {
       {/* Detail Modal */}
       {selectedTemplate && (() => {
         const mergeComplex = complexes.find(c => c.id === mergeComplexId);
+        const today = new Date().toISOString().slice(0, 10);
+        const upcomingMeetings: Meeting[] = mergeComplex?.meetings
+          ? [...mergeComplex.meetings]
+              .filter(m => m.date >= today)
+              .sort((a, b) => a.date.localeCompare(b.date))
+          : [];
+        const selectedMeeting = upcomingMeetings.find(m => m.id === mergeMeetingId);
         const rawHtml = toHtml(selectedTemplate.body);
-        const displayHtml = mergeComplex ? applyMergeFields(rawHtml, mergeComplex) : rawHtml;
-        const displayTitle = mergeComplex ? applyMergeFields(selectedTemplate.title, mergeComplex) : selectedTemplate.title;
+        const afterMerge = mergeComplex ? applyMergeFields(rawHtml, mergeComplex, selectedMeeting) : rawHtml;
+        const displayHtml = applyBrackets(afterMerge, bracketValues);
+        const displayTitle = mergeComplex
+          ? applyBrackets(applyMergeFields(selectedTemplate.title, mergeComplex, selectedMeeting), bracketValues)
+          : selectedTemplate.title;
+        const brackets = extractBrackets(rawHtml);
         return (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
@@ -314,11 +359,11 @@ const ResponseLibrary: React.FC = () => {
                   <X size={20} />
                 </button>
               </div>
-              {/* Merge fields — complex selector */}
-              <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 shrink-0 flex items-center gap-2.5">
+              {/* Fill for — complex + meeting selectors */}
+              <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 shrink-0 flex items-center gap-2.5 flex-wrap">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap shrink-0">Fill for</span>
                 <select
-                  className="flex-1 text-sm border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-pink-500"
+                  className="flex-1 min-w-0 text-sm border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-pink-500"
                   value={mergeComplexId}
                   onChange={e => setMergeComplexId(e.target.value)}
                 >
@@ -327,7 +372,46 @@ const ResponseLibrary: React.FC = () => {
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
+                {mergeComplexId && (
+                  <>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap shrink-0">Meeting</span>
+                    {meetingsLoading ? (
+                      <Loader2 size={14} className="animate-spin text-slate-400 shrink-0" />
+                    ) : (
+                      <select
+                        className="text-sm border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-pink-500 max-w-[180px]"
+                        value={mergeMeetingId}
+                        onChange={e => setMergeMeetingId(e.target.value)}
+                      >
+                        <option value="">— None —</option>
+                        {upcomingMeetings.map(m => (
+                          <option key={m.id} value={m.id}>{m.type} · {formatDateStr(m.date)}</option>
+                        ))}
+                      </select>
+                    )}
+                  </>
+                )}
               </div>
+              {/* Bracket fill-in fields */}
+              {brackets.length > 0 && (
+                <div className="px-4 py-2.5 border-b border-amber-100 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/20 shrink-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-widest whitespace-nowrap shrink-0">Fill in</span>
+                    {brackets.map(key => (
+                      <div key={key} className="flex items-center gap-1.5 bg-white dark:bg-slate-800 rounded-lg border border-amber-200 dark:border-amber-800/50 px-2 py-1">
+                        <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">[{key}]</span>
+                        <input
+                          type="text"
+                          placeholder="type here…"
+                          value={bracketValues[key] || ''}
+                          onChange={e => setBracketValues(prev => ({ ...prev, [key]: e.target.value }))}
+                          className="text-xs outline-none bg-transparent dark:text-white w-24 min-w-0 placeholder-slate-300 dark:placeholder-slate-600"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="p-6 overflow-y-auto flex-1">
                 <div
                   className={`text-sm text-slate-700 dark:text-slate-200 leading-relaxed ${RICH_CLASS}`}
@@ -445,7 +529,7 @@ const ResponseModal: React.FC<{
           <div>
             <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Response Text</label>
             <div className="flex flex-wrap gap-1 mb-2">
-              {['{{BC_Name}}','{{BC_Number}}','{{BC_Address}}','{{Manager_Name}}','{{Manager_Title}}','{{Manager_Email}}','{{Current_Date}}','{{AGM_Date}}','{{Financial_Year_End}}'].map(tag => (
+              {['{{BC_Name}}','{{BC_Number}}','{{BC_Address}}','{{Manager_Name}}','{{Manager_Title}}','{{Manager_Email}}','{{Current_Date}}','{{AGM_Date}}','{{Meeting_Date}}','{{Meeting_Time}}','{{Financial_Year_End}}'].map(tag => (
                 <button
                   key={tag}
                   type="button"
