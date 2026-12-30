@@ -61,6 +61,7 @@ const AppRoutes = () => {
       <Route path="/contractors" element={<ProtectedLayout><ContractorList /></ProtectedLayout>} />
       <Route path="/response-library" element={<ProtectedLayout><ResponseLibrary /></ProtectedLayout>} />
       <Route path="/admin"       element={<ProtectedLayout><AdminPanel /></ProtectedLayout>} />
+      <Route path="/document-preparation" element={<ProtectedLayout><MeetingDocsTest /></ProtectedLayout>} />
       <Route path="/meeting-docs-test" element={<ProtectedLayout><MeetingDocsTest /></ProtectedLayout>} />
       <Route path="/financials"  element={<ProtectedLayout><Financials /></ProtectedLayout>} />
       <Route path="/financial"   element={<ProtectedLayout><Financial /></ProtectedLayout>} />

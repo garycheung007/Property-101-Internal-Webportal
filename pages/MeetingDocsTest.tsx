@@ -5,7 +5,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
 import ImageModule from 'docxtemplater-image-module-free';
-import { FlaskConical, Download, Loader2, Eye, X, Mail, Copy, Check, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { FileText, Download, Loader2, Eye, X, Mail, Copy, Check, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { db, storage } from '../firebase';
 import { ref, getBytes } from 'firebase/storage';
 import { useData } from '../contexts/DataContext';
@@ -497,11 +497,8 @@ const MeetingDocsTest: React.FC = () => {
         <div className="lg:col-span-1 space-y-5 overflow-y-auto pr-1">
           <div>
             <h1 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-              <FlaskConical className="text-pink-600" size={24} />
+              <FileText className="text-pink-600" size={24} />
               Document Preparation
-              <span className="text-xs font-semibold text-pink-500 bg-pink-50 dark:bg-pink-900/30 border border-pink-200 dark:border-pink-800 px-2 py-0.5 rounded-full">
-                Test
-              </span>
             </h1>
             <p className="text-slate-500 text-sm mt-1">Select a property and generate merged Word documents.</p>
           </div>
@@ -676,7 +673,7 @@ const MeetingDocsTest: React.FC = () => {
               />
             ) : (
               <div className="flex flex-col items-center justify-center text-slate-400 h-full p-12 text-center">
-                <FlaskConical size={64} className="mb-6 opacity-10 text-pink-600" />
+                <FileText size={64} className="mb-6 opacity-10 text-pink-600" />
                 <h3 className="font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest text-sm mb-2">
                   Template Preview
                 </h3>

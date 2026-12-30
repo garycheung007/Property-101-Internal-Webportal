@@ -111,13 +111,7 @@ const ACCOUNT_MANAGER_PERMISSIONS: Permission[] = [
 ];
 
 const SUPPORT_PERMISSIONS: Permission[] = [
-  'view_dashboard',
-  'view_complexes', 'view_complex_history',
-  'generate_documents', 'generate_disclosure',
-  'view_reports', 'view_meeting_calendar',
-  'view_response_library',
-  'view_contractors',
-  'view_new_business', 'manage_new_business',
+  ...ACCOUNT_MANAGER_PERMISSIONS,
 ];
 
 const ACCOUNTS_PERMISSIONS: Permission[] = [

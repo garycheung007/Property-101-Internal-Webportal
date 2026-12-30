@@ -873,7 +873,14 @@ const Dashboard: React.FC = () => {
             <Clock className="text-pink-500 flex-shrink-0" size={16} />
             <div className="flex-1 min-w-0">
               <div className="text-sm font-bold text-slate-800 dark:text-white">Meetings</div>
+              <div className="flex items-center gap-1 flex-wrap">
               <div className="text-[10px] text-slate-400">Upcoming & pending minutes</div>
+              {upcomingMeetings.filter(m => ['urgent','warning'].includes(getNextDocumentStatus(m).status)).length > 0 && (
+                <span className="text-[9px] font-bold bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/40 px-1.5 py-0.5 rounded-full">
+                  {upcomingMeetings.filter(m => ['urgent','warning'].includes(getNextDocumentStatus(m).status)).length} need docs
+                </span>
+              )}
+            </div>
             </div>
             <button onClick={() => navigate('/meeting-calendar')} className="text-[10px] text-pink-600 dark:text-pink-400 font-bold hover:underline flex-shrink-0">View all</button>
           </div>
@@ -884,7 +891,10 @@ const Dashboard: React.FC = () => {
                 <span className="text-xs">No upcoming meetings or pending minutes.</span>
               </div>
             ) : (
-              upcomingMeetings.map((m) => {
+              [...upcomingMeetings].sort((a, b) => {
+                const ord: Record<string,number> = { urgent: 0, warning: 1 };
+                return (ord[getNextDocumentStatus(a).status] ?? 2) - (ord[getNextDocumentStatus(b).status] ?? 2);
+              }).map((m) => {
                 const docStatus = getNextDocumentStatus(m);
                 const isNoticeSent = docStatus.label === 'Notices Sent';
                 const statusChipCls = docStatus.status === 'urgent'
