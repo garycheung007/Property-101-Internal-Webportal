@@ -94,7 +94,7 @@ const isMeetingPassed = (dateStr?: string) => {
 
 
 const ComplexList: React.FC = () => {
-  const { complexes, updateComplex, addComplex, managers, initializeDummyData, addMeeting, updateMeeting, deleteMeeting } = useData();
+  const { complexes, updateComplex, addComplex, managers, initializeDummyData, addMeeting, updateMeeting, deleteMeeting, loading } = useData();
   const { user, hasPermission } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -103,9 +103,11 @@ const ComplexList: React.FC = () => {
   const [filterType, setFilterType] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<'active' | 'archived' | 'all'>('active');
   const hasInitializedFilter = useRef(false);
+  const savedScrollY = useRef(0);
   const [selectedComplexId, setSelectedComplexId] = useState<string | null>(null);
   const [initialModalTab, setInitialModalTab] = useState<'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'>('details');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const selectedComplex = complexes.find(c => c.id === selectedComplexId) || null;
 
@@ -142,6 +144,13 @@ const ComplexList: React.FC = () => {
         return matchesSearch && matchesManager && matchesType;
   });
 
+  const PAGE_SIZE = 20;
+  const totalPages = Math.ceil(filteredComplexes.length / PAGE_SIZE);
+  const pagedComplexes = filteredComplexes.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  // Reset to page 1 whenever filters change
+  useEffect(() => { setCurrentPage(1); }, [searchTerm, filterManager, filterType, filterStatus]);
+
   const handleUpdate = async (updatedBc: BodyCorporate) => {
     // 1. Update main complex document (meetings array is stripped by cleanData in DataContext)
     await updateComplex(updatedBc);
@@ -170,9 +179,29 @@ const ComplexList: React.FC = () => {
     setSelectedComplexId(null);
     setInitialModalTab('details');
     setSearchParams({});
+    const y = savedScrollY.current;
+    requestAnimationFrame(() => window.scrollTo(0, y));
   };
 
   if (!hasPermission('view_complexes')) return <Navigate to="/" replace />;
+  if (loading) return (
+    <div className="space-y-6 animate-pulse">
+      <div className="h-8 bg-slate-200 dark:bg-slate-800 rounded-lg w-40" />
+      <div className="bg-white dark:bg-slate-900 rounded-xl border dark:border-slate-800 overflow-hidden">
+        <div className="p-4 border-b dark:border-slate-800"><div className="h-9 bg-slate-200 dark:bg-slate-800 rounded-lg w-64" /></div>
+        <div className="divide-y dark:divide-slate-800">
+          {[...Array(8)].map((_, i) => (
+            <div key={i} className="px-6 py-4 flex gap-6">
+              <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-16" />
+              <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded flex-1" />
+              <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-24" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
        <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
@@ -199,14 +228,14 @@ const ComplexList: React.FC = () => {
                     <tr><th className="px-6 py-4">Number</th><th className="px-6 py-4">Name</th><th className="px-6 py-4">Manager</th><th className="px-6 py-4">Insurance Expiry</th><th className="px-6 py-4 text-right">Actions</th></tr>
                 </thead>
                 <tbody className="divide-y dark:divide-slate-800">
-                    {filteredComplexes.map((bc) => (
+                    {pagedComplexes.map((bc) => (
                         <tr
                             key={bc.id}
                             tabIndex={0}
                             className="hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer group transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-pink-500"
-                            onClick={() => setSelectedComplexId(bc.id)}
+                            onClick={() => { savedScrollY.current = window.scrollY; setSelectedComplexId(bc.id); }}
                             onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedComplexId(bc.id); }
+                                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); savedScrollY.current = window.scrollY; setSelectedComplexId(bc.id); }
                                 if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); }
                                 if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling as HTMLElement)?.focus(); }
                             }}
@@ -222,6 +251,15 @@ const ComplexList: React.FC = () => {
                 </tbody>
             </table>
         </div>
+        {totalPages > 1 && (
+          <div className="px-6 py-3 border-t dark:border-slate-800 flex items-center justify-between gap-4 text-sm text-slate-500 dark:text-slate-400">
+            <span>{filteredComplexes.length} complexes — page {currentPage} of {totalPages}</span>
+            <div className="flex gap-1">
+              <button disabled={currentPage === 1} onClick={() => setCurrentPage(p => p - 1)} className="px-3 py-1 rounded-lg border dark:border-slate-700 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors font-medium">‹ Prev</button>
+              <button disabled={currentPage === totalPages} onClick={() => setCurrentPage(p => p + 1)} className="px-3 py-1 rounded-lg border dark:border-slate-700 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors font-medium">Next ›</button>
+            </div>
+          </div>
+        )}
       </div>
       {selectedComplex && <EditComplexModal complex={selectedComplex} onClose={handleCloseModal} onSave={handleUpdate} initialTab={initialModalTab} />}
       {showAddModal && <AddComplexModal managers={managers} onClose={() => setShowAddModal(false)} onSave={async (bc) => { await addComplex(bc); setShowAddModal(false); }} />}

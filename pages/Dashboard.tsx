@@ -37,7 +37,7 @@ const subtractWorkingDays = (date: Date, days: number): Date => {
 };
 
 const Dashboard: React.FC = () => {
-  const { complexes, reminders, actionComments, addActionComment, removeActionComment, snoozedAlerts, snoozeAlert, unsnoozeAlert, managers, updateComplex, updateMeeting, addMeeting, systemSettings, loadMeetings } = useData();
+  const { complexes, reminders, actionComments, addActionComment, removeActionComment, snoozedAlerts, snoozeAlert, unsnoozeAlert, managers, updateComplex, updateMeeting, addMeeting, systemSettings, loadMeetings, loading } = useData();
   const { user } = useAuth();
   const navigate = useNavigate();
   const upcomingActionsRef = useRef<HTMLDivElement>(null);
@@ -585,6 +585,17 @@ const Dashboard: React.FC = () => {
           navigate(`/complexes?id=${bcId}&tab=details&from=dashboard`);
       }
   };
+
+  if (loading) return (
+    <div className="space-y-6 animate-pulse">
+      <div className="h-8 bg-slate-200 dark:bg-slate-800 rounded-lg w-56" />
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {[...Array(4)].map((_, i) => <div key={i} className="h-24 bg-slate-200 dark:bg-slate-800 rounded-xl" />)}
+      </div>
+      <div className="h-96 bg-slate-200 dark:bg-slate-800 rounded-xl" />
+      <div className="h-64 bg-slate-200 dark:bg-slate-800 rounded-xl" />
+    </div>
+  );
 
   return (
     <div className="space-y-6">

@@ -1,10 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
-import { TrendingUp, Users, Building, DollarSign, Download, FileSpreadsheet, Filter, Clock } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
+import { TrendingUp, Users, Building, DollarSign, Download, FileSpreadsheet, Filter, Clock, Calendar, Shield } from 'lucide-react';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1', '#ec4899'];
 
@@ -35,10 +35,12 @@ const MultiLineTick = (props: any) => {
 };
 
 const Reports: React.FC = () => {
-    const { complexes, managers } = useData();
+    const { complexes, managers, loadMeetings, meetingsLoaded } = useData();
     const { hasPermission } = useAuth();
     const { theme } = useTheme();
     const activeComplexes = complexes.filter(c => !c.isArchived);
+
+    useEffect(() => { loadMeetings(); }, [loadMeetings]);
     const [selectedManagerForReport, setSelectedManagerForReport] = useState<string>('');
     const tooltipStyle = theme === 'dark'
         ? { borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.3)', backgroundColor: '#1e293b', color: '#fff' }
@@ -95,6 +97,37 @@ const Reports: React.FC = () => {
 
         return Object.values(managerMap).sort((a, b) => b.totalMeetings - a.totalMeetings);
     }, [activeComplexes]);
+
+    const insuranceExpiryData = useMemo(() => {
+        const now = new Date();
+        const months: { month: string; count: number }[] = [];
+        for (let i = 0; i < 12; i++) {
+            const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+            months.push({ month: d.toLocaleString('en-NZ', { month: 'short', year: '2-digit' }), count: 0 });
+        }
+        activeComplexes.forEach(bc => {
+            if (!bc.insuranceExpiry) return;
+            const exp = new Date(bc.insuranceExpiry);
+            const idx = (exp.getFullYear() - now.getFullYear()) * 12 + exp.getMonth() - now.getMonth();
+            if (idx >= 0 && idx < 12) months[idx].count++;
+        });
+        return months;
+    }, [activeComplexes]);
+
+    const meetingsRemainingData = useMemo(() => {
+        const thisYear = new Date().getFullYear().toString();
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        let completed = 0, remaining = 0;
+        activeComplexes.forEach(bc => {
+            (bc.meetings || []).filter(m => m.date?.startsWith(thisYear)).forEach(m => {
+                if (new Date(m.date) < today) completed++; else remaining++;
+            });
+        });
+        return [
+            { name: 'Completed', value: completed, fill: '#10b981' },
+            { name: 'Remaining', value: remaining, fill: '#f59e0b' },
+        ];
+    }, [activeComplexes, meetingsLoaded]);
 
     const downloadPropertyDetailsCSV = (targetManager: string | null) => {
         const dataToExport = targetManager 
@@ -308,6 +341,43 @@ const Reports: React.FC = () => {
                 </div>
             </div>
             
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 h-[400px] flex flex-col transition-colors">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-2">
+                        <Shield size={18} className="text-emerald-500"/> Insurance Renewals — Next 12 Months
+                    </h2>
+                    <div className="flex-1 w-full min-h-0">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={insuranceExpiryData} margin={{ top: 10, right: 20, left: 0, bottom: 40 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                                <XAxis dataKey="month" axisLine={false} tickLine={false} interval={0} tick={<MultiLineTick />} />
+                                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} allowDecimals={false} />
+                                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => [v, 'Renewals']} />
+                                <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={40} fill="#10b981" />
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                </div>
+
+                <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 h-[400px] flex flex-col transition-colors">
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-2 flex items-center gap-2">
+                        <Calendar size={18} className="text-purple-500"/> Meetings This Year
+                    </h2>
+                    <p className="text-xs text-slate-400 mb-4">{meetingsLoaded ? 'Actual meeting data' : 'Loading meeting data…'}</p>
+                    <div className="flex-1 w-full min-h-0">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                                <Pie data={meetingsRemainingData} cx="50%" cy="50%" innerRadius="45%" outerRadius="70%" dataKey="value" label={({ name, value }) => `${name}: ${value}`} labelLine={false}>
+                                    {meetingsRemainingData.map((entry, i) => <Cell key={i} fill={entry.fill} />)}
+                                </Pie>
+                                <Tooltip contentStyle={tooltipStyle} />
+                                <Legend />
+                            </PieChart>
+                        </ResponsiveContainer>
+                    </div>
+                </div>
+            </div>
+
              <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden transition-colors">
                 <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950/50">
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">

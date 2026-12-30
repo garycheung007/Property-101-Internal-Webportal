@@ -22,6 +22,7 @@ import UserGuide from './pages/UserGuide';
 import NewBusiness from './pages/NewBusiness';
 import Sidebar from './components/Sidebar';
 import GlobalSearch from './components/GlobalSearch';
+import ErrorBoundary from './components/ErrorBoundary';
 import { Menu } from 'lucide-react';
 
 const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -47,7 +48,9 @@ const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <Menu size={20} />
       </button>
       <main className={`flex-1 ${mainMargin} transition-all duration-300 p-8 pt-16 lg:pt-8`}>
-        {children}
+        <ErrorBoundary>
+          {children}
+        </ErrorBoundary>
       </main>
     </div>
   );

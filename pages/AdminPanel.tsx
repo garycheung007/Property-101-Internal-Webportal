@@ -407,6 +407,27 @@ const AdminPanel: React.FC = () => {
     const [localHeaderImageUrl, setLocalHeaderImageUrl] = useState(systemSettings.headerImageUrl || '');
     const [localFooterImageUrl, setLocalFooterImageUrl] = useState(systemSettings.footerImageUrl || '');
     const [localParagraphSpacing, setLocalParagraphSpacing] = useState<number>(systemSettings.paragraphSpacing ?? 1);
+    const [isUploadingHeader, setIsUploadingHeader] = useState(false);
+    const [isUploadingFooter, setIsUploadingFooter] = useState(false);
+    const headerFileRef = useRef<HTMLInputElement>(null);
+    const footerFileRef = useRef<HTMLInputElement>(null);
+
+    const handleImageUpload = async (file: File, slot: 'header' | 'footer') => {
+        const setter = slot === 'header' ? setLocalHeaderImageUrl : setLocalFooterImageUrl;
+        const setUploading = slot === 'header' ? setIsUploadingHeader : setIsUploadingFooter;
+        setUploading(true);
+        try {
+            const storageRef = ref(storage, `doc-images/${slot}/${Date.now()}_${file.name}`);
+            await uploadBytes(storageRef, file);
+            const url = await getDownloadURL(storageRef);
+            setter(url);
+            showToast(`${slot === 'header' ? 'Header' : 'Footer'} image uploaded. Click Save to apply.`, 'success');
+        } catch {
+            showToast('Upload failed. Check Firebase Storage permissions.', 'error');
+        } finally {
+            setUploading(false);
+        }
+    };
 
     // Local configuration states for granular tabs
     const [localInsurance, setLocalInsurance] = useState<InsuranceSettings>(systemSettings.insuranceSettings || { valuationValidityYears: 2, workflowSteps: [] });
@@ -1295,27 +1316,53 @@ const AdminPanel: React.FC = () => {
                                 <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2 dark:text-white">
                                     <FileText size={18} className="text-pink-600" /> Document Generator Settings
                                 </h2>
-                                <p className="text-xs text-slate-400 -mt-4">These settings control the header image, footer image, and line spacing in generated NOI letters. URLs must point to publicly accessible images.</p>
+                                <p className="text-xs text-slate-400 -mt-4">These settings control the header image, footer image, and line spacing in generated NOI letters.</p>
                                 <div className="space-y-4">
                                     <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Header Image URL</label>
-                                        <input
-                                            type="text"
-                                            className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm font-mono"
-                                            placeholder="https://..."
-                                            value={localHeaderImageUrl}
-                                            onChange={e => setLocalHeaderImageUrl(e.target.value)}
-                                        />
+                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Header Image</label>
+                                        <div className="flex gap-2 items-center">
+                                            <input
+                                                type="text"
+                                                className="flex-1 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm font-mono"
+                                                placeholder="https://..."
+                                                value={localHeaderImageUrl}
+                                                onChange={e => setLocalHeaderImageUrl(e.target.value)}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => headerFileRef.current?.click()}
+                                                disabled={isUploadingHeader}
+                                                className="flex items-center gap-2 px-4 py-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border dark:border-slate-700 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap disabled:opacity-50"
+                                            >
+                                                {isUploadingHeader ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                                                Upload
+                                            </button>
+                                            <input ref={headerFileRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageUpload(f, 'header'); e.target.value = ''; }} />
+                                        </div>
+                                        {localHeaderImageUrl && <img src={localHeaderImageUrl} alt="Header preview" className="mt-2 h-16 object-contain rounded-lg border dark:border-slate-700" />}
                                     </div>
                                     <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Footer Image URL</label>
-                                        <input
-                                            type="text"
-                                            className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm font-mono"
-                                            placeholder="https://..."
-                                            value={localFooterImageUrl}
-                                            onChange={e => setLocalFooterImageUrl(e.target.value)}
-                                        />
+                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Footer Image</label>
+                                        <div className="flex gap-2 items-center">
+                                            <input
+                                                type="text"
+                                                className="flex-1 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm font-mono"
+                                                placeholder="https://..."
+                                                value={localFooterImageUrl}
+                                                onChange={e => setLocalFooterImageUrl(e.target.value)}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => footerFileRef.current?.click()}
+                                                disabled={isUploadingFooter}
+                                                className="flex items-center gap-2 px-4 py-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border dark:border-slate-700 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap disabled:opacity-50"
+                                            >
+                                                {isUploadingFooter ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                                                Upload
+                                            </button>
+                                            <input ref={footerFileRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageUpload(f, 'footer'); e.target.value = ''; }} />
+                                        </div>
+                                        {localFooterImageUrl && <img src={localFooterImageUrl} alt="Footer preview" className="mt-2 h-16 object-contain rounded-lg border dark:border-slate-700" />}
                                     </div>
                                     <div className="space-y-1 max-w-xs">
                                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Paragraph Spacing (em)</label>
