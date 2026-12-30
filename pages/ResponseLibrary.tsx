@@ -120,6 +120,8 @@ const ResponseLibrary: React.FC = () => {
   const [mergeMeetingId, setMergeMeetingId]     = useState('');
   const [bracketValues, setBracketValues]       = useState<Record<string, string>>({});
   const [meetingsLoading, setMeetingsLoading]   = useState(false);
+  const [showBrokerWarning, setShowBrokerWarning] = useState(false);
+  const [pendingCopyHtml, setPendingCopyHtml]     = useState<string | null>(null);
 
   const formatDateStr = (dateStr: string | undefined): string => {
     if (!dateStr) return '';
@@ -437,7 +439,15 @@ const ResponseLibrary: React.FC = () => {
                   </button>
                 )}
                 <button
-                  onClick={() => handleCopy(selectedTemplate, displayHtml)}
+                  onClick={() => {
+                    const hasBrokerTags = /\{\{Broker_/i.test(displayHtml);
+                    if (hasBrokerTags) {
+                      setPendingCopyHtml(displayHtml);
+                      setShowBrokerWarning(true);
+                    } else {
+                      handleCopy(selectedTemplate, displayHtml);
+                    }
+                  }}
                   className={`px-5 py-2 text-sm font-bold rounded-xl transition-all flex items-center gap-2 ${copiedId === selectedTemplate.id ? 'bg-emerald-600 text-white' : 'bg-pink-600 hover:bg-pink-700 text-white'}`}
                 >
                   {copiedId === selectedTemplate.id
@@ -449,6 +459,50 @@ const ResponseLibrary: React.FC = () => {
           </div>
         );
       })()}
+
+      {/* Broker warning modal */}
+      {showBrokerWarning && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-slate-800 overflow-hidden">
+            <div className="p-5 border-b border-slate-100 dark:border-slate-800 bg-amber-50 dark:bg-amber-950/30 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-full bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center shrink-0 mt-0.5">
+                <span className="text-amber-600 dark:text-amber-400 text-lg font-bold">!</span>
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-800 dark:text-white text-sm">Broker details not found</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                  The broker information for this complex could not be filled in automatically.
+                </p>
+              </div>
+            </div>
+            <div className="p-5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+              <p className="font-semibold text-slate-700 dark:text-slate-200">To fix this:</p>
+              <ol className="list-decimal pl-4 space-y-1 text-xs leading-relaxed">
+                <li>Open the complex and go to the <strong>Insurance tab</strong> — make sure the Broker field is filled in.</li>
+                <li>Go to <strong>Contractors</strong> — ensure a contractor exists with that exact name under the <strong>Insurance Broker</strong> category.</li>
+              </ol>
+            </div>
+            <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3 bg-slate-50 dark:bg-slate-950">
+              <button
+                onClick={() => { setShowBrokerWarning(false); setPendingCopyHtml(null); }}
+                className="px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (selectedTemplate && pendingCopyHtml) handleCopy(selectedTemplate, pendingCopyHtml);
+                  setShowBrokerWarning(false);
+                  setPendingCopyHtml(null);
+                }}
+                className="px-5 py-2 text-sm font-bold bg-amber-500 hover:bg-amber-600 text-white rounded-xl transition-colors flex items-center gap-2"
+              >
+                <Copy size={14} /> Copy Anyway
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
