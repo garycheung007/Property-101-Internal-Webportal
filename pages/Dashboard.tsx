@@ -951,6 +951,14 @@ const Dashboard: React.FC = () => {
         const allSnoozeableRems = card.items
           .filter(i => i.kind === 'alert' || i.kind === 'action')
           .map(i => (i as any).rem as Reminder);
+        const nextCard = propertyCards.find(c =>
+          c.bcId !== selectedBcId &&
+          c.items.length > 0 &&
+          (dashUrgencyTab === 'all' || dashUrgencyTab === 'snoozed' ||
+           (dashUrgencyTab === 'overdue' && c.urgencyTier === 'overdue') ||
+           (dashUrgencyTab === 'week' && (c.urgencyTier === 'overdue' || c.urgencyTier === 'week'))) &&
+          (dashCatFilter === 'all' || c.cats.includes(dashCatFilter as DashboardCat))
+        );
         const renderDrawerItem = (item: PropertyItem) => {
           const chip = getDueChip(item.dueDate);
           if (item.kind === 'alert') {
@@ -964,7 +972,7 @@ const Dashboard: React.FC = () => {
                 {item.rem.type === ReminderType.AGM_DUE && (
                   <button onClick={e => { e.stopPropagation(); setAgmModalReminder(item.rem); }} className="shrink-0 flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded bg-pink-600 text-white hover:bg-pink-700 transition-colors"><Play size={9} /> Start AGM</button>
                 )}
-                <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 items-center">
+                <div className="flex gap-0.5 shrink-0 items-center">
                   <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="p-1 rounded text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20" title="Snooze"><BellOff size={12} /></button>
                   <button onClick={e => { e.stopPropagation(); setSelectedReminder(item.rem); }} className="p-1 rounded text-slate-400 hover:text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/20" title="Audit Trail"><MessageCircle size={12} /></button>
                   <ExternalLink size={12} className="text-pink-500 ml-0.5" />
@@ -1010,7 +1018,7 @@ const Dashboard: React.FC = () => {
                 {isAgmDue && (
                   <button onClick={e => { e.stopPropagation(); setAgmModalReminder(item.rem); }} className="shrink-0 flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded bg-pink-600 text-white hover:bg-pink-700 transition-colors"><Play size={9} /> Start AGM</button>
                 )}
-                <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 items-center">
+                <div className="flex gap-0.5 shrink-0 items-center">
                   <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="p-1 rounded text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20" title="Snooze"><BellOff size={12} /></button>
                   <button onClick={e => { e.stopPropagation(); setSelectedReminder(item.rem); }} className="p-1 rounded text-slate-400 hover:text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/20" title="Log Details"><MessageCircle size={12} /></button>
                   <ExternalLink size={12} className="text-pink-500 ml-0.5" />
@@ -1063,9 +1071,17 @@ const Dashboard: React.FC = () => {
               {/* Drawer body */}
               <div className="flex-1 overflow-y-auto">
                 {card.items.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 py-12 text-slate-400">
+                  <div className="flex flex-col items-center gap-3 py-12 text-slate-400">
                     <CheckCircle2 size={24} className="text-emerald-400 opacity-60" />
                     <p className="text-sm">No outstanding tasks</p>
+                    {nextCard && (
+                      <button
+                        onClick={() => setSelectedBcId(nextCard.bcId)}
+                        className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-pink-50 dark:bg-pink-900/20 text-pink-600 dark:text-pink-400 border border-pink-200 dark:border-pink-900/50 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors"
+                      >
+                        Next: {nextCard.bcName} <ChevronRight size={12} />
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <>

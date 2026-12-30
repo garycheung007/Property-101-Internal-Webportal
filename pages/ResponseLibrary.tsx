@@ -383,7 +383,7 @@ const ResponseLibrary: React.FC = () => {
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
-                {mergeComplexId && (
+                {mergeComplexId && /\{\{Meeting_(?:Date|Time)\}\}/i.test(selectedTemplate.body) && (
                   <>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap shrink-0">Meeting</span>
                     {meetingsLoading ? (
