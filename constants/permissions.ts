@@ -117,7 +117,7 @@ const SUPPORT_PERMISSIONS: Permission[] = [
   'view_reports', 'view_meeting_calendar',
   'view_response_library',
   'view_contractors',
-  'view_new_business',
+  'view_new_business', 'manage_new_business',
 ];
 
 const ACCOUNTS_PERMISSIONS: Permission[] = [
@@ -125,6 +125,7 @@ const ACCOUNTS_PERMISSIONS: Permission[] = [
   'view_complexes', 'view_complex_history',
   'view_portfolio_overview', 'view_oncharge_invoices',
   'create_edit_invoices', 'delete_restore_invoices', 'view_fye_schedule',
+  'view_new_business', 'manage_new_business',
 ];
 
 export const getFallbackPermissions = (role: string): Set<Permission> => {
