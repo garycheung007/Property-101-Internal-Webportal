@@ -244,7 +244,7 @@ const MeetingCalendar: React.FC = () => {
                         className={`w-full text-left text-[10px] font-bold px-1.5 py-0.5 rounded truncate leading-tight ${m.isOverdue ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-400' : TYPE_COLORS[m.meeting.type] || 'bg-slate-200 text-slate-700'}`}
                         title={`${m.meeting.type} — ${m.bcName}`}
                       >
-                        {m.meeting.type} {m.bcNumber}
+                        {m.meeting.type} {m.bcName}
                       </button>
                     ))}
                     {shownKeyDates.map((kd, j) => (
@@ -254,7 +254,7 @@ const MeetingCalendar: React.FC = () => {
                         className={`w-full text-left text-[10px] font-semibold py-0.5 rounded-r truncate leading-tight ${KEY_DATE_STYLES[kd.type]}`}
                         title={`${kd.label} — ${kd.bcName}`}
                       >
-                        {kd.label} · {kd.bcNumber}
+                        {kd.label} · {kd.bcName}
                       </button>
                     ))}
                     {totalExtra > 0 && (
