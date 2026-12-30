@@ -104,7 +104,7 @@ const RichEditor: React.FC<{
 // ── Main component ────────────────────────────────────────────────────────────
 
 const ResponseLibrary: React.FC = () => {
-  const { responseTemplates, deleteResponseTemplate, complexes, loadMeetings, meetingsLoaded } = useData();
+  const { responseTemplates, deleteResponseTemplate, complexes, contractors, loadMeetings, meetingsLoaded } = useData();
   const { user, hasPermission } = useAuth();
   const isAdmin = hasPermission('manage_templates');
   const canManageResponses = hasPermission('manage_response_library');
@@ -160,8 +160,12 @@ const ResponseLibrary: React.FC = () => {
       text
     );
 
-  const applyMergeFields = (text: string, bc: BodyCorporate, meeting?: Meeting): string =>
-    text
+  const applyMergeFields = (text: string, bc: BodyCorporate, meeting?: Meeting): string => {
+    const broker = contractors.find(c =>
+      c.category === 'Insurance Broker' &&
+      c.name.toLowerCase() === (bc.insuranceBroker || '').toLowerCase()
+    );
+    return text
       .replace(/\{\{BC_Name\}\}/gi,            bc.name)
       .replace(/\{\{BC_Number\}\}/gi,          bc.bcNumber)
       .replace(/\{\{BC_Address\}\}/gi,         bc.address)
@@ -172,7 +176,12 @@ const ResponseLibrary: React.FC = () => {
       .replace(/\{\{AGM_Date\}\}/gi,           formatDateStr(bc.nextAgmDate))
       .replace(/\{\{Financial_Year_End\}\}/gi, formatDateStr(bc.financialYearEnd))
       .replace(/\{\{Meeting_Date\}\}/gi,       meeting ? formatDateStr(meeting.date) : '{{Meeting_Date}}')
-      .replace(/\{\{Meeting_Time\}\}/gi,       meeting ? (meeting.time || '') : '{{Meeting_Time}}');
+      .replace(/\{\{Meeting_Time\}\}/gi,       meeting ? (meeting.time || '') : '{{Meeting_Time}}')
+      .replace(/\{\{Broker_Name\}\}/gi,        broker?.name || '{{Broker_Name}}')
+      .replace(/\{\{Broker_Contact\}\}/gi,     broker?.contactPerson || '{{Broker_Contact}}')
+      .replace(/\{\{Broker_Email\}\}/gi,       broker?.email || '{{Broker_Email}}')
+      .replace(/\{\{Broker_Phone\}\}/gi,       broker?.phone || '{{Broker_Phone}}');
+  };
 
   const filtered = useMemo(() => (
     responseTemplates
@@ -529,7 +538,7 @@ const ResponseModal: React.FC<{
           <div>
             <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Response Text</label>
             <div className="flex flex-wrap gap-1 mb-2">
-              {['{{BC_Name}}','{{BC_Number}}','{{BC_Address}}','{{Manager_Name}}','{{Manager_Title}}','{{Manager_Email}}','{{Current_Date}}','{{AGM_Date}}','{{Meeting_Date}}','{{Meeting_Time}}','{{Financial_Year_End}}'].map(tag => (
+              {['{{BC_Name}}','{{BC_Number}}','{{BC_Address}}','{{Manager_Name}}','{{Manager_Title}}','{{Manager_Email}}','{{Current_Date}}','{{AGM_Date}}','{{Meeting_Date}}','{{Meeting_Time}}','{{Financial_Year_End}}','{{Broker_Name}}','{{Broker_Contact}}','{{Broker_Email}}','{{Broker_Phone}}'].map(tag => (
                 <button
                   key={tag}
                   type="button"
