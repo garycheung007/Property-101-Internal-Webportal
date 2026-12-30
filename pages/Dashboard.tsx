@@ -1028,14 +1028,20 @@ const Dashboard: React.FC = () => {
           }
           // checklist
           const stageLabel = item.ci.stage === 'PRIOR_TO_MEETING' ? 'Prior to Meeting' : 'After Meeting';
+          const handleChecklistTick = async (e: React.MouseEvent) => {
+            e.stopPropagation();
+            const meeting = complexes.find(c => c.id === item.ci.bcId)?.meetings?.find(m => m.id === item.ci.meetingId);
+            if (!meeting) { navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`); return; }
+            await updateMeeting(item.ci.bcId, { ...meeting, checklistProgress: { ...(meeting.checklistProgress || {}), [item.ci.item.id]: true } });
+          };
           return (
-            <div key={item.id} className="flex items-start gap-2 px-4 py-2.5 border-l-2 border-amber-400 dark:border-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer group transition-colors"
-              onClick={() => navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`)}>
-              <div className="flex-1 min-w-0">
+            <div key={item.id} className="flex items-start gap-2 px-4 py-2.5 border-l-2 border-amber-400 dark:border-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 group transition-colors">
+              <button onClick={handleChecklistTick} className="mt-0.5 shrink-0 w-4 h-4 rounded border-2 border-amber-400 dark:border-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30 flex items-center justify-center transition-colors" title="Mark done" />
+              <div className="flex-1 min-w-0 cursor-pointer" onClick={() => navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`)}>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-3 leading-snug">{stageLabel}: {item.ci.item.label}</div>
                 <span className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
               </div>
-              <ExternalLink size={12} className="opacity-0 group-hover:opacity-100 transition-opacity text-pink-500 shrink-0 mt-1" />
+              <ExternalLink size={12} className="opacity-0 group-hover:opacity-100 transition-opacity text-pink-500 shrink-0 mt-1 cursor-pointer" onClick={() => navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`)} />
             </div>
           );
         };
@@ -1058,6 +1064,15 @@ const Dashboard: React.FC = () => {
                   <div className="text-[11px] text-slate-400 mt-1">{card.items.length} task{card.items.length !== 1 ? 's' : ''}{card.overdueCount > 0 ? ` · ${card.overdueCount} overdue` : ''}</div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  {card.items.filter(i => i.kind === 'levy').length > 1 && (
+                    <button
+                      onClick={() => {
+                        if (!window.confirm(`Mark all ${card.items.filter(i => i.kind === 'levy').length} overdue levy instalments as resolved for ${card.bcName}?`)) return;
+                        card.items.filter(i => i.kind === 'levy').forEach(i => handleLevyMarkDone((i as any).rem.bcId, (i as any).rem.dueDate));
+                      }}
+                      className="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors"
+                    ><CheckCircle2 size={11} /> Resolve all</button>
+                  )}
                   {allSnoozeableRems.length > 0 && (
                     <button
                       onClick={() => { setSnoozeGroupItems(allSnoozeableRems); setSnoozeTarget(allSnoozeableRems[0]); }}

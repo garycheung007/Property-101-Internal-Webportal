@@ -904,7 +904,7 @@ const AdminPanel: React.FC = () => {
                     <button
                         key={tab.id}
                         onClick={() => { setActiveTab(tab.id as any); setSearchTerm(''); }}
-                        className={`px-6 py-4 text-xs font-bold transition-colors border-b-2 uppercase tracking-widest flex items-center gap-2 flex-shrink-0 ${activeTab === tab.id ? 'border-pink-600 text-pink-600' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 border-transparent'}`}
+                        className={`px-4 py-4 text-xs font-bold transition-colors border-b-2 uppercase tracking-widest flex items-center gap-2 flex-shrink-0 ${activeTab === tab.id ? 'border-pink-600 text-pink-600' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 border-transparent'}`}
                     >
                         {tab.icon}{tab.label}
                     </button>

@@ -435,7 +435,7 @@ function buildMonthlySchedule(n: number, startMonth: number, day: number, startY
 }
 
 const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (bc: BodyCorporate) => void; initialTab?: 'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs' }> = ({ complex, onClose, onSave, initialTab = 'details' }) => {
-    const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded } = useData();
+    const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded, reminders } = useData();
     const { user: currentUser, hasPermission } = useAuth();
     const canEditAdminFields = hasPermission('edit_complex_admin_fields');
     const canEditUnits = hasPermission('edit_complex_units');
@@ -1015,6 +1015,20 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     })}
                 </div>
 
+                {(() => {
+                    const bannerToday = new Date(); bannerToday.setHours(0, 0, 0, 0);
+                    const bcReminders = reminders.filter(r => r.bcId === complex.id);
+                    const overdueRems = bcReminders.filter(r => new Date(r.dueDate + 'T00:00:00') < bannerToday).length;
+                    const upcomingRems = bcReminders.filter(r => new Date(r.dueDate + 'T00:00:00') >= bannerToday).length;
+                    if (!overdueRems && !upcomingRems) return null;
+                    return (
+                        <div className="flex items-center gap-4 px-6 py-1.5 bg-slate-50 dark:bg-slate-900/60 border-b dark:border-slate-800 text-[10px] flex-shrink-0">
+                            {overdueRems > 0 && <span className="flex items-center gap-1 text-red-600 dark:text-red-400 font-bold"><AlertTriangle size={10} /> {overdueRems} overdue</span>}
+                            {upcomingRems > 0 && <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400"><Clock size={10} /> {upcomingRems} upcoming</span>}
+                        </div>
+                    );
+                })()}
+
                 <div className={`flex-1 min-h-0 transition-colors relative ${activeTab === 'meetings' ? 'overflow-hidden flex' : 'overflow-y-auto p-8 bg-slate-50/30 dark:bg-slate-950/30'}`}>
                     {activeTab === 'details' && (
                         <div className="space-y-5">
@@ -1468,6 +1482,27 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <input type="number" min={2024} max={2099} value={settingsQf.year} onChange={e => setSettingsQf(q => ({ ...q, year: parseInt(e.target.value) || new Date().getFullYear() + 1 }))} className="w-20 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 text-center" />
                                             </div>
                                             <button type="button" onClick={() => { const n = parseInt(form.levyInstalments || '0') || 0; if (n > 0) setForm({ ...form, levyDueDateSchedule: buildMonthlySchedule(n, settingsQf.month, settingsQf.day, settingsQf.year) }); }} className="px-3 py-1.5 bg-pink-500 hover:bg-pink-600 text-white text-xs font-bold rounded-lg whitespace-nowrap">Fill Monthly →</button>
+                                            {(() => {
+                                                const sched = form.levyDueDateSchedule || [];
+                                                const hasYears = sched.some(e => e.year != null);
+                                                if (!hasYears) return null;
+                                                const maxYr = Math.max(...sched.map(e => e.year ?? 0));
+                                                const nextYr = maxYr + 1;
+                                                if (sched.some(e => e.year === nextYr)) return null;
+                                                const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+                                                return (
+                                                    <button type="button" onClick={() => {
+                                                        const copied = sched.filter(e => e.year === maxYr).map(e => ({
+                                                            ...e,
+                                                            year: nextYr,
+                                                            day: (e.month === 2 && e.day === 29 && !isLeap(nextYr)) ? 28 : e.day
+                                                        }));
+                                                        setForm(prev => ({ ...prev, levyDueDateSchedule: [...(prev.levyDueDateSchedule || []), ...copied] }));
+                                                    }} className="px-3 py-1.5 bg-slate-500 hover:bg-slate-600 text-white text-xs font-bold rounded-lg whitespace-nowrap">
+                                                        Copy to {nextYr} →
+                                                    </button>
+                                                );
+                                            })()}
                                         </div>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             {(form.levyDueDateSchedule || []).map((entry, idx) => (
