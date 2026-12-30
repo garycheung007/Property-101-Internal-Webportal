@@ -70,9 +70,8 @@ const GlobalSearch: React.FC<Props> = ({ open, onClose, onOpen }) => {
     const meetings: SearchResult[] = !meetingsLoaded ? [] :
       complexes
         .flatMap(c => (c.meetings || []).map(m => ({ c, m })))
-        .filter(({ c, m }) =>
-          m.type?.toLowerCase().includes(q) ||
-          c.name?.toLowerCase().includes(q)
+        .filter(({ m }) =>
+          m.type?.toLowerCase().includes(q)
         )
         .slice(0, 4)
         .map(({ c, m }) => ({
@@ -105,6 +104,7 @@ const GlobalSearch: React.FC<Props> = ({ open, onClose, onOpen }) => {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!results.length) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActiveIdx(i => Math.min(i + 1, results.length - 1));
@@ -208,7 +208,7 @@ const GlobalSearch: React.FC<Props> = ({ open, onClose, onOpen }) => {
           <span><kbd className="font-mono">↑↓</kbd> navigate</span>
           <span><kbd className="font-mono">↵</kbd> open</span>
           <span><kbd className="font-mono">Esc</kbd> close</span>
-          {!meetingsLoaded && <span className="ml-auto italic">Visit Dashboard to enable meeting search</span>}
+          {!meetingsLoaded && <span className="ml-auto italic">Loading meetings…</span>}
         </div>
       </div>
     </div>

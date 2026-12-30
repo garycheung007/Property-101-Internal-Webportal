@@ -29,6 +29,7 @@ const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const { collapsed, toggleMobile } = useSidebar();
   const [searchOpen, setSearchOpen] = useState(false);
   const handleSearchOpen = useCallback(() => setSearchOpen(true), []);
+  const handleSearchClose = useCallback(() => setSearchOpen(false), []);
   if (!isAuthenticated) return <Navigate to="/login" replace />;
 
   const mainMargin = collapsed ? 'lg:ml-[68px]' : 'lg:ml-64';
@@ -36,7 +37,7 @@ const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) 
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
       <Sidebar onSearchOpen={handleSearchOpen} />
-      <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} onOpen={handleSearchOpen} />
+      <GlobalSearch open={searchOpen} onClose={handleSearchClose} onOpen={handleSearchOpen} />
       {/* Mobile hamburger */}
       <button
         onClick={toggleMobile}
