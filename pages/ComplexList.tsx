@@ -167,14 +167,9 @@ const ComplexList: React.FC = () => {
   };
 
   const handleCloseModal = () => {
-    const fromDashboard = searchParams.get('from') === 'dashboard';
     setSelectedComplexId(null);
     setInitialModalTab('details');
-    if (fromDashboard) {
-      navigate('/');
-    } else {
-      setSearchParams({});
-    }
+    setSearchParams({});
   };
 
   if (!hasPermission('view_complexes')) return <Navigate to="/" replace />;
