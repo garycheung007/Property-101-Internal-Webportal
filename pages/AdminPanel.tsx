@@ -404,6 +404,9 @@ const AdminPanel: React.FC = () => {
 
     const [bwofMessage, setBwofMessage] = useState(systemSettings.bwofConfirmationMessage || '');
     const [localEmailDigestEnabled, setLocalEmailDigestEnabled] = useState(systemSettings.emailDigestEnabled ?? false);
+    const [localHeaderImageUrl, setLocalHeaderImageUrl] = useState(systemSettings.headerImageUrl || '');
+    const [localFooterImageUrl, setLocalFooterImageUrl] = useState(systemSettings.footerImageUrl || '');
+    const [localParagraphSpacing, setLocalParagraphSpacing] = useState<number>(systemSettings.paragraphSpacing ?? 1);
 
     // Local configuration states for granular tabs
     const [localInsurance, setLocalInsurance] = useState<InsuranceSettings>(systemSettings.insuranceSettings || { valuationValidityYears: 2, workflowSteps: [] });
@@ -474,6 +477,9 @@ const AdminPanel: React.FC = () => {
 
     useEffect(() => {
         if (systemSettings.bwofConfirmationMessage) setBwofMessage(systemSettings.bwofConfirmationMessage);
+        if (systemSettings.headerImageUrl !== undefined) setLocalHeaderImageUrl(systemSettings.headerImageUrl || '');
+        if (systemSettings.footerImageUrl !== undefined) setLocalFooterImageUrl(systemSettings.footerImageUrl || '');
+        if (systemSettings.paragraphSpacing !== undefined) setLocalParagraphSpacing(systemSettings.paragraphSpacing);
         if (systemSettings.insuranceSettings) setLocalInsurance(systemSettings.insuranceSettings);
         if (systemSettings.contractorCategories) setLocalCategories(systemSettings.contractorCategories);
         if (systemSettings.meetingChecklistTemplates) {
@@ -846,6 +852,9 @@ const AdminPanel: React.FC = () => {
         await updateSystemSettings({
             ...systemSettings,
             bwofConfirmationMessage: bwofMessage,
+            headerImageUrl: localHeaderImageUrl,
+            footerImageUrl: localFooterImageUrl,
+            paragraphSpacing: localParagraphSpacing,
             insuranceSettings: localInsurance,
             contractorCategories: localCategories,
             meetingChecklistTemplates: localChecklists,
@@ -1279,6 +1288,46 @@ const AdminPanel: React.FC = () => {
                                     >
                                         <Plus size={16} /> Add Option
                                     </button>
+                                </div>
+                            </div>
+
+                            <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-6">
+                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2 dark:text-white">
+                                    <FileText size={18} className="text-pink-600" /> Document Generator Settings
+                                </h2>
+                                <p className="text-xs text-slate-400 -mt-4">These settings control the header image, footer image, and line spacing in generated NOI letters. URLs must point to publicly accessible images.</p>
+                                <div className="space-y-4">
+                                    <div className="space-y-1">
+                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Header Image URL</label>
+                                        <input
+                                            type="text"
+                                            className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm font-mono"
+                                            placeholder="https://..."
+                                            value={localHeaderImageUrl}
+                                            onChange={e => setLocalHeaderImageUrl(e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Footer Image URL</label>
+                                        <input
+                                            type="text"
+                                            className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm font-mono"
+                                            placeholder="https://..."
+                                            value={localFooterImageUrl}
+                                            onChange={e => setLocalFooterImageUrl(e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1 max-w-xs">
+                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Paragraph Spacing (em)</label>
+                                        <input
+                                            type="number"
+                                            step="0.1"
+                                            min="0"
+                                            className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm"
+                                            value={localParagraphSpacing}
+                                            onChange={e => setLocalParagraphSpacing(parseFloat(e.target.value) || 0)}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 

@@ -1,12 +1,13 @@
 
 import React, { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Contractor, ContractorCategory, NotingMethod, NotingRequirement } from '../types';
 import { HardHat, Search, Plus, Phone, Mail, Edit2, Trash2, X, Info, PlusCircle, MinusCircle, Loader2, Save, ArrowUpDown, ChevronUp, ChevronDown, Star, Building, AlertCircle } from 'lucide-react';
 
 const ContractorList: React.FC = () => {
+    const navigate = useNavigate();
     const { contractors, addContractor, updateContractor, deleteContractor, systemSettings, complexes } = useData();
     const { user, hasPermission } = useAuth();
     const [searchTerm, setSearchTerm] = useState('');
@@ -258,7 +259,7 @@ const ContractorList: React.FC = () => {
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                                 {g.missing.map(bc => (
-                                    <span key={bc.id} className="text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded">{bc.bcNumber} · {bc.name}</span>
+                                    <button key={bc.id} onClick={() => navigate(`/complexes?id=${bc.id}`)} className="text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-pink-100 dark:hover:bg-pink-900/30 hover:text-pink-700 dark:hover:text-pink-300 px-2 py-0.5 rounded cursor-pointer transition-colors">{bc.bcNumber} · {bc.name}</button>
                                 ))}
                             </div>
                         </div>

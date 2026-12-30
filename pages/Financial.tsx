@@ -517,8 +517,8 @@ const Financial: React.FC = () => {
             </div>
 
             {/* Outstanding */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm overflow-hidden">
-                <div className="px-5 py-3 border-b dark:border-slate-800 flex items-center gap-2">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm">
+                <div className="px-5 py-3 border-b dark:border-slate-800 flex items-center gap-2 rounded-t-2xl overflow-hidden">
                     <Clock size={14} className="text-amber-500" />
                     <h2 className="text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Outstanding</h2>
                     <span className="ml-auto text-[10px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-900/20 px-2 py-0.5 rounded-full">{outstandingInvoices.length}</span>
@@ -534,8 +534,8 @@ const Financial: React.FC = () => {
             </div>
 
             {/* Recovered */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm overflow-hidden">
-                <div className="px-5 py-3 border-b dark:border-slate-800 flex items-center gap-2">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm">
+                <div className="px-5 py-3 border-b dark:border-slate-800 flex items-center gap-2 rounded-t-2xl overflow-hidden">
                     <CheckCircle2 size={14} className="text-emerald-500" />
                     <h2 className="text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Recovered</h2>
                     <span className="ml-auto text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20 px-2 py-0.5 rounded-full">{recoveredInvoices.length}</span>

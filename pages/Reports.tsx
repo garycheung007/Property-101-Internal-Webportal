@@ -201,7 +201,7 @@ const Reports: React.FC = () => {
                 <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
                     <Download size={20} className="text-blue-600" /> Report Generator
                 </h2>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                      <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex flex-col justify-between">
                         <div>
                             <h3 className="font-semibold text-slate-800 dark:text-white">Meeting Workload</h3>
