@@ -1859,6 +1859,20 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     <div className="flex items-center gap-2">
                                         <input ref={unitCsvRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleUnitCsvImport} />
                                         <button
+                                            onClick={() => {
+                                                const rows = ['1,100', '2,100', '3,100'];
+                                                const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+                                                const a = document.createElement('a');
+                                                a.href = URL.createObjectURL(blob);
+                                                a.download = 'unit-register-template.csv';
+                                                a.click();
+                                                URL.revokeObjectURL(a.href);
+                                            }}
+                                            className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest border dark:border-slate-700 rounded-lg text-slate-500 hover:text-pink-600 hover:border-pink-400 transition-colors"
+                                        >
+                                            <Download size={12} /> Template
+                                        </button>
+                                        <button
                                             onClick={() => unitCsvRef.current?.click()}
                                             className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest border dark:border-slate-700 rounded-lg text-slate-500 hover:text-pink-600 hover:border-pink-400 transition-colors"
                                         >
