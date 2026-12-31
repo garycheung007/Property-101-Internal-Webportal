@@ -145,7 +145,7 @@ const ComplexList: React.FC = () => {
         return matchesSearch && matchesManager && matchesType;
   });
 
-  const PAGE_SIZE = 20;
+  const PAGE_SIZE = 50;
   const totalPages = Math.ceil(filteredComplexes.length / PAGE_SIZE);
   const pagedComplexes = filteredComplexes.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
