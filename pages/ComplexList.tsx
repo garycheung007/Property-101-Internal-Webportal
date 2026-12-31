@@ -475,7 +475,7 @@ function buildMonthlySchedule(n: number, startMonth: number, day: number, startY
 }
 
 const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (bc: BodyCorporate) => void; initialTab?: 'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs' }> = ({ complex, onClose, onSave, initialTab = 'details' }) => {
-    const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded, reminders } = useData();
+    const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded, reminders, updateComplex } = useData();
     const { user: currentUser, hasPermission } = useAuth();
     const canEditAdminFields = hasPermission('edit_complex_admin_fields');
     const canEditUnits = hasPermission('edit_complex_units');
@@ -1810,9 +1810,21 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             {form.unitRegisterEqualDefault && register.length > 0 && (
                                 <div className="flex items-start gap-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 rounded-xl px-4 py-3">
                                     <AlertTriangle size={16} className="text-amber-500 mt-0.5 flex-shrink-0" />
-                                    <div>
+                                    <div className="flex-1">
                                         <p className="text-xs font-bold text-amber-800 dark:text-amber-300">Equal-share defaults — not yet verified</p>
                                         <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">These utility interests were auto-generated as equal shares. They may not match the actual ownership interests in the BC rules or title documents. <strong>Do not rely on these levy splits</strong> until interests have been confirmed and updated.</p>
+                                        {isAdmin && (
+                                            <button
+                                                onClick={async () => {
+                                                    await updateComplex({ ...complex, unitRegisterEqualDefault: false });
+                                                    setForm(prev => ({ ...prev, unitRegisterEqualDefault: false }));
+                                                    showToast('Unit register confirmed as verified.', 'success');
+                                                }}
+                                                className="mt-2 text-xs font-bold text-amber-800 dark:text-amber-300 border border-amber-400 dark:border-amber-600 rounded-lg px-3 py-1 hover:bg-amber-100 dark:hover:bg-amber-800/40 transition-colors"
+                                            >
+                                                ✓ Confirm these values are correct
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             )}
