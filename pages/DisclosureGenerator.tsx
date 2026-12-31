@@ -261,7 +261,7 @@ const DisclosureGenerator: React.FC = () => {
     const autoItems: Array<{description: string; amount: string}> = [];
     if (docType === 'cpl') {
       const cplTier = pricingTiers.find(t => t.name.toLowerCase().includes('cpl'));
-      if (cplTier) autoItems.push({ description: 'CPL Administration Fee', amount: String(cplTier.amountExclGst) });
+      if (cplTier) autoItems.push({ description: 'CPL Administration Fee', amount: (cplTier.amountExclGst * 1.15).toFixed(2) });
     }
     const instAmt = instalmentAmount;
     if (instAmt) {
