@@ -680,7 +680,7 @@ const DisclosureGenerator: React.FC = () => {
                 ] as const).map(type => (
                   <button
                     key={type.id}
-                    onClick={() => { setDocType(type.id); setPreviewHtml(''); setInvoiceEnabled(false); setInvoiceTierId(''); setInvoiceCustomAmount(''); setInvoiceSuccess(false); }}
+                    onClick={() => { setDocType(type.id); setPreviewHtml(''); setInvoiceEnabled(type.id === 'cpl'); setInvoiceTierId(''); setInvoiceCustomAmount(''); setInvoiceSuccess(false); }}
                     className={`flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${docType === type.id ? 'border-pink-600 bg-pink-50 dark:bg-pink-900/10' : 'border-transparent bg-slate-50 dark:bg-slate-800/50 text-slate-500'}`}
                   >
                     <div className={`w-2 h-2 rounded-full ${docType === type.id ? 'bg-pink-600' : 'bg-slate-300'}`} />
