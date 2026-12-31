@@ -148,10 +148,11 @@ const DisclosureGenerator: React.FC = () => {
   const [unitLevyIsAuto, setUnitLevyIsAuto] = useState<boolean>(false);
   const [instalmentIsAuto, setInstalmentIsAuto] = useState<boolean>(false);
   const [outstandingItems, setOutstandingItems] = useState<Array<{description: string; amount: string}>>([]);
+  const [outstandingItemsCustomised, setOutstandingItemsCustomised] = useState(false);
   const [legalProceedings, setLegalProceedings] = useState<boolean>(false);
   const [ruleChangeAfterS146, setRuleChangeAfterS146] = useState(false);
-  const [pcdsPreparationDate, setPcdsPreparationDate] = useState('');
-  const [waterReadingDate, setWaterReadingDate] = useState('');
+  const [pcdsPreparationDate, setPcdsPreparationDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [waterReadingDate, setWaterReadingDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [waterAmountOutstanding, setWaterAmountOutstanding] = useState('');
   const [lastWaterMeterReading, setLastWaterMeterReading] = useState('');
   const [lastWaterCharge, setLastWaterCharge] = useState('');
@@ -233,10 +234,11 @@ const DisclosureGenerator: React.FC = () => {
     setUnitLevyIsAuto(false);
     setInstalmentIsAuto(false);
     setOutstandingItems([]);
+    setOutstandingItemsCustomised(false);
     setLegalProceedings(false);
     setRuleChangeAfterS146(false);
-    setPcdsPreparationDate('');
-    setWaterReadingDate('');
+    setPcdsPreparationDate(new Date().toISOString().split('T')[0]);
+    setWaterReadingDate(new Date().toISOString().split('T')[0]);
     setWaterAmountOutstanding('');
     setLastWaterMeterReading('');
     setLastWaterCharge('');
@@ -249,6 +251,43 @@ const DisclosureGenerator: React.FC = () => {
     setShowDuplicateConfirm(false);
     setDuplicateReason('');
   }, [selectedBcId]);
+
+  // Auto-populate outstanding items for CPL and S147 when complex/docType/unit changes.
+  // instalmentAmount is used as a closure variable (not a dep) so manual edits don't re-trigger.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!selectedComplex || (docType !== 'cpl' && docType !== 's147')) return;
+    if (outstandingItemsCustomised) return;
+    const autoItems: Array<{description: string; amount: string}> = [];
+    if (docType === 'cpl') {
+      const cplTier = pricingTiers.find(t => t.name.toLowerCase().includes('cpl'));
+      if (cplTier) autoItems.push({ description: 'CPL Administration Fee', amount: String(cplTier.amountExclGst) });
+    }
+    const instAmt = instalmentAmount;
+    if (instAmt) {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const schedule = selectedComplex.levyDueDateSchedule || [];
+      const n = parseInt(selectedComplex.levyInstalments || '0');
+      schedule.slice(0, n).forEach((entry, i) => {
+        if (!entry.year) return;
+        const dueDate = new Date(entry.year, entry.month - 1, entry.day);
+        if (dueDate >= today) {
+          autoItems.push({
+            description: `Levy Instalment ${i + 1} due ${entry.day} ${MONTH_NAMES[entry.month - 1]} ${entry.year}`,
+            amount: instAmt,
+          });
+        }
+      });
+    }
+    setOutstandingItems(autoItems);
+  }, [selectedBcId, docType, unitNumber, outstandingItemsCustomised]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Auto-select CPL pricing tier when invoice is enabled on CPL doc type
+  useEffect(() => {
+    if (!invoiceEnabled || docType !== 'cpl' || invoiceTierId || !pricingTiers.length) return;
+    const cplTier = pricingTiers.find(t => t.name.toLowerCase().includes('cpl'));
+    if (cplTier) setInvoiceTierId(cplTier.id);
+  }, [invoiceEnabled, docType, invoiceTierId, pricingTiers]);
 
   const formatStatutory = (isYes?: boolean, details?: string) =>
     !isYes ? 'No' : (details ? `Yes - ${details}` : 'Yes');
@@ -778,15 +817,21 @@ const DisclosureGenerator: React.FC = () => {
                   </div>
                   <div className="pt-2">
                     <div className="flex items-center justify-between mb-1">
-                      <label className="block text-[8px] font-bold text-slate-500 uppercase">Outstanding Items</label>
-                      <button type="button" onClick={() => setOutstandingItems(prev => [...prev, { description: '', amount: '' }])} className="text-[10px] text-pink-500 hover:text-pink-700 font-medium">+ Add item</button>
+                      <div className="flex items-center gap-1.5">
+                        <label className="block text-[8px] font-bold text-slate-500 uppercase">Outstanding Items</label>
+                        {!outstandingItemsCustomised && outstandingItems.length > 0 && <span className="text-[8px] text-emerald-500 font-medium">auto</span>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {outstandingItemsCustomised && <button type="button" onClick={() => setOutstandingItemsCustomised(false)} className="text-[10px] text-slate-400 hover:text-pink-600">↺ Reset</button>}
+                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => [...prev, { description: '', amount: '' }]); }} className="text-[10px] text-pink-500 hover:text-pink-700 font-medium">+ Add item</button>
+                      </div>
                     </div>
                     {outstandingItems.length === 0 && <p className="text-[10px] text-slate-400">No outstanding items (total will show as $0.00)</p>}
                     {outstandingItems.map((item, idx) => (
                       <div key={idx} className="flex gap-2 mb-1 items-center">
-                        <input type="text" className="flex-1 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Description (e.g. Levy Instalment)" value={item.description} onChange={e => setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it))} />
-                        <input type="text" className="w-24 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Amount $" value={item.amount} onChange={e => setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it))} />
-                        <button type="button" onClick={() => setOutstandingItems(prev => prev.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-red-500 text-xs">✕</button>
+                        <input type="text" className="flex-1 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Description" value={item.description} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it)); }} />
+                        <input type="text" className="w-24 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Amount $" value={item.amount} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it)); }} />
+                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.filter((_, i) => i !== idx)); }} className="text-slate-400 hover:text-red-500 text-xs">✕</button>
                       </div>
                     ))}
                     {outstandingItems.length > 0 && <p className="text-[10px] text-slate-500 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
@@ -838,15 +883,21 @@ const DisclosureGenerator: React.FC = () => {
                   </div>
                   <div className="pt-2">
                     <div className="flex items-center justify-between mb-1">
-                      <label className="block text-[8px] font-bold text-slate-500 uppercase">Outstanding Items</label>
-                      <button type="button" onClick={() => setOutstandingItems(prev => [...prev, { description: '', amount: '' }])} className="text-[10px] text-pink-500 hover:text-pink-700 font-medium">+ Add item</button>
+                      <div className="flex items-center gap-1.5">
+                        <label className="block text-[8px] font-bold text-slate-500 uppercase">Outstanding Items</label>
+                        {!outstandingItemsCustomised && outstandingItems.length > 0 && <span className="text-[8px] text-emerald-500 font-medium">auto</span>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {outstandingItemsCustomised && <button type="button" onClick={() => setOutstandingItemsCustomised(false)} className="text-[10px] text-slate-400 hover:text-pink-600">↺ Reset</button>}
+                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => [...prev, { description: '', amount: '' }]); }} className="text-[10px] text-pink-500 hover:text-pink-700 font-medium">+ Add item</button>
+                      </div>
                     </div>
                     {outstandingItems.length === 0 && <p className="text-[10px] text-slate-400">No outstanding items (total will show as $0.00)</p>}
                     {outstandingItems.map((item, idx) => (
                       <div key={idx} className="flex gap-2 mb-1 items-center">
-                        <input type="text" className="flex-1 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Description (e.g. Levy Instalment)" value={item.description} onChange={e => setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it))} />
-                        <input type="text" className="w-24 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Amount $" value={item.amount} onChange={e => setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it))} />
-                        <button type="button" onClick={() => setOutstandingItems(prev => prev.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-red-500 text-xs">✕</button>
+                        <input type="text" className="flex-1 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Description" value={item.description} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it)); }} />
+                        <input type="text" className="w-24 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Amount $" value={item.amount} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it)); }} />
+                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.filter((_, i) => i !== idx)); }} className="text-slate-400 hover:text-red-500 text-xs">✕</button>
                       </div>
                     ))}
                     {outstandingItems.length > 0 && <p className="text-[10px] text-slate-500 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
