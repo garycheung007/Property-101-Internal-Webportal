@@ -96,6 +96,7 @@ const isMeetingPassed = (dateStr?: string) => {
 const ComplexList: React.FC = () => {
   const { complexes, updateComplex, addComplex, managers, initializeDummyData, addMeeting, updateMeeting, deleteMeeting, loading } = useData();
   const { user, hasPermission } = useAuth();
+  const { showToast: showListToast } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState('');
@@ -172,6 +173,7 @@ const ComplexList: React.FC = () => {
     // Await all database operations to ensure persistence before unmounting modal
     await Promise.all([...deletePromises, ...updatePromises]);
 
+    showListToast('Changes saved.', 'success');
     handleCloseModal();
   };
 
@@ -513,6 +515,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const hasAutoSelectedMeeting = useRef(false);
     const modalRef = useRef<HTMLDivElement>(null);
     const isDirtyRef = useRef(false);
+    const postMeetingCardRef = useRef<HTMLDivElement>(null);
     const [postMeetingFormData, setPostMeetingFormData] = useState<Record<string, string>>({});
     const [postMeetingSchedule, setPostMeetingSchedule] = useState<Array<{month: number; day: number; year?: number}>>([]);
     const [settingsQf, setSettingsQf] = useState({ day: 1, month: 1, year: new Date().getFullYear() + 1 });
@@ -691,12 +694,17 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const allChecklistItems = (['NOI', 'NOM', 'PRIOR_TO_MEETING', 'AFTER_MEETING'] as const)
         .flatMap(stage => getChecklistStages(form.type)?.[stage] || []);
     const checklistProgress = meetingForm.checklistProgress || {};
+    const checkedCount = allChecklistItems.filter(item => checklistProgress[item.id]).length;
     const isMeetingLocked = allChecklistItems.length > 0 && allChecklistItems.every(item => checklistProgress[item.id]);
     const effectiveLocked = isMeetingLocked && !adminUnlocked;
+    const afterMeetingItems = getChecklistStages(form.type)?.['AFTER_MEETING'] || [];
+    const afterMeetingDone = afterMeetingItems.length > 0
+        ? afterMeetingItems.every(item => checklistProgress[item.id])
+        : isMeetingLocked;
 
     const postMeetingFields: PostMeetingField[] = systemSettings.postMeetingFields || DEFAULT_POST_MEETING_FIELDS;
-    const showPostMeetingCard = isMeetingLocked && !meetingForm.postMeetingUpdateSaved && !meetingForm.postMeetingUpdateDismissed;
-    const showPostMeetingBadge = isMeetingLocked && !meetingForm.postMeetingUpdateSaved && !!meetingForm.postMeetingUpdateDismissed;
+    const showPostMeetingCard = afterMeetingDone && !meetingForm.postMeetingUpdateSaved && !meetingForm.postMeetingUpdateDismissed;
+    const showPostMeetingBadge = afterMeetingDone && !meetingForm.postMeetingUpdateSaved && !!meetingForm.postMeetingUpdateDismissed;
     const hasRequiredPostMeetingMissing = postMeetingFields.some(f => f.required && !postMeetingFormData[f.id]?.trim());
 
     const insuranceExpired = !isInsuranceValid(form.insuranceExpiry);
@@ -738,7 +746,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     }, []);
 
     useEffect(() => {
-        if (isMeetingLocked) {
+        if (afterMeetingDone) {
             const fields: PostMeetingField[] = systemSettings.postMeetingFields || DEFAULT_POST_MEETING_FIELDS;
             const initial: Record<string, string> = {};
             fields.forEach(f => { initial[f.id] = (form as any)[f.fieldKey] ?? ''; });
@@ -746,7 +754,14 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
             setPostMeetingSchedule(form.levyDueDateSchedule || []);
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isMeetingLocked, selectedMeetingId]);
+    }, [afterMeetingDone, selectedMeetingId]);
+
+    useEffect(() => {
+        if (showPostMeetingCard && postMeetingCardRef.current) {
+            setTimeout(() => postMeetingCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 150);
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [showPostMeetingCard, selectedMeetingId]);
 
     const applyPostMeetingData = (base: BodyCorporate): BodyCorporate => {
         let updated = { ...base };
@@ -782,6 +797,16 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
             return;
         }
         onSave(applyPostMeetingData(form));
+    };
+
+    const handleMarkAllAfterMeeting = () => {
+        const items = getChecklistStages(form.type)?.['AFTER_MEETING'] || [];
+        if (!items.length) return;
+        const today = new Date().toISOString().split('T')[0];
+        const updatedProgress = { ...meetingForm.checklistProgress };
+        const updatedDates = { ...meetingForm.checklistDates };
+        items.forEach(item => { updatedProgress[item.id] = true; updatedDates[item.id] = today; });
+        setMeetingForm({ ...meetingForm, checklistProgress: updatedProgress, checklistDates: updatedDates, minutesIssued: true, minutesIssuedDate: meetingForm.minutesIssuedDate || today });
     };
 
     const workflowSteps = systemSettings.insuranceSettings?.workflowSteps || [];
@@ -2521,6 +2546,11 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             <div className="flex items-center gap-2 px-5 pt-5 pb-4">
                                                 <ClipboardCheck size={16} className="text-pink-600" />
                                                 <h3 className="text-xs font-bold uppercase tracking-widest dark:text-white">Meeting Checklist</h3>
+                                                {allChecklistItems.length > 0 && (
+                                                    <span className={`text-[10px] font-bold ${checkedCount === allChecklistItems.length ? 'text-emerald-600' : 'text-slate-400'}`}>
+                                                        {checkedCount}/{allChecklistItems.length}
+                                                    </span>
+                                                )}
                                                 {showPostMeetingBadge && (
                                                     <button
                                                         onClick={() => setMeetingForm({ ...meetingForm, postMeetingUpdateDismissed: false })}
@@ -2530,6 +2560,14 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     </button>
                                                 )}
                                             </div>
+                                            {allChecklistItems.length > 0 && (
+                                                <div className="mx-5 mb-3 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                                    <div
+                                                        className={`h-full rounded-full transition-all duration-300 ${checkedCount === allChecklistItems.length ? 'bg-emerald-500' : 'bg-pink-500'}`}
+                                                        style={{ width: `${(checkedCount / allChecklistItems.length) * 100}%` }}
+                                                    />
+                                                </div>
+                                            )}
 
                                             {/* Key dates strip */}
                                             {meetingForm.date && meetingForm.type !== 'Committee' && (() => {
@@ -2589,6 +2627,14 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                             {doneCount}/{items.length}
                                                                         </span>
                                                                     )}
+                                                                    {stage === 'AFTER_MEETING' && canEditAdminFields && !effectiveLocked && doneCount < items.length && (
+                                                                        <button
+                                                                            onClick={handleMarkAllAfterMeeting}
+                                                                            className="text-[9px] font-bold text-slate-400 hover:text-pink-600 border border-slate-200 dark:border-slate-700 hover:border-pink-200 dark:hover:border-pink-700 px-2 py-0.5 rounded transition-colors"
+                                                                        >
+                                                                            Mark all complete
+                                                                        </button>
+                                                                    )}
                                                                 </div>
                                                                 {(stage === 'NOI' || stage === 'NOM' || stage === 'AFTER_MEETING') && (
                                                                     isIssued ? (
@@ -2641,7 +2687,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                                         {/* Post-meeting update card */}
                                         {showPostMeetingCard && (
-                                            <div className="border-2 border-blue-500 dark:border-blue-600 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 shadow-sm">
+                                            <div ref={postMeetingCardRef} className="border-2 border-blue-500 dark:border-blue-600 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 shadow-sm">
                                                 <div className="flex items-center gap-2.5 px-5 py-3.5 bg-blue-50 dark:bg-blue-950/30 border-b border-blue-100 dark:border-blue-900/40">
                                                     <div className="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0" />
                                                     <h3 className="text-xs font-bold text-blue-700 dark:text-blue-400 uppercase tracking-widest flex-1">Post-Meeting Update</h3>
