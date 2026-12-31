@@ -748,36 +748,40 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isMeetingLocked, selectedMeetingId]);
 
+    const applyPostMeetingData = (base: BodyCorporate): BodyCorporate => {
+        let updated = { ...base };
+        postMeetingFields.forEach(f => {
+            if (f.fieldKey === 'levyDueDates') return;
+            const val = postMeetingFormData[f.id];
+            if (val !== undefined) {
+                (updated as any)[f.fieldKey] = f.fieldKey === 'managementFee' ? (parseFloat(val) || 0) : f.fieldKey === 'numberOfCommitteeMembers' ? (parseInt(val) || 0) : val;
+            }
+        });
+        if (postMeetingFields.some(f => f.fieldKey === 'levyInstalments')) {
+            const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            (updated as any).levyDueDateSchedule = postMeetingSchedule;
+            (updated as any).levyDueDates = postMeetingSchedule.map(e => `${e.day} ${months[e.month - 1]}`).join(', ');
+        }
+        const updatedMeeting: Partial<Meeting> = { ...meetingForm, postMeetingUpdateSaved: true, postMeetingUpdateDismissed: false };
+        const resolvedId = selectedMeetingId === 'new' ? `mtg_${Date.now()}` : selectedMeetingId!;
+        const finalMeeting = { id: resolvedId, type: updatedMeeting.type || 'AGM', date: updatedMeeting.date || '', time: updatedMeeting.time || '10:00', venue: updatedMeeting.venue || 'TBC', ...updatedMeeting } as Meeting;
+        const currentMeetings = updated.meetings || [];
+        updated = {
+            ...updated,
+            meetings: selectedMeetingId === 'new'
+                ? [...currentMeetings, finalMeeting]
+                : currentMeetings.map(m => m.id === resolvedId ? finalMeeting : m),
+        };
+        return updated;
+    };
+
     const handleSavePostMeeting = () => {
         const requiredMissing = postMeetingFields.filter(f => f.required && !postMeetingFormData[f.id]?.trim());
         if (requiredMissing.length > 0) {
             showToast(`Please fill in: ${requiredMissing.map(f => f.label).join(', ')}`, 'error');
             return;
         }
-        let updatedComplex = { ...form };
-        postMeetingFields.forEach(f => {
-            if (f.fieldKey === 'levyDueDates') return;
-            const val = postMeetingFormData[f.id];
-            if (val !== undefined) {
-                (updatedComplex as any)[f.fieldKey] = f.fieldKey === 'managementFee' ? (parseFloat(val) || 0) : f.fieldKey === 'numberOfCommitteeMembers' ? (parseInt(val) || 0) : val;
-            }
-        });
-        if (postMeetingFields.some(f => f.fieldKey === 'levyInstalments')) {
-            const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-            (updatedComplex as any).levyDueDateSchedule = postMeetingSchedule;
-            (updatedComplex as any).levyDueDates = postMeetingSchedule.map(e => `${e.day} ${months[e.month - 1]}`).join(', ');
-        }
-        const updatedMeeting: Partial<Meeting> = { ...meetingForm, postMeetingUpdateSaved: true, postMeetingUpdateDismissed: false };
-        const currentMeetings = updatedComplex.meetings || [];
-        const resolvedId = selectedMeetingId === 'new' ? `mtg_${Date.now()}` : selectedMeetingId!;
-        const finalMeeting = { id: resolvedId, type: updatedMeeting.type || 'AGM', date: updatedMeeting.date || '', time: updatedMeeting.time || '10:00', venue: updatedMeeting.venue || 'TBC', ...updatedMeeting } as Meeting;
-        updatedComplex = {
-            ...updatedComplex,
-            meetings: selectedMeetingId === 'new'
-                ? [...currentMeetings, finalMeeting]
-                : currentMeetings.map(m => m.id === selectedMeetingId ? finalMeeting : m),
-        };
-        onSave(updatedComplex);
+        onSave(applyPostMeetingData(form));
     };
 
     const workflowSteps = systemSettings.insuranceSettings?.workflowSteps || [];
@@ -978,7 +982,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     };
 
     const handleSaveWithLogs = async () => {
-        const { updatedForm } = applyMeetingForm();
+        if (showPostMeetingCard && hasRequiredPostMeetingMissing) {
+            showToast('Post-meeting figures are incomplete — fill required fields or dismiss the panel before saving.', 'error');
+            return;
+        }
+        let { updatedForm } = applyMeetingForm();
+        if (showPostMeetingCard) updatedForm = applyPostMeetingData(updatedForm);
         if (!currentUser) { onSave(updatedForm); return; }
         const changes: string[] = [];
         if (form.managerName !== complex.managerName)
@@ -2770,7 +2779,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                             disabled={hasRequiredPostMeetingMissing}
                                                             className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                                         >
-                                                            Save to Complex
+                                                            Update Figures
                                                         </button>
                                                     </div>
                                                 </div>
@@ -3444,7 +3453,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     )}
                     <div className="flex gap-3">
                         <button onClick={isDirty ? () => setShowDiscardConfirm(true) : onClose} className="px-6 py-2.5 text-slate-600 dark:text-slate-300 font-bold text-sm border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Discard</button>
-                        <button onClick={handleSaveWithLogs} disabled={!isDirty} className={`px-8 py-2.5 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 transition-all ${isDirty ? 'bg-pink-600 hover:bg-pink-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed shadow-none'}`}><Save size={18} /> Save Changes</button>
+                        <button onClick={handleSaveWithLogs} disabled={!isDirty && !(showPostMeetingCard && !hasRequiredPostMeetingMissing)} className={`px-8 py-2.5 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 transition-all ${(isDirty || (showPostMeetingCard && !hasRequiredPostMeetingMissing)) ? 'bg-pink-600 hover:bg-pink-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed shadow-none'}`}><Save size={18} /> Save Changes</button>
                     </div>
                 </div>
 

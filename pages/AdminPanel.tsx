@@ -676,16 +676,27 @@ const AdminPanel: React.FC = () => {
         reader.onload = (ev) => {
             const raw = ev.target?.result as string;
             const text = raw.charCodeAt(0) === 0xFEFF ? raw.slice(1) : raw;
-            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-            if (lines.length < 2) { setCsvErrors(['CSV has no data rows.']); return; }
-            const headers = parseCsvLine(lines[0]);
+            const rows: string[] = [];
+            let cur = '', inQ = false;
+            for (let i = 0; i < text.length; i++) {
+                const ch = text[i];
+                if (ch === '"') { inQ = !inQ; cur += ch; }
+                else if (!inQ && (ch === '\n' || ch === '\r')) {
+                    if (ch === '\r' && text[i + 1] === '\n') i++;
+                    const t = cur.trim(); if (t) rows.push(t); cur = '';
+                } else { cur += ch; }
+            }
+            const last = cur.trim(); if (last) rows.push(last);
+
+            if (rows.length < 2) { setCsvErrors(['CSV has no data rows.']); return; }
+            const headers = parseCsvLine(rows[0]);
             const errors: string[] = [];
             const updates: CsvPreviewRow[] = [];
             const newRows: CsvNewRow[] = [];
             const duplicates: CsvDuplicateWarning[] = [];
 
-            for (let i = 1; i < lines.length; i++) {
-                const vals = parseCsvLine(lines[i]);
+            for (let i = 1; i < rows.length; i++) {
+                const vals = parseCsvLine(rows[i]);
                 const row: Record<string, string> = {};
                 headers.forEach((h, idx) => { row[h] = vals[idx] ?? ''; });
 
