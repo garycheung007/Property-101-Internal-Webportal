@@ -273,7 +273,7 @@ const DisclosureGenerator: React.FC = () => {
         const dueDate = new Date(entry.year, entry.month - 1, entry.day);
         if (dueDate >= today) {
           autoItems.push({
-            description: `Levy Instalment ${i + 1} due ${entry.day} ${MONTH_NAMES[entry.month - 1]} ${entry.year}`,
+            description: `Levy Instalment ${i + 1} due ${entry.day} ${MONTH_NAMES[entry.month - 1]} ${entry.year} (invoice not yet raised)`,
             amount: instAmt,
           });
         }
