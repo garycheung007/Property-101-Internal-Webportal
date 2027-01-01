@@ -407,7 +407,6 @@ const DisclosureGenerator: React.FC = () => {
       levyDueDates:         (() => {
         const schedule = selectedComplex.levyDueDateSchedule;
         if (schedule && schedule.length > 0) {
-          const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
           const fyStartParsed = parseDayMonth(selectedComplex.financialYearStart || '1 April');
           const today = new Date();
           const cy = today.getFullYear();
@@ -417,7 +416,7 @@ const DisclosureGenerator: React.FC = () => {
           const fyEndYear = fyStartYear + 1;
           return schedule.map(e => {
             const year = fyStartParsed && (e.month - 1) >= fyStartParsed.month ? fyStartYear : fyEndYear;
-            return `${e.day} ${months[e.month - 1]} ${year}`;
+            return `${e.day} ${MONTH_NAMES[e.month - 1]} ${year}`;
           }).join(', ');
         }
         return selectedComplex.levyDueDates || '[Due Dates]';
