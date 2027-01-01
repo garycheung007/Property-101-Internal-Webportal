@@ -83,15 +83,15 @@ const App: React.FC = () => {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <DataProvider>
-          <SidebarProvider>
-            <ToastProvider>
+        <ToastProvider>
+          <DataProvider>
+            <SidebarProvider>
               <HashRouter>
                 <AppRoutes />
               </HashRouter>
-            </ToastProvider>
-          </SidebarProvider>
-        </DataProvider>
+            </SidebarProvider>
+          </DataProvider>
+        </ToastProvider>
       </AuthProvider>
     </ThemeProvider>
   );

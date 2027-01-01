@@ -270,7 +270,7 @@ const parseValueFromCsv = (val: string, type?: string): any => {
 
 // ──────────────────────────────────────────────────────────────────────────────
 
-const InsuranceExpiryRow: React.FC<{ bc: BodyCorporate; onSave: (bc: BodyCorporate) => Promise<void> }> = ({ bc, onSave }) => {
+const InsuranceExpiryRow: React.FC<{ bc: BodyCorporate; onSave: (bc: BodyCorporate, changes: Partial<BodyCorporate>) => Promise<void> }> = ({ bc, onSave }) => {
     const [value, setValue] = useState(bc.insuranceExpiry || '');
     const [isSaving, setIsSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -284,7 +284,7 @@ const InsuranceExpiryRow: React.FC<{ bc: BodyCorporate; onSave: (bc: BodyCorpora
         setIsSaving(true);
         setSaveError(null);
         try {
-            await onSave({ ...bc, insuranceExpiry: value, insuranceWorkflowProgress: {}, insuranceCycleComplete: false });
+            await onSave(bc, { insuranceExpiry: value, insuranceWorkflowProgress: {}, insuranceCycleComplete: false });
             setSaved(true);
             setTimeout(() => setSaved(false), 2000);
         } catch (err: any) {
@@ -381,7 +381,7 @@ const AdminPanel: React.FC = () => {
     const {
         complexes, managers, users, contractors, systemSettings, loading: dataLoading,
         roles, rolesLoaded, addRole, updateRole, deleteRole, seedDefaultRoles,
-        addUser, updateUser, deleteUser, updateSystemSettings, initializeDummyData, toggleArchiveComplex, updateComplex,
+        addUser, updateUser, deleteUser, updateSystemSettings, initializeDummyData, toggleArchiveComplex, patchComplex,
         restoreData, bulkUpdateComplexes, addComplexes,
         pricingTiers, updateInvoicePricingTiers,
     } = useData();
@@ -809,7 +809,7 @@ const AdminPanel: React.FC = () => {
         if (!targets.length) return;
         setBulkLoading(true);
         try {
-            await Promise.all(targets.map(bc => updateComplex({ ...bc, managerName: bulkTo })));
+            await Promise.all(targets.map(bc => patchComplex(bc, { managerName: bulkTo })));
             setBulkResult(`${targets.length} complex${targets.length !== 1 ? 'es' : ''} reassigned to ${bulkTo}.`);
             setBulkFrom(''); setBulkTo(''); setBulkConfirm(false);
         } finally {
@@ -1060,7 +1060,7 @@ const AdminPanel: React.FC = () => {
                                         .filter(bc => !bc.isArchived)
                                         .sort((a, b) => (a.insuranceExpiry || '9999').localeCompare(b.insuranceExpiry || '9999'))
                                         .map(bc => (
-                                            <InsuranceExpiryRow key={bc.id} bc={bc} onSave={updateComplex} />
+                                            <InsuranceExpiryRow key={bc.id} bc={bc} onSave={patchComplex} />
                                         ))
                                     }
                                 </div>
@@ -2321,7 +2321,7 @@ const AdminPanel: React.FC = () => {
                                         onClick={async () => {
                                             const toFix = complexes.filter(c => (c as any).lastInsuranceValuer && !c.insuranceValuer);
                                             if (toFix.length === 0) { showToast('Nothing to migrate — all complexes already use the current field.', 'info'); return; }
-                                            await Promise.all(toFix.map(c => updateComplex({ ...c, insuranceValuer: (c as any).lastInsuranceValuer })));
+                                            await Promise.all(toFix.map(c => patchComplex(c, { insuranceValuer: (c as any).lastInsuranceValuer })));
                                             showToast(`Migrated ${toFix.length} complex${toFix.length !== 1 ? 'es' : ''}.`, 'success');
                                         }}
                                         className="shrink-0 px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-xl transition-colors"

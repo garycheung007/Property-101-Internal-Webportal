@@ -17,7 +17,7 @@ const parseFyeDate = (fyeStr: string, year: number): Date | null => {
 
 const Financial: React.FC = () => {
     const { user, hasPermission } = useAuth();
-    const { invoices, markInvoiceRecovered, addInvoice, deleteInvoice, restoreInvoice, unrecoverInvoice, complexes, pricingTiers, updateComplex, systemSettings, loadMeetings, managers } = useData();
+    const { invoices, markInvoiceRecovered, addInvoice, deleteInvoice, restoreInvoice, unrecoverInvoice, complexes, pricingTiers, patchComplex, systemSettings, loadMeetings, managers } = useData();
     const [activeTab, setActiveTab] = useState<'invoices' | 'fye'>('invoices');
 
     // FYE Schedule state
@@ -144,7 +144,7 @@ const Financial: React.FC = () => {
 
     const handleFyeConfirm = async (bc: typeof complexes[0]) => {
         setFyeUpdatingId(bc.id);
-        try { await updateComplex({ ...bc, agmCycleFinancialsConfirmedByAccounts: true, agmCycleFinancialsAltDate: undefined }); }
+        try { await patchComplex(bc, { agmCycleFinancialsConfirmedByAccounts: true, agmCycleFinancialsAltDate: undefined }); }
         finally { setFyeUpdatingId(null); }
     };
 
@@ -152,7 +152,7 @@ const Financial: React.FC = () => {
         if (!altDateValue) return;
         setFyeUpdatingId(bc.id);
         try {
-            await updateComplex({ ...bc, agmCycleFinancialsAltDate: altDateValue, agmCycleFinancialsConfirmedByAccounts: false });
+            await patchComplex(bc, { agmCycleFinancialsAltDate: altDateValue, agmCycleFinancialsConfirmedByAccounts: false });
             setAltDateInputId(null);
             setAltDateValue('');
         } finally { setFyeUpdatingId(null); }
@@ -160,14 +160,14 @@ const Financial: React.FC = () => {
 
     const handleFyeMarkStatus = async (bc: typeof complexes[0], status: 'in_progress' | 'done') => {
         setFyeUpdatingId(bc.id);
-        try { await updateComplex({ ...bc, agmCycleFinancialsStatus: status }); }
+        try { await patchComplex(bc, { agmCycleFinancialsStatus: status }); }
         finally { setFyeUpdatingId(null); }
     };
 
     const handleFyeAcceptAlt = async (bc: typeof complexes[0]) => {
         setFyeUpdatingId(bc.id);
         try {
-            await updateComplex({ ...bc, agmCycleFinancialsNeededBy: bc.agmCycleFinancialsAltDate, agmCycleFinancialsAltDate: undefined, agmCycleFinancialsConfirmedByAccounts: false });
+            await patchComplex(bc, { agmCycleFinancialsNeededBy: bc.agmCycleFinancialsAltDate, agmCycleFinancialsAltDate: undefined, agmCycleFinancialsConfirmedByAccounts: false });
         } finally { setFyeUpdatingId(null); }
     };
 

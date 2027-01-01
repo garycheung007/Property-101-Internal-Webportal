@@ -37,7 +37,7 @@ const subtractWorkingDays = (date: Date, days: number): Date => {
 };
 
 const Dashboard: React.FC = () => {
-  const { complexes, reminders, actionComments, addActionComment, removeActionComment, snoozedAlerts, snoozeAlert, unsnoozeAlert, managers, updateComplex, updateMeeting, addMeeting, systemSettings, loadMeetings, loading } = useData();
+  const { complexes, reminders, actionComments, addActionComment, removeActionComment, snoozedAlerts, snoozeAlert, unsnoozeAlert, managers, patchComplex, patchMeeting, systemSettings, loadMeetings, loading } = useData();
   const { user } = useAuth();
   const navigate = useNavigate();
   const upcomingActionsRef = useRef<HTMLDivElement>(null);
@@ -501,9 +501,8 @@ const Dashboard: React.FC = () => {
     const bc = complexes.find(c => c.id === agmModalReminder.bcId);
     if (!bc) return;
     const fyeYear = new Date(agmModalReminder.dueDate + 'T00:00:00').getFullYear();
-    await addMeeting(bc.id, { id: `agm-${Date.now()}`, type: 'AGM', date: agmDate, time: '', venue: '' });
-    await updateComplex({
-      ...bc,
+    await patchComplex(bc, {
+      meetings: [...(bc.meetings || []), { id: `agm-${Date.now()}`, type: 'AGM', date: agmDate, time: '', venue: '' }],
       agmCycleYear: fyeYear,
       agmCycleFinancialsNeededBy: financialsNeededBy,
       agmCycleFinancialsNotes: notes || undefined,
@@ -515,13 +514,14 @@ const Dashboard: React.FC = () => {
     navigate(`/complexes?id=${bc.id}&tab=meetings&from=dashboard`);
   };
 
-  const handleLevyMarkDone = async (bcId: string, dueDate: string) => {
+  const handleLevyMarkDone = async (bcId: string, ...dueDates: string[]) => {
       const bc = complexes.find(c => c.id === bcId);
       if (!bc) return;
       const existing = bc.levyInstalmentStatuses || [];
-      const updated = existing.filter(s => s.dueDate !== dueDate);
-      updated.push({ dueDate, status: 'resolved' as const, lastUpdated: new Date().toISOString().split('T')[0], updatedBy: user?.name || '' });
-      await updateComplex({ ...bc, lastDebtCollectionDate: dueDate, levyInstalmentStatuses: updated });
+      const updated = existing.filter(s => !dueDates.includes(s.dueDate));
+      dueDates.forEach(dueDate => updated.push({ dueDate, status: 'resolved' as const, lastUpdated: new Date().toISOString().split('T')[0], updatedBy: user?.name || '' }));
+      const lastDebtCollectionDate = [bc.lastDebtCollectionDate || '', ...dueDates].sort().pop();
+      await patchComplex(bc, { lastDebtCollectionDate, levyInstalmentStatuses: updated });
   };
 
   const handleSaveLevyLog = async () => {
@@ -533,7 +533,7 @@ const Dashboard: React.FC = () => {
       const newStatus = statusMap[levyLogAction] ?? 'contacted';
       const updated = existing.filter(s => s.dueDate !== levyLogTarget.dueDate);
       updated.push({ dueDate: levyLogTarget.dueDate, status: newStatus, lastUpdated: new Date().toISOString().split('T')[0], updatedBy: user?.name || '', note: levyLogNote || undefined });
-      await updateComplex({ ...bc, levyInstalmentStatuses: updated });
+      await patchComplex(bc, { levyInstalmentStatuses: updated });
       setLevyLogTarget(null); setLevyLogAction(''); setLevyLogNote('');
   };
 
@@ -1043,7 +1043,7 @@ const Dashboard: React.FC = () => {
             e.stopPropagation();
             const meeting = complexes.find(c => c.id === item.ci.bcId)?.meetings?.find(m => m.id === item.ci.meetingId);
             if (!meeting) { navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`); return; }
-            await updateMeeting(item.ci.bcId, { ...meeting, checklistProgress: { ...(meeting.checklistProgress || {}), [item.ci.item.id]: true } });
+            await patchMeeting(item.ci.bcId, meeting, { checklistProgress: { ...(meeting.checklistProgress || {}), [item.ci.item.id]: true } });
           };
           return (
             <div key={item.id} className="flex items-start gap-2 px-4 py-2.5 border-l-2 border-amber-400 dark:border-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 group transition-colors">
@@ -1079,7 +1079,7 @@ const Dashboard: React.FC = () => {
                     <button
                       onClick={() => {
                         if (!window.confirm(`Mark all ${card.items.filter(i => i.kind === 'levy').length} overdue levy instalments as resolved for ${card.bcName}?`)) return;
-                        card.items.filter(i => i.kind === 'levy').forEach(i => handleLevyMarkDone((i as any).rem.bcId, (i as any).rem.dueDate));
+                        handleLevyMarkDone(card.bcId, ...card.items.filter(i => i.kind === 'levy').map(i => (i as any).rem.dueDate));
                       }}
                       className="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors"
                     ><CheckCircle2 size={11} /> Resolve all</button>

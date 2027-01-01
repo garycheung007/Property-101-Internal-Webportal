@@ -19,6 +19,7 @@ import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplate
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS, DEFAULT_POST_MEETING_FIELDS } from '../constants/defaults';
 import FieldHint from '../components/FieldHint';
 import { useToast } from '../contexts/ToastContext';
+import { sameValue, mergeRemote, mergeMeetings } from '../utils/recordChanges';
 import { generateReminders } from '../utils/generateReminders';
 
 /**
@@ -95,7 +96,7 @@ const isMeetingPassed = (dateStr?: string) => {
 
 
 const ComplexList: React.FC = () => {
-  const { complexes, updateComplex, addComplex, managers, initializeDummyData, addMeeting, updateMeeting, deleteMeeting, loading } = useData();
+  const { complexes, saveComplexChanges, addComplex, managers, initializeDummyData, loading } = useData();
   const { user, hasPermission } = useAuth();
   const { showToast: showListToast } = useToast();
   const navigate = useNavigate();
@@ -109,6 +110,8 @@ const ComplexList: React.FC = () => {
   const [selectedComplexId, setSelectedComplexId] = useState<string | null>(null);
   const [initialModalTab, setInitialModalTab] = useState<'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'>('details');
   const [showAddModal, setShowAddModal] = useState(false);
+  const modalDirtyRef = useRef(false);
+  const [pendingComplexId, setPendingComplexId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
 
   const selectedComplex = complexes.find(c => c.id === selectedComplexId) || null;
@@ -130,6 +133,8 @@ const ComplexList: React.FC = () => {
     const idParam = searchParams.get('id');
     const tabParam = searchParams.get('tab');
     if (idParam) {
+        // Search can open another complex while this one still has unsaved typing.
+        if (selectedComplexId && selectedComplexId !== idParam && modalDirtyRef.current) { setPendingComplexId(idParam); return; }
         setSelectedComplexId(idParam);
         if (tabParam && ['details', 'levy', 'units', 'insurance', 'meetings', 'compliance', 'disclosure', 'logs'].includes(tabParam)) setInitialModalTab(tabParam as any);
     }
@@ -153,29 +158,17 @@ const ComplexList: React.FC = () => {
   // Reset to page 1 whenever filters change
   useEffect(() => { setCurrentPage(1); }, [searchTerm, filterManager, filterType, filterStatus]);
 
-  const handleUpdate = async (updatedBc: BodyCorporate) => {
-    // 1. Update main complex document (meetings array is stripped by cleanData in DataContext)
-    await updateComplex(updatedBc);
-    
-    // 2. Synchronize meetings sub-collection
-    const originalComplex = complexes.find(c => c.id === updatedBc.id);
-    const originalMeetingIds = new Set(originalComplex?.meetings.map(m => m.id) || []);
-    const currentMeetingIds = new Set(updatedBc.meetings?.map(m => m.id) || []);
-
-    // Process Deletions
-    const deletePromises = [...originalMeetingIds]
-        .filter(id => !currentMeetingIds.has(id))
-        .map(id => deleteMeeting(updatedBc.id, id));
-
-    // Process Updates/Additions — addMeeting for new entries (correctly appends to local state)
-    const updatePromises = (updatedBc.meetings || [])
-        .map(m => originalMeetingIds.has(m.id) ? updateMeeting(updatedBc.id, m) : addMeeting(updatedBc.id, m));
-
-    // Await all database operations to ensure persistence before unmounting modal
-    await Promise.all([...deletePromises, ...updatePromises]);
-
+  const handleUpdate = async (before: BodyCorporate, after: BodyCorporate, deletedMeetingIds: string[]): Promise<boolean> => {
+    try {
+      await saveComplexChanges(before, after, deletedMeetingIds);
+    } catch (err) {
+      console.error('Save failed:', err);
+      showListToast('Could not save. Your changes are still here. Check your connection and try again.', 'error');
+      return false;
+    }
     showListToast('Changes saved.', 'success');
     handleCloseModal();
+    return true;
   };
 
   const handleCloseModal = () => {
@@ -264,7 +257,19 @@ const ComplexList: React.FC = () => {
           </div>
         )}
       </div>
-      {selectedComplex && <EditComplexModal complex={selectedComplex} onClose={handleCloseModal} onSave={handleUpdate} initialTab={initialModalTab} />}
+      {selectedComplex && <EditComplexModal key={selectedComplex.id} complex={selectedComplex} onClose={handleCloseModal} onSave={handleUpdate} initialTab={initialModalTab} dirtyRef={modalDirtyRef} />}
+      {pendingComplexId && selectedComplex && (
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl max-w-sm border dark:border-slate-800">
+            <h3 className="text-base font-bold text-slate-800 dark:text-white mb-2">Discard changes?</h3>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">{selectedComplex.name} has unsaved changes. Opening {complexes.find(c => c.id === pendingComplexId)?.name || 'another complex'} will discard them.</p>
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => { setPendingComplexId(null); setSearchParams({ id: selectedComplex.id }, { replace: true }); }} className="px-4 py-2 text-sm border dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Keep editing</button>
+              <button onClick={() => { const tab = searchParams.get('tab'); setInitialModalTab((tab as typeof initialModalTab) || 'details'); setSelectedComplexId(pendingComplexId); setPendingComplexId(null); }} className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold transition-colors">Discard</button>
+            </div>
+          </div>
+        </div>
+      )}
       {showAddModal && <AddComplexModal managers={managers} onClose={() => setShowAddModal(false)} onSave={async (bc) => { await addComplex(bc); setShowAddModal(false); }} />}
     </div>
   );
@@ -475,8 +480,8 @@ function buildMonthlySchedule(n: number, startMonth: number, day: number, startY
     });
 }
 
-const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (bc: BodyCorporate) => void; initialTab?: 'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs' }> = ({ complex, onClose, onSave, initialTab = 'details' }) => {
-    const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded, reminders, updateComplex } = useData();
+const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (before: BodyCorporate, after: BodyCorporate, deletedMeetingIds: string[]) => Promise<boolean>; initialTab?: 'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'; dirtyRef: React.MutableRefObject<boolean> }> = ({ complex, onClose, onSave, initialTab = 'details', dirtyRef }) => {
+    const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded, reminders, patchComplex } = useData();
     const { user: currentUser, hasPermission } = useAuth();
     const canEditAdminFields = hasPermission('edit_complex_admin_fields');
     const canEditUnits = hasPermission('edit_complex_units');
@@ -516,6 +521,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const hasAutoSelectedMeeting = useRef(false);
     const modalRef = useRef<HTMLDivElement>(null);
     const isDirtyRef = useRef(false);
+    const deletedMeetingIds = useRef<Set<string>>(new Set());
+    const newMeetingId = useRef('');
+    // History entries wait here until the save succeeds, so a discarded change leaves no record.
+    const pendingLogs = useRef<{ id: string; text: string }[]>([]);
+    const initialPostMeeting = useRef<Record<string, string>>({});
+    const [saving, setSaving] = useState(false);
     const postMeetingCardRef = useRef<HTMLDivElement>(null);
     const [postMeetingFormData, setPostMeetingFormData] = useState<Record<string, string>>({});
     const [postMeetingSchedule, setPostMeetingSchedule] = useState<Array<{month: number; day: number; year?: number}>>([]);
@@ -529,13 +540,21 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     
     const relevantComments = actionComments.filter(c => c.bcId === complex.id || c.reminderId.endsWith(complex.id)).sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
+    // The live record changed (a colleague saved, or meetings finished loading): take their
+    // changes, and keep everything this person has typed.
+    const editRef = useRef({ form, baseline });
+    editRef.current = { form, baseline };
     useEffect(() => {
-        const initialForm = {
-            ...complex,
-            waterRateDescription: complex.waterRateDescription || '',
-        };
-        setForm(initialForm);
-        setBaseline(initialForm);
+        const remote = { ...complex, waterRateDescription: complex.waterRateDescription || '' };
+        const { form: mine, baseline: was } = editRef.current;
+        const { merged, conflicts } = mergeRemote(was, mine, remote);
+        merged.meetings = mergeMeetings(was.meetings || [], mine.meetings || [], remote.meetings || [], deletedMeetingIds.current);
+        setForm(merged);
+        setBaseline(remote);
+        if (conflicts.some(k => k !== 'previousAgmDate')) {
+            showToast('A colleague has just changed a field you are also editing. Your version is kept, and saving will replace theirs.', 'info');
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [complex]);
 
     const getChecklistStages = (complexType?: string) => {
@@ -600,8 +619,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
     const applyMeetingForm = (mId = selectedMeetingId, mForm = meetingForm) => {
         if (!mId) return { updatedForm: form, resolvedId: null as string | null };
+        if (!isMeetingDirty()) return { updatedForm: form, resolvedId: mId === 'new' ? null : mId };
         const currentMeetings = form.meetings || [];
-        const resolvedId = mId === 'new' ? `mtg_${Date.now()}` : mId;
+        const resolvedId = mId === 'new' ? newMeetingId.current : mId;
         const finalMeeting = { id: resolvedId, type: mForm.type || 'AGM', date: mForm.date || '', time: mForm.time || '10:00', venue: mForm.venue || 'TBC', ...mForm } as Meeting;
         let updatedMeetings = [...currentMeetings];
         if (mId === 'new') updatedMeetings.push(finalMeeting);
@@ -609,33 +629,34 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         return { updatedForm: { ...form, meetings: updatedMeetings }, resolvedId };
     };
 
+    // A meeting as the form shows it, with the default response time and reminder filled in.
+    const withMeetingDefaults = (m: Partial<Meeting>): Partial<Meeting> => {
+        const s = systemSettings.meetingDateSettings?.[form.type === 'Incorporated Society' ? 'rs' : 'bc'];
+        return {
+            ...m,
+            noiResponseDueTime: m.noiResponseDueTime ?? (s?.noiResponseDueTime || ''),
+            noiResponseReminderDays: m.noiResponseReminderDays ?? (s?.noiResponseReminderDays ?? 2),
+        };
+    };
+
     const isMeetingDirty = () => {
         if (!selectedMeetingId) return false;
         if (selectedMeetingId === 'new') return !!(meetingForm.date || meetingForm.venue);
         const orig = (form.meetings || []).find(m => m.id === selectedMeetingId);
-        return JSON.stringify(meetingForm) !== JSON.stringify(orig);
+        return !sameValue(withMeetingDefaults(meetingForm), withMeetingDefaults(orig || {}));
     };
 
     const doSwitch = (target: string | 'new' | null) => {
         if (target === null) {
             setSelectedMeetingId(null); setMeetingForm({}); setMeetingDeleteConfirm(null); hasAutoSelectedMeeting.current = false;
         } else if (target === 'new') {
-            const typeKey = form.type === 'Incorporated Society' ? 'rs' : 'bc';
-            const defaultNOITime = systemSettings.meetingDateSettings?.[typeKey]?.noiResponseDueTime || '';
-            const defaultReminderDays = systemSettings.meetingDateSettings?.[typeKey]?.noiResponseReminderDays ?? 2;
-            setMeetingForm({ type: 'AGM', date: '', time: '10:00', venue: '', checklistProgress: {}, noiResponseDueTime: defaultNOITime, noiResponseReminderDays: defaultReminderDays });
+            newMeetingId.current = `mtg_${Date.now()}`;
+            setMeetingForm(withMeetingDefaults({ type: 'AGM', date: '', time: '10:00', venue: '', checklistProgress: {} }));
             setVenueOther(false); setSelectedMeetingId('new');
         } else {
             const m = (form.meetings || []).find(x => x.id === target);
             if (m) {
-                const typeKey = form.type === 'Incorporated Society' ? 'rs' : 'bc';
-                const defaultNOITime = systemSettings.meetingDateSettings?.[typeKey]?.noiResponseDueTime || '';
-                const defaultReminderDays = systemSettings.meetingDateSettings?.[typeKey]?.noiResponseReminderDays ?? 2;
-                setMeetingForm({
-                    ...m,
-                    noiResponseDueTime: m.noiResponseDueTime ?? defaultNOITime,
-                    noiResponseReminderDays: m.noiResponseReminderDays ?? defaultReminderDays,
-                });
+                setMeetingForm(withMeetingDefaults(m));
                 setSelectedMeetingId(target);
             }
         }
@@ -686,6 +707,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
     const confirmDeleteMeeting = (id: string) => {
         const updatedMeetings = (form.meetings || []).filter(m => m.id !== id);
+        deletedMeetingIds.current.add(id);
         setForm({ ...form, meetings: updatedMeetings });
         setSelectedMeetingId(null);
         setMeetingForm({});
@@ -720,8 +742,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         .filter(m => !isMeetingPassed(m.date))
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0];
     const alertCount = generateReminders([complex], systemSettings.insuranceSettings).length;
-    const isDirty = JSON.stringify(form) !== JSON.stringify(baseline) || isMeetingDirty();
+    // The last AGM date fills itself in from the meetings, so on its own it is not an unsaved edit.
+    const autoAgmDate = !!calculatedAgmDate && form.previousAgmDate === calculatedAgmDate;
+    const isDirty = !sameValue(autoAgmDate ? { ...form, previousAgmDate: baseline.previousAgmDate } : form, baseline) || isMeetingDirty();
     isDirtyRef.current = isDirty;
+    dirtyRef.current = isDirty;
+    useEffect(() => () => { dirtyRef.current = false; }, [dirtyRef]);
 
     useEffect(() => {
         const modal = modalRef.current;
@@ -751,6 +777,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
             const fields: PostMeetingField[] = systemSettings.postMeetingFields || DEFAULT_POST_MEETING_FIELDS;
             const initial: Record<string, string> = {};
             fields.forEach(f => { initial[f.id] = (form as any)[f.fieldKey] ?? ''; });
+            initialPostMeeting.current = initial;
             setPostMeetingFormData(initial);
             setPostMeetingSchedule(form.levyDueDateSchedule || []);
         }
@@ -769,17 +796,18 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         postMeetingFields.forEach(f => {
             if (f.fieldKey === 'levyDueDates') return;
             const val = postMeetingFormData[f.id];
-            if (val !== undefined) {
+            // Only what was changed on the card, so blanks and old figures never replace the record.
+            if (val !== undefined && val !== initialPostMeeting.current[f.id]) {
                 (updated as any)[f.fieldKey] = f.fieldKey === 'managementFee' ? (parseFloat(val) || 0) : f.fieldKey === 'numberOfCommitteeMembers' ? (parseInt(val) || 0) : val;
             }
         });
-        if (postMeetingFields.some(f => f.fieldKey === 'levyInstalments')) {
+        if (postMeetingFields.some(f => f.fieldKey === 'levyInstalments') && !sameValue(postMeetingSchedule, base.levyDueDateSchedule || [])) {
             const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
             (updated as any).levyDueDateSchedule = postMeetingSchedule;
             (updated as any).levyDueDates = postMeetingSchedule.map(e => `${e.day} ${months[e.month - 1]}`).join(', ');
         }
         const updatedMeeting: Partial<Meeting> = { ...meetingForm, postMeetingUpdateSaved: true, postMeetingUpdateDismissed: false };
-        const resolvedId = selectedMeetingId === 'new' ? `mtg_${Date.now()}` : selectedMeetingId!;
+        const resolvedId = selectedMeetingId === 'new' ? newMeetingId.current : selectedMeetingId!;
         const finalMeeting = { id: resolvedId, type: updatedMeeting.type || 'AGM', date: updatedMeeting.date || '', time: updatedMeeting.time || '10:00', venue: updatedMeeting.venue || 'TBC', ...updatedMeeting } as Meeting;
         const currentMeetings = updated.meetings || [];
         updated = {
@@ -791,13 +819,27 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         return updated;
     };
 
+    const saveAndLog = async (updated: BodyCorporate, extraLog?: string) => {
+        setSaving(true);
+        const saved = await onSave(baseline, updated, [...deletedMeetingIds.current]);
+        setSaving(false);
+        if (!saved || !currentUser) return;
+        const logs = extraLog ? [...pendingLogs.current, { id: `edit-${Date.now()}`, text: extraLog }] : pendingLogs.current;
+        pendingLogs.current = [];
+        try {
+            await Promise.all(logs.map(l => addActionComment(l.id, updated.id, l.text, currentUser)));
+        } catch {
+            showToast('Your changes were saved, but the History entry was not.', 'error');
+        }
+    };
+
     const handleSavePostMeeting = () => {
         const requiredMissing = postMeetingFields.filter(f => f.required && !postMeetingFormData[f.id]?.trim());
         if (requiredMissing.length > 0) {
             showToast(`Please fill in: ${requiredMissing.map(f => f.label).join(', ')}`, 'error');
             return;
         }
-        onSave(applyPostMeetingData(form));
+        void saveAndLog(applyPostMeetingData(form));
     };
 
     const handleMarkAllAfterMeeting = () => {
@@ -850,15 +892,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         });
     };
 
-    const confirmRenewal = async () => {
+    const confirmRenewal = () => {
         if (!renewalPrompt.nextExpiry) return;
         const oldExpiry = form.insuranceExpiry;
         const newExpiry = renewalPrompt.nextExpiry;
-        const updatedForm = { ...form, insuranceExpiry: newExpiry, insuranceWorkflowProgress: {}, insuranceCycleComplete: false };
-        if (currentUser) {
-            await addActionComment(`ren-${Date.now()}`, form.id, `Insurance Renewal Completed. Portfolio advanced from ${oldExpiry} to ${newExpiry}. Workflow checklist reset for next cycle.`, currentUser);
-        }
-        setForm(updatedForm);
+        pendingLogs.current.push({ id: `ren-${Date.now()}`, text: `Insurance Renewal Completed. Portfolio advanced from ${oldExpiry} to ${newExpiry}. Workflow checklist reset for next cycle.` });
+        setForm(f => ({ ...f, insuranceExpiry: newExpiry, insuranceWorkflowProgress: {}, insuranceCycleComplete: false }));
         setRenewalPrompt({ show: false, nextExpiry: '' });
     };
 
@@ -867,22 +906,17 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         setBwofRenewalPrompt({ show: true, pendingDate: newDate });
     };
 
-    const handleBwofRemove = async () => {
+    const handleBwofRemove = () => {
         const oldExpiry = form.bwofExpiry;
-        if (currentUser) {
-            await addActionComment(`bwof-rem-${Date.now()}`, form.id, `BWOF expiry removed (was ${oldExpiry || 'N/A'}).`, currentUser);
-        }
+        pendingLogs.current.push({ id: `bwof-rem-${Date.now()}`, text: `BWOF expiry removed (was ${oldExpiry || 'N/A'}).` });
         setForm(f => ({ ...f, bwofExpiry: '' }));
     };
 
-    const confirmBwofRenewal = async () => {
+    const confirmBwofRenewal = () => {
         const oldExpiry = form.bwofExpiry;
         const newExpiry = bwofRenewalPrompt.pendingDate;
-        const updatedForm = { ...form, bwofExpiry: newExpiry };
-        if (currentUser) {
-            await addActionComment(`bwof-${Date.now()}`, form.id, `BWOF Renewal Confirmed. Statutory expiry advanced from ${oldExpiry || 'N/A'} to ${newExpiry}.`, currentUser);
-        }
-        setForm(updatedForm);
+        pendingLogs.current.push({ id: `bwof-${Date.now()}`, text: `BWOF Renewal Confirmed. Statutory expiry advanced from ${oldExpiry || 'N/A'} to ${newExpiry}.` });
+        setForm(f => ({ ...f, bwofExpiry: newExpiry }));
         setBwofRenewalPrompt({ show: false, pendingDate: '' });
     };
 
@@ -1014,7 +1048,6 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         }
         let { updatedForm } = applyMeetingForm();
         if (showPostMeetingCard) updatedForm = applyPostMeetingData(updatedForm);
-        if (!currentUser) { onSave(updatedForm); return; }
         const changes: string[] = [];
         if (form.managerName !== complex.managerName)
             changes.push(`Account Manager changed from "${complex.managerName || 'Unassigned'}" to "${form.managerName || 'Unassigned'}"`);
@@ -1030,9 +1063,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
             changes.push(`Approved Budget changed from "${complex.approvedBudget || 'N/A'}" to "${form.approvedBudget || 'N/A'}"`);
         if (form.numberOfCommitteeMembers !== complex.numberOfCommitteeMembers)
             changes.push(`Number of Committee Members changed from ${complex.numberOfCommitteeMembers || 0} to ${form.numberOfCommitteeMembers || 0}`);
-        if (changes.length > 0)
-            await addActionComment(`edit-${Date.now()}`, form.id, changes.join(' | '), currentUser);
-        onSave(updatedForm);
+        await saveAndLog(updatedForm, changes.length > 0 ? changes.join(' | ') : undefined);
     };
 
     return (
@@ -1817,7 +1848,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         {isAdmin && (
                                             <button
                                                 onClick={async () => {
-                                                    await updateComplex({ ...complex, unitRegisterEqualDefault: false });
+                                                    await patchComplex(complex, { unitRegisterEqualDefault: false });
                                                     setForm(prev => ({ ...prev, unitRegisterEqualDefault: false }));
                                                     showToast('Unit register confirmed as verified.', 'success');
                                                 }}
@@ -3547,7 +3578,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     )}
                     <div className="flex gap-3">
                         <button onClick={isDirty ? () => setShowDiscardConfirm(true) : onClose} className="px-6 py-2.5 text-slate-600 dark:text-slate-300 font-bold text-sm border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Discard</button>
-                        <button onClick={handleSaveWithLogs} disabled={!isDirty && !(showPostMeetingCard && !hasRequiredPostMeetingMissing)} className={`px-8 py-2.5 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 transition-all ${(isDirty || (showPostMeetingCard && !hasRequiredPostMeetingMissing)) ? 'bg-pink-600 hover:bg-pink-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed shadow-none'}`}><Save size={18} /> Save Changes</button>
+                        <button onClick={handleSaveWithLogs} disabled={saving || (!isDirty && !(showPostMeetingCard && !hasRequiredPostMeetingMissing))} className={`px-8 py-2.5 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 transition-all ${(isDirty || (showPostMeetingCard && !hasRequiredPostMeetingMissing)) ? 'bg-pink-600 hover:bg-pink-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed shadow-none'}`}><Save size={18} /> Save Changes</button>
                     </div>
                 </div>
 

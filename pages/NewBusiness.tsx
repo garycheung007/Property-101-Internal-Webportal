@@ -295,9 +295,9 @@ const LabeledSelect: React.FC<{ label: string; value: string; onChange: (v: stri
 // ─── Edit Overview Modal ──────────────────────────────────────────────────────
 interface EditOverviewModalProps { complex: BodyCorporate; onClose: () => void; }
 const EditOverviewModal: React.FC<EditOverviewModalProps> = ({ complex, onClose }) => {
-  const { updateComplex, managers } = useData();
+  const { patchComplex, managers } = useData();
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
+  const initialForm = {
     developerCompany: complex.developerCompany || '',
     developerContactName: complex.developerContactName || '',
     developerContactEmail: complex.developerContactEmail || '',
@@ -317,14 +317,15 @@ const EditOverviewModal: React.FC<EditOverviewModalProps> = ({ complex, onClose 
     financialYearEnd: complex.financialYearEnd || '',
     isGstRegistered: complex.isGstRegistered ? 'Yes' : 'No',
     hasBwof: complex.hasBwof ? 'Yes' : 'No',
-    managerName: complex.managerName || 'Joanne Barreto',
-  });
+    managerName: complex.managerName || '',
+  };
+  const [opened] = useState(initialForm);
+  const [form, setForm] = useState(initialForm);
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
 
   const handleSave = async () => {
     setSaving(true);
-    await updateComplex({
-      ...complex,
+    const all: Partial<BodyCorporate> = {
       developerCompany: form.developerCompany,
       developerContactName: form.developerContactName,
       developerContactEmail: form.developerContactEmail,
@@ -345,9 +346,18 @@ const EditOverviewModal: React.FC<EditOverviewModalProps> = ({ complex, onClose 
       isGstRegistered: form.isGstRegistered === 'Yes',
       hasBwof: form.hasBwof === 'Yes',
       managerName: form.managerName,
-    });
-    setSaving(false);
-    onClose();
+    };
+    // Save only what was changed here, so defaults shown for empty fields are never stored as real answers.
+    const edited = (k: string) => form[k as keyof typeof form] !== opened[k as keyof typeof opened];
+    const changes = Object.fromEntries(Object.entries(all).filter(([k]) =>
+      edited(k) || (k === 'openingResolutionsDate' && edited('openingResolutionsStatus')))) as Partial<BodyCorporate>;
+    try {
+      await patchComplex(complex, changes);
+      onClose();
+    } catch { /* the portal has already shown the message; keep the form open */
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -368,6 +378,7 @@ const EditOverviewModal: React.FC<EditOverviewModalProps> = ({ complex, onClose 
               <div>
                 <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Account Manager</label>
                 <select value={form.managerName} onChange={e => set('managerName', e.target.value)} className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-pink-500">
+                  {!opened.managerName && <option value="">Not assigned</option>}
                   {managers.map(m => <option key={m.id}>{m.name}</option>)}
                   {!managers.some(m => m.name === form.managerName) && form.managerName && (
                     <option value={form.managerName}>{form.managerName}</option>
@@ -433,13 +444,12 @@ const EditOverviewModal: React.FC<EditOverviewModalProps> = ({ complex, onClose 
 // ─── Change Stage Modal ───────────────────────────────────────────────────────
 interface ChangeStageModalProps { complex: BodyCorporate; onClose: () => void; onBack: () => void; }
 const ChangeStageModal: React.FC<ChangeStageModalProps> = ({ complex, onClose, onBack }) => {
-  const { updateComplex } = useData();
+  const { patchComplex } = useData();
   const [saving, setSaving] = useState(false);
 
   const handleChange = async (stage: PipelineStage) => {
     setSaving(true);
-    await updateComplex({ ...complex, pipelineStage: stage });
-    setSaving(false);
+    try { await patchComplex(complex, { pipelineStage: stage }); } catch { return; } finally { setSaving(false); }
     if (stage === 'Live') onBack(); // removes from pipeline view
     else onClose();
   };
@@ -602,7 +612,7 @@ const OverviewTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheckl
 
 // ─── Checklist Tab ────────────────────────────────────────────────────────────
 const ChecklistTab: React.FC<{ complex: BodyCorporate; sections: OnboardingChecklistSection[] }> = ({ complex, sections }) => {
-  const { updateComplex } = useData();
+  const { patchComplex } = useData();
   const { user } = useAuth();
   const [expanded, setExpanded] = useState<Set<string>>(new Set([sections[0]?.id]));
   const [adding, setAdding] = useState<string | null>(null); // sectionId being added to
@@ -626,8 +636,8 @@ const ChecklistTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheck
         ...(next === 'Completed' ? { completedAt: new Date().toISOString(), completedBy: user?.name || '' } : {}),
       },
     };
-    await updateComplex({ ...complex, onboardingProgress: progress });
-  }, [complex, updateComplex, user]);
+    await patchComplex(complex, { onboardingProgress: progress });
+  }, [complex, patchComplex, user]);
 
   const addCustomTask = async (sectionId: string) => {
     if (!newTaskLabel.trim()) return;
@@ -647,8 +657,7 @@ const ChecklistTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheck
       category: 'General',
       createdAt: new Date().toISOString(),
     };
-    await updateComplex({
-      ...complex,
+    await patchComplex(complex, {
       onboardingProgress: progress,
       onboardingNotes: [...(complex.onboardingNotes || []), newNote],
     });
@@ -750,7 +759,7 @@ const ChecklistTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheck
 
 // ─── Notes Tab ────────────────────────────────────────────────────────────────
 const NotesTab: React.FC<{ complex: BodyCorporate }> = ({ complex }) => {
-  const { updateComplex } = useData();
+  const { patchComplex } = useData();
   const { user } = useAuth();
   const [noteText, setNoteText] = useState('');
   const [noteCategory, setNoteCategory] = useState('General');
@@ -769,9 +778,11 @@ const NotesTab: React.FC<{ complex: BodyCorporate }> = ({ complex }) => {
       category: noteCategory,
       createdAt: new Date().toISOString(),
     };
-    await updateComplex({ ...complex, onboardingNotes: [...(complex.onboardingNotes || []), newNote] });
-    setNoteText('');
-    setSaving(false);
+    try {
+      await patchComplex(complex, { onboardingNotes: [...(complex.onboardingNotes || []), newNote] });
+      setNoteText('');
+    } catch { /* the message is shown; keep the typed note */
+    } finally { setSaving(false); }
   };
 
   const fmt = (iso: string) => {

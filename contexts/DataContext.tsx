@@ -2,10 +2,11 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback } from 'react';
 import {
   collection, onSnapshot, doc, addDoc, deleteDoc, setDoc,
-  writeBatch, collectionGroup, getDocs
+  writeBatch, collectionGroup, getDocs, runTransaction, FieldPath, deleteField
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from './AuthContext';
+import { useToast } from './ToastContext';
 import {
   BodyCorporate, Reminder, User, Meeting, UserRole,
   Contractor, ActionComment, SystemSettings, SnoozedAlert, Invoice, InvoicePricingTier, ResponseTemplate, Role
@@ -17,6 +18,7 @@ import {
 import { DEFAULT_ROLE_SEEDS } from '../constants/permissions';
 import { DEFAULT_TEMPLATES, DEFAULT_CONFLICT_REGISTER_TEMPLATE, CHAIRPERSON_TABLE_HTML, COMMITTEE_TABLE_HTML } from '../constants/defaultTemplates';
 import { generateReminders } from '../utils/generateReminders';
+import { diffRecord, applyListChange, applyChanges, stripUndefined } from '../utils/recordChanges';
 
 interface DataContextType {
   complexes: BodyCorporate[];
@@ -38,7 +40,8 @@ interface DataContextType {
   loadMeetings: () => Promise<void>;
   addComplex: (bc: BodyCorporate) => Promise<void>;
   addComplexes: (bcs: BodyCorporate[]) => Promise<void>;
-  updateComplex: (bc: BodyCorporate) => Promise<void>;
+  patchComplex: (bc: BodyCorporate, changes: Partial<BodyCorporate>) => Promise<void>;
+  saveComplexChanges: (before: BodyCorporate, after: BodyCorporate, deletedMeetingIds?: string[]) => Promise<void>;
   toggleArchiveComplex: (id: string) => Promise<void>;
   getComplex: (id: string) => BodyCorporate | undefined;
   assignManagerToComplex: (bcId: string, managerName: string) => Promise<void>;
@@ -46,9 +49,7 @@ interface DataContextType {
   updateUser: (user: User) => Promise<void>;
   deleteUser: (userId: string) => Promise<void>;
   updateUserRole: (userId: string, role: UserRole) => Promise<void>;
-  addMeeting: (bcId: string, meeting: Meeting) => Promise<void>;
-  updateMeeting: (bcId: string, meeting: Meeting) => Promise<void>;
-  deleteMeeting: (bcId: string, meetingId: string) => Promise<void>;
+  patchMeeting: (bcId: string, meeting: Meeting, changes: Partial<Meeting>) => Promise<void>;
   addContractor: (contractor: Contractor) => Promise<void>;
   addContractors: (contractors: Contractor[]) => Promise<void>;
   updateContractor: (contractor: Contractor) => Promise<void>;
@@ -180,6 +181,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [loading, setLoading] = useState(true);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [meetingsLoaded, setMeetingsLoaded] = useState(false);
+  const { showToast } = useToast();
 
   const complexes = useMemo(() => (
     baseComplexes.map(bc => ({ ...bc, meetings: allMeetings[bc.id] || [] }))
@@ -253,7 +255,63 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     bcs.forEach(bc => batch.set(doc(db, 'complexes', bc.id), cleanData({ ...bc, isArchived: false }), { merge: true }));
     await batch.commit();
   };
-  const updateComplex       = async (bc: BodyCorporate) => setDoc(doc(db, 'complexes', bc.id), cleanData(bc), { merge: true });
+
+  /**
+   * The only way to save an existing complex. Writes just the fields (and meetings) that differ
+   * between `before` and `after`, all together or not at all.
+   */
+  const saveComplexChanges = async (before: BodyCorporate, after: BodyCorporate, deletedMeetingIds: string[] = []): Promise<void> => {
+    const complexRef = doc(db, 'complexes', after.id);
+    const meetingRef = (id: string) => doc(db, 'complexes', after.id, 'meetings', id);
+    const fieldArgs = (pairs: [string[], unknown][]) =>
+      pairs.flatMap(([path, value]) => [new FieldPath(...path), value]) as [FieldPath, unknown, ...unknown[]];
+
+    const complexChanges = diffRecord(before, after);
+    const deleted = new Set(deletedMeetingIds);
+    const oldMeetings = new Map((before.meetings || []).map(m => [m.id, m]));
+    const kept = (after.meetings || []).filter(m => !deleted.has(m.id));
+    const newMeetings = kept.filter(m => !oldMeetings.has(m.id));
+    const meetingChanges = kept
+      .filter(m => oldMeetings.has(m.id))
+      .map(m => ({ id: m.id, changes: diffRecord(oldMeetings.get(m.id)!, m) }))
+      .filter(x => x.changes.length > 0);
+    if (!complexChanges.length && !newMeetings.length && !meetingChanges.length && !deleted.size) return;
+
+    await runTransaction(db, async tx => {
+      const hasLists = complexChanges.some(c => c.kind === 'list');
+      const live = hasLists ? (await tx.get(complexRef)).data() : undefined;
+      if (complexChanges.length) {
+        tx.update(complexRef, ...fieldArgs(complexChanges.map(c => [
+          c.path,
+          c.kind === 'remove' ? deleteField() : c.kind === 'list' ? applyListChange(live?.[c.path[0]], c) : c.value,
+        ])));
+      }
+      meetingChanges.forEach(({ id, changes }) =>
+        tx.update(meetingRef(id), ...fieldArgs(changes.map(c => [c.path, c.kind === 'set' ? c.value : deleteField()]))));
+      newMeetings.forEach(m => tx.set(meetingRef(m.id), stripUndefined(m)));
+      deleted.forEach(id => tx.delete(meetingRef(id)));
+    });
+
+    if (!newMeetings.length && !meetingChanges.length && !deleted.size) return;
+    setAllMeetings(prev => {
+      const changesById = new Map(meetingChanges.map(x => [x.id, x.changes]));
+      const current = (prev[after.id] || [])
+        .filter(m => !deleted.has(m.id) && !newMeetings.some(n => n.id === m.id))
+        .map(m => changesById.has(m.id) ? applyChanges(m, changesById.get(m.id)!) : m);
+      return { ...prev, [after.id]: [...current, ...newMeetings] };
+    });
+  };
+  const warnIfNotSaved = async (save: Promise<void>) => {
+    try { await save; } catch (err) {
+      showToast('Could not save. Check your connection and try again.', 'error');
+      throw err;
+    }
+  };
+  const patchComplex = async (bc: BodyCorporate, changes: Partial<BodyCorporate>) =>
+    warnIfNotSaved(saveComplexChanges(bc, { ...bc, ...changes }));
+  const patchMeeting = async (bcId: string, meeting: Meeting, changes: Partial<Meeting>) =>
+    warnIfNotSaved(saveComplexChanges({ id: bcId, meetings: [meeting] } as BodyCorporate, { id: bcId, meetings: [{ ...meeting, ...changes }] } as BodyCorporate));
+
   const toggleArchiveComplex = async (id: string) => {
     const bc = complexes.find(c => c.id === id);
     if (bc) await setDoc(doc(db, 'complexes', id), { isArchived: !bc.isArchived }, { merge: true });
@@ -266,21 +324,6 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const updateUser     = async (user: User)       => setDoc(doc(db, 'users', user.id), cleanData(user), { merge: true });
   const deleteUser     = async (userId: string)   => deleteDoc(doc(db, 'users', userId));
   const updateUserRole = async (userId: string, role: UserRole) => setDoc(doc(db, 'users', userId), { role }, { merge: true });
-
-  const addMeeting = async (bcId: string, meeting: Meeting) => {
-    const meetingId = meeting.id || `mtg_${Date.now()}`;
-    const finalMeeting = { ...meeting, id: meetingId };
-    await setDoc(doc(db, 'complexes', bcId, 'meetings', meetingId), cleanData(finalMeeting));
-    setAllMeetings(prev => ({ ...prev, [bcId]: [...(prev[bcId] || []), finalMeeting] }));
-  };
-  const updateMeeting = async (bcId: string, m: Meeting) => {
-    await setDoc(doc(db, 'complexes', bcId, 'meetings', m.id), cleanData(m), { merge: true });
-    setAllMeetings(prev => ({ ...prev, [bcId]: (prev[bcId] || []).map(x => x.id === m.id ? m : x) }));
-  };
-  const deleteMeeting = async (bcId: string, meetingId: string) => {
-    await deleteDoc(doc(db, 'complexes', bcId, 'meetings', meetingId));
-    setAllMeetings(prev => ({ ...prev, [bcId]: (prev[bcId] || []).filter(x => x.id !== meetingId) }));
-  };
 
   const addContractor    = async (c: Contractor) => setDoc(doc(db, 'contractors', c.id), cleanData(c), { merge: true });
   const addContractors   = async (cs: Contractor[]) => {
@@ -401,8 +444,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   return (
     <DataContext.Provider value={{
       complexes, reminders, managers, users, roles, rolesLoaded, contractors, actionComments, snoozedAlerts, systemSettings, loading, syncError, meetingsLoaded, loadMeetings,
-      addComplex, addComplexes, updateComplex, toggleArchiveComplex, getComplex, assignManagerToComplex,
-      addUser, updateUser, deleteUser, updateUserRole, addMeeting, updateMeeting, deleteMeeting,
+      addComplex, addComplexes, patchComplex, saveComplexChanges, toggleArchiveComplex, getComplex, assignManagerToComplex,
+      addUser, updateUser, deleteUser, updateUserRole, patchMeeting,
       addContractor, addContractors, updateContractor, deleteContractor,
       addActionComment, removeActionComment, snoozeAlert, unsnoozeAlert, updateSystemSettings, restoreData, bulkUpdateComplexes, initializeDummyData,
       invoices, addInvoice, markInvoiceRecovered, deleteInvoice, restoreInvoice, unrecoverInvoice,
