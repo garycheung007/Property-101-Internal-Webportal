@@ -32,8 +32,13 @@ const EmailButtons: React.FC<{ subject: string; body: string }> = ({ subject, bo
         href={link.href}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={async () => {
-          if (link.tooLong && await copy(body)) showToast('This email is too long to open filled in. The text is copied, so paste it into the email.', 'info');
+        onClick={async e => {
+          if (!link.tooLong) return;
+          // Copy first: the browser refuses once the email program is in front.
+          e.preventDefault();
+          if (!await copy(body)) return;
+          window.open(link.href, '_blank', 'noopener,noreferrer');
+          showToast('This email is too long to open filled in. The text is copied, so paste it into the email.', 'info');
         }}
         className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-pink-600 hover:bg-pink-700 text-white transition-colors"
       >

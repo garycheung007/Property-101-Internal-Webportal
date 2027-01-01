@@ -5,7 +5,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
 import ImageModule from 'docxtemplater-image-module-free';
-import { FileText, Download, Loader2, Eye, X, Mail, Copy, Check, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { FileText, Download, Loader2, Eye, X, Mail, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { db } from '../firebase';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -827,7 +827,7 @@ const MeetingDocsTest: React.FC = () => {
           </div>
           <div className="flex items-center justify-between px-5 pb-5">
             <p className="text-[12px] text-slate-500 dark:text-slate-400">BC: <span className="font-semibold text-slate-500 dark:text-slate-400">{selectedComplex?.bcNumber} — {selectedComplex?.name}</span></p>
-          <EmailButtons subject={emailModal.subject} body={emailBody} />
+            <EmailButtons subject={emailModal.subject} body={emailBody} />
           </div>
         </div>
       </div>

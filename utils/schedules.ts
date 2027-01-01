@@ -130,19 +130,25 @@ export const isLevyOutstanding = (bc: BodyCorporate, l: LevyInstalment): boolean
   return true;
 };
 
+/** Past levies settled only by the old "done up to" date, which stops counting once any levy has its own record. */
+export const getLeviesSettledByDate = (bc: BodyCorporate, now = new Date()): LevyInstalment[] => {
+  const lastDone = parseDate(bc.lastDebtCollectionDate);
+  if (!lastDone || bc.levyInstalmentStatuses?.length) return [];
+  return getLevyInstalments(bc, now).filter(l => l.dueDate < startOfDay(now) && l.dueDate <= lastDone);
+};
+
 /**
  * The levy records with one status set on the given instalments. Older levies settled by one
- * "done up to" date are recorded as dealt with first, because that date stops counting as soon
- * as any levy has its own record.
+ * "done up to" date are recorded as dealt with first, so they do not come back as overdue.
  */
 export const setLevyStatus = (
   bc: BodyCorporate, dueDates: string[], entry: Omit<NonNullable<BodyCorporate['levyInstalmentStatuses']>[number], 'dueDate'>, now = new Date(),
 ): NonNullable<BodyCorporate['levyInstalmentStatuses']> => {
-  const saved = bc.levyInstalmentStatuses || [];
-  const settled = saved.length ? [] : getLevyInstalments(bc, now)
-    .filter(l => l.dueDate < startOfDay(now) && !isLevyOutstanding(bc, l))
-    .map(l => ({ ...entry, dueDate: l.dueDateStr, status: 'resolved' as const, note: 'Dealt with earlier' }));
-  return [...[...saved, ...settled].filter(s => !dueDates.includes(s.dueDate)), ...dueDates.map(dueDate => ({ ...entry, dueDate }))];
+  // A record saved under an impossible date, such as 31 April, belongs to the same instalment.
+  const replaced = new Set(dueDates);
+  getLevyInstalments(bc, now).forEach(l => { if (l.status && replaced.has(l.dueDateStr)) replaced.add(l.status.dueDate); });
+  const settled = getLeviesSettledByDate(bc, now).map(l => ({ ...entry, dueDate: l.dueDateStr, status: 'resolved' as const, note: 'Dealt with earlier' }));
+  return [...[...(bc.levyInstalmentStatuses || []), ...settled].filter(s => !replaced.has(s.dueDate)), ...dueDates.map(dueDate => ({ ...entry, dueDate }))];
 };
 
 export const getLtmpDue = (bc: BodyCorporate): Date | null => {

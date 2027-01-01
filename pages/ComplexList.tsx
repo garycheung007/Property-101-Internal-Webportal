@@ -11,7 +11,7 @@ import {
     ToggleLeft, Check, AlertCircle, MapPinHouse,
     User, Building, HardHat, Contact, Phone, Mail, ClipboardCheck,
     Briefcase, Shield, UserCircle, PartyPopper, CalendarRange, Sparkles,
-    FileSignature, Activity, AlertOctagon, Info, Pencil, ChevronRight, Droplets, Download, Edit2, Settings2, Copy,
+    FileSignature, Activity, AlertOctagon, Info, Pencil, ChevronRight, Droplets, Download, Edit2, Settings2,
     Hash, Upload, AlertTriangle, FileText
 } from 'lucide-react';
 import { BodyCorporate, Meeting, MeetingChecklistItem, ConflictEntry, MeetingDateSettings, PostMeetingField, UnitEntry } from '../types';
@@ -2834,7 +2834,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 </div>
                                 <div className="flex items-center justify-between px-5 pb-5">
                                     <p className="text-[12px] text-slate-500 dark:text-slate-400">BC: <span className="font-semibold text-slate-500 dark:text-slate-400">{form.bcNumber} — {form.name}</span></p>
-          <EmailButtons subject={agmEmailSubject} body={agmEmailBody} />
+                                    <EmailButtons subject={agmEmailSubject} body={agmEmailBody} />
                                 </div>
                             </div>
                         </div>

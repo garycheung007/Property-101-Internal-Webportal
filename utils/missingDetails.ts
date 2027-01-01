@@ -3,7 +3,7 @@
 import { BodyCorporate, Contractor, Permission } from '../types';
 import { addDays, daysBetween, localToday, parseDate, parseFyeDate, startOfDay, toLocalISO } from './dates';
 import { finishInsuranceCycle, newExpiryProblem } from './insurance';
-import { getAgmCycle, getFinancialYearLevies, getLevyInstalments, isLevyOutstanding } from './schedules';
+import { getAgmCycle, getFinancialYearLevies, getLeviesSettledByDate } from './schedules';
 import { getWaterArrangement } from './waterCharges';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -243,8 +243,7 @@ export const draftChanges = (bc: BodyCorporate, id: DetailId, draft: Draft, user
         statuses.splice(at >= 0 ? at : statuses.length, at >= 0 ? 1 : 0, { dueDate, status, lastUpdated: today, updatedBy: userName, note });
       };
       if (hasPast) {
-        // Older levies settled by one date would count as unpaid once any levy has its own status.
-        if (!statuses.length) getLevyInstalments(bc, now).filter(l => l.dueDate < startOfDay(now) && !draft.levyDates.includes(l.dueDateStr) && !isLevyOutstanding(bc, l)).forEach(l => mark(l.dueDateStr, 'resolved', 'Dealt with earlier'));
+        getLeviesSettledByDate(bc, now).filter(l => !draft.levyDates.includes(l.dueDateStr)).forEach(l => mark(l.dueDateStr, 'resolved', 'Dealt with earlier'));
         dates.filter(d => d < startOfDay(now)).forEach(d => nothingToChase
           ? mark(toLocalISO(d), 'resolved', 'Nothing to follow up when the dates were entered')
           : mark(toLocalISO(d), 'new', 'To follow up'));
