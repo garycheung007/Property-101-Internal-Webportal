@@ -80,6 +80,34 @@ export const getLevyInstalments = (bc: BodyCorporate, now = new Date()): LevyIns
   });
 };
 
+/**
+ * The instalments of the financial year we are in, for disclosures. A date saved without a year gets
+ * the year that puts it in this financial year. A schedule copied for next year is left out.
+ */
+export const getFinancialYearLevies = (bc: BodyCorporate, now = new Date()): { levies: Array<Pick<LevyInstalment, 'entry' | 'dueDate'>>; fromOtherYear: boolean } => {
+  const today = startOfDay(now);
+  const startIn = (year: number) => parseFyeDate(bc.financialYearStart, year) || new Date(year, 3, 1);
+  const startYear = startIn(today.getFullYear()) <= today ? today.getFullYear() : today.getFullYear() - 1;
+  const [start, next] = [startIn(startYear), startIn(startYear + 1)];
+  const dateIn = (year: number, month: number, day: number) =>
+    new Date(year, month - 1, Math.min(day, new Date(year, month, 0).getDate()));
+  const inThisYear = (e: LevyInstalment['entry']) => {
+    const d = dateIn(startYear, e.month, e.day);
+    return d >= start ? d : dateIn(startYear + 1, e.month, e.day);
+  };
+  const schedule = bc.levyDueDateSchedule || [];
+  const dated = schedule.map(entry => ({ entry, dueDate: entry.year ? dateIn(entry.year, entry.month, entry.day) : inThisYear(entry) }));
+  let levies = dated.filter(l => l.dueDate >= start && l.dueDate < next);
+  // Nothing saved for this year: use the same days and months, and let the page say so.
+  const fromOtherYear = !levies.length && schedule.length > 0;
+  if (fromOtherYear) levies = schedule.map(entry => ({ entry, dueDate: inThisYear(entry) }));
+  const seen = new Set<number>();
+  levies = levies
+    .filter(l => !seen.has(l.dueDate.getTime()) && !!seen.add(l.dueDate.getTime()))
+    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
+  return { levies, fromOtherYear };
+};
+
 /** True when nobody has dealt with an instalment that fell due while we managed the complex. */
 export const isLevyOutstanding = (bc: BodyCorporate, l: LevyInstalment): boolean => {
   if (l.status?.status === 'resolved') return false;

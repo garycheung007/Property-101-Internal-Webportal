@@ -5,27 +5,32 @@ import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
 import ImageModule from 'docxtemplater-image-module-free';
-import { FileSignature, Download, Loader2, FileText, Edit3, Eye, AlertTriangle, DollarSign, CheckCircle2 } from 'lucide-react';
+import { FileSignature, Download, Loader2, Eye, AlertTriangle, DollarSign, CheckCircle2, X } from 'lucide-react';
 import { db } from '../firebase';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { Contractor, TemplateFileRecord } from '../types';
+import { Contractor, InvoicePricingTier, TemplateFileRecord } from '../types';
 import { MeteredAnswer, MeteredInput, buildMeteredStatement, defaultMeteredAnswer, getMeteredProblem, getWaterArrangement } from '../utils/waterCharges';
 import { isPortalUpdatedError, PORTAL_UPDATED_MESSAGE } from '../utils/portalUpdated';
-import { parseDate, localToday, addDays } from '../utils/dates';
+import { parseDate, localToday, toLocalISO, addDays } from '../utils/dates';
+import { getFinancialYearLevies } from '../utils/schedules';
 import { useDialog } from '../contexts/DialogContext';
 
 // Minimal 1×1 transparent GIF used as fallback when no signature is available
 const TRANSPARENT_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
+// The one way amounts are read, so a total always equals the amounts printed above it.
+const readAmount = (val?: string): number => parseFloat(String(val ?? '').replace(/[^0-9.-]/g, ''));
+
 const formatNZD = (val: string | undefined, placeholder = '[Amount]'): string => {
   if (!val) return placeholder;
-  const num = parseFloat(val.replace(/[^0-9.-]/g, ''));
+  const num = readAmount(val);
   if (isNaN(num)) return val;
   return `$${num.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const longDate = (d: Date): string => `${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
 const MONTH_MAP: Record<string, number> = {
     jan:0,january:0,feb:1,february:1,mar:2,march:2,apr:3,april:3,
     may:4,jun:5,june:5,jul:6,july:6,aug:7,august:7,
@@ -117,6 +122,13 @@ const buildIframeSrcDoc = (html: string) =>
     window.addEventListener('load',function(){setTimeout(run,300);});
     })();</script></body></html>`;
 
+// The price for a document, only when there is no doubt which one it is.
+const findStandardTier = (tiers: InvoicePricingTier[], docType: string): InvoicePricingTier | undefined => {
+  const forDoc = tiers.filter(t => t.name.toLowerCase().includes(docType));
+  const standard = forDoc.filter(t => /\bstandard\b/i.test(t.name));
+  return standard.length === 1 ? standard[0] : forDoc.length === 1 ? forDoc[0] : undefined;
+};
+
 const DisclosureGenerator: React.FC = () => {
   const { complexes, contractors, managers, invoices, addInvoice, pricingTiers, systemSettings } = useData();
   const { user, hasPermission } = useAuth();
@@ -140,7 +152,8 @@ const DisclosureGenerator: React.FC = () => {
   const [outstandingItemsCustomised, setOutstandingItemsCustomised] = useState(false);
   const [legalProceedings, setLegalProceedings] = useState<boolean>(false);
   const [ruleChangeAfterS146, setRuleChangeAfterS146] = useState(false);
-  const [pcdsPreparationDate, setPcdsPreparationDate] = useState(() => localToday());
+  // null = staff have not changed it, so the last S146 for the unit is suggested
+  const [pcdsDateEdit, setPcdsDateEdit] = useState<string | null>(null);
   // null = staff have not changed it, so the value saved on the complex applies
   const [waterReadingDateEdit, setWaterReadingDateEdit] = useState<string | null>(null);
   const [meteredAnswerChoice, setMeteredAnswerChoice] = useState<MeteredAnswer | null>(null);
@@ -210,11 +223,14 @@ const DisclosureGenerator: React.FC = () => {
     setWaterAmountOutstanding('');
     setLastWaterCharge('');
   };
-  const levyHint = selectedComplex?.approvedBudget && selectedComplex?.units
-    ? `= $${(Number(selectedComplex.approvedBudget) / Number(selectedComplex.units)).toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (budget ÷ units)`
+  const averageLevy = readAmount(selectedComplex?.approvedBudget) / readAmount(selectedComplex?.units as unknown as string);
+  const levyHint = averageLevy > 0 && isFinite(averageLevy)
+    ? `= $${averageLevy.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (budget ÷ units)`
     : null;
-  const missingInstallmentYear = (selectedComplex?.levyDueDateSchedule || []).some(e => !e.year);
-  const outstandingTotal = outstandingItems.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
+  // Due dates, breakdown and outstanding items all use this one list, so they always agree.
+  const yearLevies = selectedComplex ? getFinancialYearLevies(selectedComplex) : { levies: [], fromOtherYear: false };
+  const standardTier = findStandardTier(pricingTiers, docType);
+  const outstandingTotal = outstandingItems.reduce((sum, item) => sum + (readAmount(item.amount) || 0), 0);
 
   const filteredComplexes = complexSearch
     ? complexes.filter(c => c.name.toLowerCase().includes(complexSearch.toLowerCase()) || c.bcNumber.toLowerCase().includes(complexSearch.toLowerCase()))
@@ -222,21 +238,47 @@ const DisclosureGenerator: React.FC = () => {
   const broker = contractors.find(c => c.name === selectedComplex?.insuranceBroker);
   const manager = managers.find(m => m.name === selectedComplex?.managerName);
   const currentTemplate = docxTemplates[docType];
-  // S146 details that would print as a blank or placeholder. A reminder only: it never stops the download.
-  const s146Missing = docType === 's146' && selectedComplex ? {
+  const sameUnit = (a: string, b: string) => a.replace(/\s/g, '').toLowerCase() === b.replace(/\s/g, '').toLowerCase();
+  const lastS146 = unitNumber.trim()
+    ? (selectedComplex?.disclosureLog || []).filter(e => e.docType === 's146' && sameUnit(e.unit || '', unitNumber)).map(e => e.date).sort().pop()
+    : undefined;
+  const lastS146Date = lastS146 ? new Date(lastS146).toLocaleDateString('en-CA', { timeZone: 'Pacific/Auckland' }) : '';
+  const pcdsDate = pcdsDateEdit ?? lastS146Date;
+  // Details that would print as a blank or placeholder. A reminder only: it never stops the download.
+  const missing = selectedComplex ? {
     here: [
       !unitNumber.trim() && 'Unit',
       !unitLevy.trim() && 'Annual levy',
       !ownerName.trim() && 'Owner name',
-      !ownerAddress.trim() && 'Owner address',
+      ...(docType === 's146' ? [
+        !ownerAddress.trim() && 'Owner address',
+      ] : [
+        !lawyerName.trim() && 'Lawyer name',
+        !lawyerAddress.trim() && 'Lawyer address',
+        !lawyerEmail.trim() && 'Lawyer email',
+        !instalmentAmount.trim() && 'Instalment amount',
+        outstandingItems.some(i => isNaN(readAmount(i.amount))) && 'Amount for each outstanding item',
+        docType === 's147' && !pcdsDate && 'PCDS preparation date',
+      ]),
     ].filter((x): x is string => !!x),
     complex: [
-      !selectedComplex.operatingFundBalance && 'Operating fund balance',
-      !selectedComplex.reserveFundBalance && 'Reserve fund balance',
-      !selectedComplex.ltmpLastRenewalDate && 'Maintenance plan (LTMP) date',
-      !selectedComplex.waterRateDescription && 'Water option',
-      waterArrangement === 'agent' && !meteredInput.agentName && 'Water utility agent',
-      !isFullFinancialYear(selectedComplex.financialYearStart || '1 April', selectedComplex.financialYearEnd || '31 March') && 'Financial year dates (missing or not a full year)',
+      ...(docType === 's146' ? [
+        !selectedComplex.operatingFundBalance && 'Operating fund balance',
+        !selectedComplex.reserveFundBalance && 'Reserve fund balance',
+        !selectedComplex.ltmpLastRenewalDate && 'Maintenance plan (LTMP) date',
+        !selectedComplex.waterRateDescription && 'Water option',
+        waterArrangement === 'agent' && !meteredInput.agentName && 'Water utility agent',
+      ] : [
+        !selectedComplex.levyInstalments && 'Number of levy instalments',
+        !yearLevies.levies.length && !selectedComplex.levyDueDates && 'Levy due dates',
+        yearLevies.levies.length > 0 && !!selectedComplex.levyInstalments && yearLevies.levies.length !== parseInt(selectedComplex.levyInstalments) && `Levy schedule (${selectedComplex.levyInstalments} instalments, but ${yearLevies.levies.length} due dates this financial year)`,
+        yearLevies.fromOtherYear && 'Levy due dates for this financial year (the saved dates are for another year, so check the dates printed)',
+        !selectedComplex.bcAccountName && 'Bank account name',
+        !selectedComplex.bcAccountNumber && 'Bank account number',
+        docType === 's147' && !selectedComplex.insuranceUnderwriter && 'Insurance underwriter',
+        docType === 'cpl' && !standardTier && 'CPL price (Admin Panel, Invoice Pricing)',
+      ]),
+      !isFullFinancialYear(selectedComplex.financialYearStart || '', selectedComplex.financialYearEnd || '') && 'Financial year dates (missing or not a full year)',
       !broker && 'Insurance broker',
       broker && !broker.notingInstructions?.trim() && `Noting instructions for ${broker.name} (Contractors page)`,
     ].filter((x): x is string => !!x),
@@ -266,53 +308,45 @@ const DisclosureGenerator: React.FC = () => {
     setOutstandingItemsCustomised(false);
     setLegalProceedings(false);
     setRuleChangeAfterS146(false);
-    setPcdsPreparationDate(localToday());
+    setPcdsDateEdit(null);
     resetWater();
     setPreviewHtml('');
-    setInvoiceEnabled(false);
+    // A CPL is always charged, whichever is chosen first: the document or the complex.
+    setInvoiceEnabled(docType === 'cpl');
     setInvoiceTierId('');
     setInvoiceCustomAmount('');
     setInvoiceSuccess(false);
     setPendingDownload(null);
     setShowDuplicateConfirm(false);
     setDuplicateReason('');
-  }, [selectedBcId]);
+  }, [selectedBcId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-populate outstanding items for CPL and S147 when complex/docType/unit changes.
-  // instalmentAmount is used as a closure variable (not a dep) so manual edits don't re-trigger.
+  // Auto-populate outstanding items for CPL and S147 until staff edit the list.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!selectedComplex || (docType !== 'cpl' && docType !== 's147')) return;
     if (outstandingItemsCustomised) return;
     const autoItems: Array<{description: string; amount: string}> = [];
     if (docType === 'cpl') {
-      const cplTier = pricingTiers.find(t => t.name.toLowerCase().includes('cpl'));
-      if (cplTier) autoItems.push({ description: 'Certificate of Proprietor Liability', amount: (cplTier.amountExclGst * 1.15).toFixed(2) });
+      if (standardTier) autoItems.push({ description: 'Certificate of Proprietor Liability', amount: (standardTier.amountExclGst * 1.15).toFixed(2) });
     }
-    const instAmt = instalmentAmount;
-    if (instAmt) {
-      const today = new Date(); today.setHours(0, 0, 0, 0);
-      const schedule = selectedComplex.levyDueDateSchedule || [];
-      const n = parseInt(selectedComplex.levyInstalments || '0');
-      schedule.slice(0, n).forEach((entry, i) => {
-        if (!entry.year) return;
-        const dueDate = new Date(entry.year, entry.month - 1, entry.day);
-        if (dueDate >= today) {
-          autoItems.push({
-            description: `Levy Instalment ${i + 1} due ${entry.day} ${MONTH_NAMES[entry.month - 1]} ${entry.year} (invoice not yet raised)`,
-            amount: instAmt,
-          });
-        }
+    if (readAmount(instalmentAmount) > 0) {
+      const today = localToday();
+      yearLevies.levies.forEach(({ entry, dueDate }, i) => {
+        if (toLocalISO(dueDate) < today) return;
+        autoItems.push({
+          description: `Levy Instalment ${i + 1} due ${dueDate.getDate()} ${MONTH_NAMES[entry.month - 1]} ${dueDate.getFullYear()} (invoice not yet raised)`,
+          amount: instalmentAmount,
+        });
       });
     }
     setOutstandingItems(autoItems);
-  }, [selectedBcId, docType, unitNumber, outstandingItemsCustomised]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedBcId, docType, unitNumber, instalmentAmount, outstandingItemsCustomised]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-select CPL pricing tier when invoice is enabled on CPL doc type
   useEffect(() => {
     if (!invoiceEnabled || docType !== 'cpl' || invoiceTierId || !pricingTiers.length) return;
-    const cplTier = pricingTiers.find(t => t.name.toLowerCase().includes('cpl'));
-    if (cplTier) setInvoiceTierId(cplTier.id);
+    if (standardTier) setInvoiceTierId(standardTier.id);
   }, [invoiceEnabled, docType, invoiceTierId, pricingTiers]);
 
   const formatStatutory = (isYes?: boolean, details?: string) =>
@@ -326,13 +360,11 @@ const DisclosureGenerator: React.FC = () => {
 
   const generateLevyItems = (): Array<{ desc: string; amount: string }> => {
     if (!selectedComplex) return [];
-    const n = parseInt(selectedComplex.levyInstalments || '0');
+    const { levies } = yearLevies;
+    const n = levies.length;
     if (n <= 0 || n > 12) return [];
-    const schedule = selectedComplex.levyDueDateSchedule;
-    if (!schedule || schedule.length < n) return [];
     const fyStartParsed = parseDayMonth(selectedComplex.financialYearStart || '1 April');
-    const fyEndParsed = parseDayMonth(selectedComplex.financialYearEnd || '31 March');
-    if (!fyStartParsed || !fyEndParsed) return [];
+    if (!fyStartParsed) return [];
     const today = new Date();
     const cy = today.getFullYear();
     const fyStartYear = today >= new Date(cy, fyStartParsed.month, fyStartParsed.day) ? cy : cy - 1;
@@ -344,10 +376,8 @@ const DisclosureGenerator: React.FC = () => {
     return Array.from({ length: n }, (_, i) => {
       const periodStart = addMonths(fyStart, i * monthsPerPeriod);
       const periodEnd = addDays(addMonths(fyStart, (i + 1) * monthsPerPeriod), -1);
-      const sch = schedule[i];
-      const dueYear = (sch.month - 1) >= fyStartParsed.month ? fyStartYear : fyStartYear + 1;
-      const dueDate = new Date(dueYear, sch.month - 1, sch.day);
-      const dueDateStr = `${sch.day} ${MONTH_NAMES[sch.month - 1]} ${dueYear}`;
+      const { dueDate } = levies[i];
+      const dueDateStr = longDate(dueDate);
       const desc = `Levy Instalment (${fmtDate(periodStart)} - ${fmtDate(periodEnd)}) - ${dueDate <= today ? `Due on ${dueDateStr}` : 'Invoice not yet raised'}`;
       return { desc, amount: amtStr };
     });
@@ -408,23 +438,7 @@ const DisclosureGenerator: React.FC = () => {
       bcAccountName:        selectedComplex.bcAccountName || '[Account Name]',
       bcAccountNumber:      selectedComplex.bcAccountNumber || '[Account Number]',
       levyInstalments:      selectedComplex.levyInstalments || '[Number]',
-      levyDueDates:         (() => {
-        const schedule = selectedComplex.levyDueDateSchedule;
-        if (schedule && schedule.length > 0) {
-          const fyStartParsed = parseDayMonth(selectedComplex.financialYearStart || '1 April');
-          const today = new Date();
-          const cy = today.getFullYear();
-          const fyStartYear = fyStartParsed
-            ? (today >= new Date(cy, fyStartParsed.month, fyStartParsed.day) ? cy : cy - 1)
-            : cy;
-          const fyEndYear = fyStartYear + 1;
-          return schedule.map(e => {
-            const year = fyStartParsed && (e.month - 1) >= fyStartParsed.month ? fyStartYear : fyEndYear;
-            return `${e.day} ${MONTH_NAMES[e.month - 1]} ${year}`;
-          }).join(', ');
-        }
-        return selectedComplex.levyDueDates || '[Due Dates]';
-      })(),
+      levyDueDates:         yearLevies.levies.map(l => longDate(l.dueDate)).join(', ') || selectedComplex.levyDueDates || '[Due Dates]',
       instalmentAmount:     formatNZD(instalmentAmount, '[Instalment Amount]'),
       levyOutstanding:      `$${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       legalProceedings:     legalProceedings ? 'has been' : 'has not been',
@@ -443,8 +457,8 @@ const DisclosureGenerator: React.FC = () => {
       lastWaterCharge:      formatNZD(lastWaterCharge, ''),
       invoiceAmount:        formatNZD(invoiceAmount, '[Invoice Amount]'),
       pcdsPreparationDate:  (() => {
-        if (!pcdsPreparationDate) return '[PCDS Date]';
-        const d = new Date(pcdsPreparationDate + 'T00:00:00');
+        if (!pcdsDate) return '[PCDS Date]';
+        const d = new Date(pcdsDate + 'T00:00:00');
         const day = d.getDate().toString().padStart(2, '0');
         const month = d.toLocaleString('en-NZ', { month: 'long' });
         return `${day} ${month} ${d.getFullYear()}`;
@@ -581,22 +595,35 @@ const DisclosureGenerator: React.FC = () => {
     }
   };
 
+  const buildDocx = async (template: TemplateFileRecord): Promise<PizZip> => {
+    const sigUrl = manager?.signatureUrl || TRANSPARENT_GIF;
+    const imageModule = new ImageModule({
+      centered: false,
+      fileType: 'docx',
+      getImage: (tagValue: string) => dataUrlToBuffer(tagValue && tagValue.startsWith('data:') ? tagValue : TRANSPARENT_GIF),
+      getSize: () => [200, 70] as [number, number],
+    });
+    const docTpl = new Docxtemplater(new PizZip(await resolveTemplate(template)), {
+      paragraphLoop: true,
+      linebreaks: true,
+      modules: [imageModule],
+      delimiters: { start: '{{', end: '}}' },
+      nullGetter: () => '',
+    });
+    docTpl.render({ ...buildMergeData(), Manager_Signature: sigUrl, manager_signature: sigUrl });
+    return docTpl.getZip();
+  };
+
+  // Shows the finished Word document, so the preview is what staff will download.
   const handlePreview = async () => {
     if (!currentTemplate || !selectedComplex) return;
     setPreviewing(true);
     try {
       const mammoth = await import('mammoth');
-      const buffer = await resolveTemplate(currentTemplate);
-      const result = await mammoth.convertToHtml({ arrayBuffer: buffer });
-      const data = buildMergeData();
-      let html = result.value;
-      const sigHtml = manager?.signatureUrl
-        ? `<img src="${manager.signatureUrl}" style="width:200px;height:auto;display:block;margin:8px 0;" />`
-        : '';
-      html = html.split('{{%Manager_Signature}}').join(sigHtml);
-      html = html.split('{{Manager_Signature}}').join(sigHtml);
-      html = html.replace(/\{\{[\s\S]*?\}\}/g, m => '{{' + m.slice(2, -2).replace(/<[^>]*>/g, '') + '}}');
-      Object.entries(data).forEach(([k, v]) => { if (typeof v === 'string') html = html.split(`{{${k}}}`).join(v); });
+      const out = await buildDocx(currentTemplate);
+      let html = (await mammoth.convertToHtml({ arrayBuffer: out.generate({ type: 'arraybuffer' }) })).value;
+      const signature = manager?.signatureUrl?.split(',')[1];
+      if (signature) html = html.split(`${signature}"`).join(`${signature}" style="width:200px;height:auto;display:block;margin:8px 0;"`);
       setPreviewHtml(html);
     } catch (e) {
       console.error('Preview error:', e);
@@ -605,26 +632,17 @@ const DisclosureGenerator: React.FC = () => {
     setPreviewing(false);
   };
 
+  useEffect(() => {
+    if (!previewHtml || showDuplicateConfirm) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPreviewHtml(''); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [previewHtml, showDuplicateConfirm]);
+
   const doDownloadDocx = async () => {
     if (!currentTemplate || !selectedComplex) return;
     try {
-      const sigUrl = manager?.signatureUrl || TRANSPARENT_GIF;
-      const imageModule = new ImageModule({
-        centered: false,
-        fileType: 'docx',
-        getImage: (tagValue: string) => dataUrlToBuffer(tagValue && tagValue.startsWith('data:') ? tagValue : TRANSPARENT_GIF),
-        getSize: () => [200, 70] as [number, number],
-      });
-      const zip = new PizZip(await resolveTemplate(currentTemplate));
-      const docTpl = new Docxtemplater(zip, {
-        paragraphLoop: true,
-        linebreaks: true,
-        modules: [imageModule],
-        delimiters: { start: '{{', end: '}}' },
-        nullGetter: () => '',
-      });
-      docTpl.render({ ...buildMergeData(), Manager_Signature: sigUrl, manager_signature: sigUrl });
-      const out = docTpl.getZip().generate({
+      const out = (await buildDocx(currentTemplate)).generate({
         type: 'blob',
         mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       });
@@ -693,15 +711,13 @@ const DisclosureGenerator: React.FC = () => {
         <p className="text-slate-500 dark:text-slate-400">Create S146, S147 and CPL disclosures.</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        {/* Left panel */}
-        <div className="lg:col-span-1 space-y-4">
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-6">
-
-            {/* 1. Document Type */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="lg:col-span-2 space-y-6">
+          <section className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
+            <h2 className="text-base font-bold text-slate-800 dark:text-white">1. Document and complex</h2>
             <div>
-              <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">1. Document Type</label>
-              <div className="grid grid-cols-1 gap-2">
+              <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Document type</label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {([
                   { id: 's146', label: 'PCDS (S146)' },
                   { id: 's147', label: 'Pre-Settlement (S147)' },
@@ -710,7 +726,7 @@ const DisclosureGenerator: React.FC = () => {
                   <button
                     key={type.id}
                     onClick={() => { setDocType(type.id); resetWater(); setPreviewHtml(''); setInvoiceEnabled(type.id === 'cpl'); setInvoiceTierId(''); setInvoiceCustomAmount(''); setInvoiceSuccess(false); }}
-                    className={`flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${docType === type.id ? 'border-pink-600 bg-pink-50 dark:bg-pink-900/10' : 'border-transparent bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400'}`}
+                    className={`flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${docType === type.id ? 'border-pink-600 bg-pink-50 dark:bg-pink-900/20 text-slate-800 dark:text-white' : 'border-transparent bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400'}`}
                   >
                     <div className={`w-2 h-2 rounded-full ${docType === type.id ? 'bg-pink-600' : 'bg-slate-300'}`} />
                     <span className="text-sm font-bold">{type.label}</span>
@@ -721,10 +737,8 @@ const DisclosureGenerator: React.FC = () => {
                 ))}
               </div>
             </div>
-
-            {/* 2. Complex */}
             <div>
-              <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">2. Complex</label>
+              <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Complex</label>
               <div className="relative">
                 <input
                   type="text"
@@ -752,19 +766,17 @@ const DisclosureGenerator: React.FC = () => {
                 )}
               </div>
             </div>
+          </section>
 
-            {/* 3. Unit Info */}
-            <div className="space-y-3 pt-4 border-t dark:border-slate-800">
-              <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                <Edit3 size={14} className="text-pink-600 dark:text-pink-400" /> 3. Unit Info
-              </label>
+          <section className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
+            <h2 className="text-base font-bold text-slate-800 dark:text-white">2. {docType === 's146' ? 'Unit and owner' : 'Unit, owner and lawyer'}</h2>
               {selectedComplex?.unitRegisterEqualDefault && (
                 <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 rounded-lg px-3 py-2 mb-2">
                   <span className="text-amber-700 dark:text-amber-400 mt-0.5 flex-shrink-0">⚠</span>
                   <p className="text-[12px] text-amber-700 dark:text-amber-400"><strong>Equal-share defaults</strong> — utility interests haven't been confirmed yet. Auto-filled levy amounts may not be accurate.</p>
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">
                     Unit / PU
@@ -777,7 +789,7 @@ const DisclosureGenerator: React.FC = () => {
                       onChange={e => {
                         const num = e.target.value;
                         setUnitNumber(num);
-                        resetWater();
+                        resetWater(); setPcdsDateEdit(null);
                         if (num) {
                           const data = getUnitLevyData(num);
                           if (data) {
@@ -800,7 +812,7 @@ const DisclosureGenerator: React.FC = () => {
                       ))}
                     </select>
                   ) : (
-                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 5A" value={unitNumber} onChange={e => { setUnitNumber(e.target.value); resetWater(); }} />
+                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 5A" value={unitNumber} onChange={e => { setUnitNumber(e.target.value); resetWater(); setPcdsDateEdit(null); }} />
                   )}
                 </div>
                 <div>
@@ -822,9 +834,9 @@ const DisclosureGenerator: React.FC = () => {
                   <textarea rows={2} className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm resize-none" placeholder="e.g. 12 Example St, Auckland 1010" value={ownerAddress} onChange={e => setOwnerAddress(e.target.value)} />
                 </div>
               )}
-              {docType === 'cpl' && (
-                <>
-                  <div className="pt-3 border-t dark:border-slate-800">
+              {docType !== 's146' && (
+                <div className="space-y-4 pt-4 border-t dark:border-slate-800">
+                  <div>
                     <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Name</label>
                     <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. Jane Smith" value={lawyerName} onChange={e => setLawyerName(e.target.value)} />
                   </div>
@@ -836,16 +848,21 @@ const DisclosureGenerator: React.FC = () => {
                     <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Email</label>
                     <input type="email" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. jane@smithco.co.nz" value={lawyerEmail} onChange={e => setLawyerEmail(e.target.value)} />
                   </div>
-                  {missingInstallmentYear && (
-                    <div className="rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 p-2 text-xs text-amber-700 dark:text-amber-300">
-                      Warning: some levy instalment schedule entries are missing a year. Update the complex's Levy &amp; Debt tab before generating.
-                    </div>
-                  )}
-                  <div className="pt-3 border-t dark:border-slate-800">
-                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Instalment Amount ($)</label>
+                </div>
+              )}
+          </section>
+
+          {docType !== 's146' && (
+          <section className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
+            <h2 className="text-base font-bold text-slate-800 dark:text-white">3. Levies and amounts outstanding</h2>
+                  <div className="sm:w-1/2 sm:pr-2">
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                      Instalment Amount ($)
+                      {selectedComplex?.unitRegister?.length && unitNumber && instalmentIsAuto ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
+                    </label>
                     <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => { setInstalmentAmount(e.target.value); setInstalmentIsAuto(false); }} />
                   </div>
-                  <div className="pt-2">
+                  <div>
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-1.5">
                         <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">Outstanding Items</label>
@@ -856,21 +873,36 @@ const DisclosureGenerator: React.FC = () => {
                         <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => [...prev, { description: '', amount: '' }]); }} className="text-[12px] text-pink-600 dark:text-pink-400 hover:text-pink-700 font-medium">+ Add item</button>
                       </div>
                     </div>
-                    {outstandingItems.length === 0 && <p className="text-[12px] text-slate-500 dark:text-slate-400">No outstanding items (total will show as $0.00)</p>}
+                    {outstandingItems.length === 0 && <p className="text-[12px] text-slate-500 dark:text-slate-400">No outstanding items. The document will say $0.00.</p>}
                     {outstandingItems.map((item, idx) => (
                       <div key={idx} className="flex gap-2 mb-1 items-center">
-                        <input type="text" className="flex-1 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Description" value={item.description} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it)); }} />
-                        <input type="text" className="w-24 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Amount $" value={item.amount} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it)); }} />
-                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.filter((_, i) => i !== idx)); }} className="text-slate-500 dark:text-slate-400 hover:text-red-500 text-xs">✕</button>
+                        <input type="text" className="flex-1 rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2 text-sm" placeholder="Description" value={item.description} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it)); }} />
+                        <input type="text" className="w-28 rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2 text-sm" placeholder="Amount $" value={item.amount} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it)); }} />
+                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.filter((_, i) => i !== idx)); }} aria-label="Remove item" className="p-2 text-slate-500 dark:text-slate-400 hover:text-red-500 text-xs">✕</button>
                       </div>
                     ))}
                     {outstandingItems.length > 0 && <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
                   </div>
-                </>
-              )}
-              {docType === 's147' && (
-                <>
-                  <div className="pt-3 border-t dark:border-slate-800 grid grid-cols-2 gap-3">
+                  {docType === 's147' && (() => { const levyItems = generateLevyItems(); return levyItems.length > 0 && (
+                    <div>
+                      <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Instalment breakdown</label>
+                      <div className="space-y-1.5">
+                        {levyItems.map((item, i) => (
+                          <div key={i} className="flex items-start justify-between gap-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg px-3 py-2 text-[12px]">
+                            <span className="text-slate-600 dark:text-slate-300 leading-snug">{item.desc}</span>
+                            <span className="font-mono font-bold text-slate-700 dark:text-slate-200 shrink-0">{item.amount}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ); })()}
+          </section>
+          )}
+
+          {docType === 's147' && (
+          <section className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
+            <h2 className="text-base font-bold text-slate-800 dark:text-white">4. S147 details</h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Rule Change After S146 Issued?</label>
                       <select
@@ -883,70 +915,14 @@ const DisclosureGenerator: React.FC = () => {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">PCDS Preparation Date</label>
-                      <input type="date" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500" value={pcdsPreparationDate} onChange={e => setPcdsPreparationDate(e.target.value)} />
+                      <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">PCDS Preparation Date (date of the S146)</label>
+                      <input type="date" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500" value={pcdsDate} max={localToday()} onChange={e => setPcdsDateEdit(e.target.value)} />
+                      {pcdsDateEdit === null && lastS146Date
+                        ? <p className="text-[12px] text-emerald-700 dark:text-emerald-400 mt-1">Last S146 downloaded for this unit. Please check it is the one the buyer received.</p>
+                        : !pcdsDate && <p className="text-[12px] text-amber-700 dark:text-amber-400 mt-1">No S146 downloaded from the portal for this unit. Enter the date on the S146.</p>}
                     </div>
                   </div>
-                  <div className="pt-3 border-t dark:border-slate-800">
-                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Name</label>
-                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. Jane Smith" value={lawyerName} onChange={e => setLawyerName(e.target.value)} />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Address (C/-)</label>
-                    <textarea rows={2} className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm resize-none" placeholder="e.g. Smith & Co, 1 Law St, Auckland" value={lawyerAddress} onChange={e => setLawyerAddress(e.target.value)} />
-                  </div>
-                  <div>
-                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Email</label>
-                    <input type="email" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. jane@smithco.co.nz" value={lawyerEmail} onChange={e => setLawyerEmail(e.target.value)} />
-                  </div>
-                  {missingInstallmentYear && (
-                    <div className="rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 p-2 text-xs text-amber-700 dark:text-amber-300">
-                      Warning: some levy instalment schedule entries are missing a year. Update the complex's Levy &amp; Debt tab before generating.
-                    </div>
-                  )}
-                  <div className="pt-3 border-t dark:border-slate-800">
-                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-                      Instalment Amount ($)
-                      {selectedComplex?.unitRegister?.length && unitNumber && instalmentIsAuto ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
-                    </label>
-                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => { setInstalmentAmount(e.target.value); setInstalmentIsAuto(false); }} />
-                  </div>
-                  <div className="pt-2">
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-1.5">
-                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">Outstanding Items</label>
-                        {!outstandingItemsCustomised && outstandingItems.length > 0 && <span className="text-[12px] text-emerald-700 dark:text-emerald-400 font-medium">auto</span>}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {outstandingItemsCustomised && <button type="button" onClick={() => setOutstandingItemsCustomised(false)} className="text-[12px] text-slate-500 dark:text-slate-400 hover:text-pink-600">↺ Reset</button>}
-                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => [...prev, { description: '', amount: '' }]); }} className="text-[12px] text-pink-600 dark:text-pink-400 hover:text-pink-700 font-medium">+ Add item</button>
-                      </div>
-                    </div>
-                    {outstandingItems.length === 0 && <p className="text-[12px] text-slate-500 dark:text-slate-400">No outstanding items (total will show as $0.00)</p>}
-                    {outstandingItems.map((item, idx) => (
-                      <div key={idx} className="flex gap-2 mb-1 items-center">
-                        <input type="text" className="flex-1 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Description" value={item.description} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it)); }} />
-                        <input type="text" className="w-24 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Amount $" value={item.amount} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it)); }} />
-                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.filter((_, i) => i !== idx)); }} className="text-slate-500 dark:text-slate-400 hover:text-red-500 text-xs">✕</button>
-                      </div>
-                    ))}
-                    {outstandingItems.length > 0 && <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
-                  </div>
-                  {(() => { const levyItems = generateLevyItems(); return levyItems.length > 0 && (
-                    <div className="pt-3 border-t dark:border-slate-800">
-                      <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Instalment Breakdown (auto-generated)</label>
-                      <div className="space-y-1.5">
-                        {levyItems.map((item, i) => (
-                          <div key={i} className="flex items-start justify-between gap-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg px-3 py-2 text-[12px]">
-                            <span className="text-slate-600 dark:text-slate-300 leading-snug">{item.desc}</span>
-                            <span className="font-mono font-bold text-slate-700 dark:text-slate-200 shrink-0">{item.amount}</span>
-                          </div>
-                        ))}
-                      </div>
-                      <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1.5">These descriptions populate <span className="font-mono">&#123;&#123;Levy_Item_1_Desc&#125;&#125;</span> … <span className="font-mono">&#123;&#123;Levy_Item_{levyItems.length}_Desc&#125;&#125;</span> in your template.</p>
-                    </div>
-                  ); })()}
-                  <div className="pt-3 border-t dark:border-slate-800 space-y-3">
+                  <div className="space-y-3">
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">
@@ -1017,53 +993,32 @@ const DisclosureGenerator: React.FC = () => {
                       {legalProceedings ? 'Yes — has been' : 'No — has not been'}
                     </button>
                   </div>
-                </>
-              )}
-            </div>
+          </section>
+          )}
+        </div>
 
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4 lg:sticky lg:top-4">
+            <h2 className="text-base font-bold text-slate-800 dark:text-white">Check and download</h2>
+            {!selectedBcId && <p className="text-sm text-slate-500 dark:text-slate-400">Choose a complex to start.</p>}
             {meteredProblem && (
               <p className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
                 <AlertTriangle size={12} className="mt-0.5 shrink-0" /> <span><strong>Word download is on hold.</strong> {meteredProblem}</span>
               </p>
             )}
 
-            {s146Missing && (s146Missing.here.length > 0 || s146Missing.complex.length > 0) && (
+            {missing && (missing.here.length > 0 || missing.complex.length > 0) && (
               <div className="rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 p-3 text-xs text-amber-700 dark:text-amber-300 space-y-1.5">
-                <p className="font-bold flex items-start gap-1.5"><AlertTriangle size={12} className="mt-0.5 shrink-0" /> Missing details will print as blanks</p>
-                {s146Missing.here.length > 0 && <p><strong>Fill in above:</strong> {s146Missing.here.join(', ')}</p>}
-                {s146Missing.complex.length > 0 && <p><strong>Update in the portal:</strong> {s146Missing.complex.join(', ')}</p>}
+                <p className="font-bold flex items-start gap-1.5"><AlertTriangle size={12} className="mt-0.5 shrink-0" /> {docType === 's146' ? 'Missing details will print as blanks' : 'Missing details will print as blanks or in [brackets]'}</p>
+                {missing.here.length > 0 && <p><strong>Fill in on this page:</strong> {missing.here.join(', ')}</p>}
+                {missing.complex.length > 0 && <p><strong>Update in the portal:</strong> {missing.complex.join(', ')}</p>}
               </div>
             )}
-
-            {/* Action buttons */}
-            <div className="flex gap-2">
-              <button
-                onClick={handlePreview}
-                disabled={previewing || !selectedBcId || !currentTemplate}
-                className="flex-1 flex items-center justify-center gap-2 py-3 bg-slate-900 dark:bg-slate-700 hover:opacity-90 text-white rounded-xl font-bold text-xs transition-all disabled:opacity-40"
-              >
-                {previewing ? <Loader2 size={16} className="animate-spin" /> : <Eye size={16} />}
-                Preview
-              </button>
-              <button
-                onClick={handleDownloadDocx}
-                disabled={!selectedBcId || !currentTemplate || !!meteredProblem}
-                className="flex-1 flex items-center justify-center gap-2 py-3 bg-[#2b579a] hover:bg-[#1e3f72] text-white rounded-xl font-bold text-xs transition-all disabled:opacity-40"
-              >
-                <Download size={16} /> Word
-              </button>
-            </div>
-
-            {selectedBcId && !currentTemplate && (
-              <p className="text-xs text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-                <AlertTriangle size={12} /> No {docType.toUpperCase()} template uploaded yet. Go to Admin Panel → Templates → Disclosure & CPL.
-              </p>
+            {missing && !missing.here.length && !missing.complex.length && !meteredProblem && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5"><CheckCircle2 size={14} /> All the details are filled in.</p>
             )}
-          </div>
 
-          {/* Invoice panel */}
           {selectedBcId && (
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border dark:border-slate-800 space-y-3">
+            <div className="pt-4 border-t dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <DollarSign size={14} className="text-emerald-700 dark:text-emerald-400" />
@@ -1071,12 +1026,17 @@ const DisclosureGenerator: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => { setInvoiceEnabled(p => !p); setInvoiceSuccess(false); setInvoiceTierId(''); setInvoiceCustomAmount(''); }}
+                  aria-label="Create an on-charge invoice"
+                  onClick={() => { setInvoiceTierId(invoiceEnabled ? '' : standardTier?.id || ''); setInvoiceEnabled(!invoiceEnabled); setInvoiceSuccess(false); setInvoiceCustomAmount(''); }}
                   className={`flex items-center w-10 h-5 rounded-full p-0.5 transition-colors ${invoiceEnabled ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`}
                 >
                   <div className={`w-4 h-4 bg-white rounded-full shadow transition-transform ${invoiceEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
                 </button>
               </div>
+
+              {!invoiceEnabled && standardTier && (
+                <p className="text-[12px] text-slate-500 dark:text-slate-400">Off. Turn on to charge {standardTier.name}, ${standardTier.amountExclGst.toFixed(2)} + GST.</p>
+              )}
 
               {invoiceEnabled && (
                 <>
@@ -1153,24 +1113,53 @@ const DisclosureGenerator: React.FC = () => {
               )}
             </div>
           )}
-        </div>
 
-        {/* Right panel — preview */}
-        <div className="lg:col-span-3 bg-slate-200 dark:bg-slate-950 rounded-3xl border border-slate-300 dark:border-slate-800 min-h-[700px] flex flex-col overflow-hidden shadow-inner">
-          {previewHtml ? (
+            {/* Action buttons */}
+            <div className="flex gap-2">
+              <button
+                onClick={handlePreview}
+                disabled={previewing || !selectedBcId || !currentTemplate}
+                className="flex-1 flex items-center justify-center gap-2 py-3 bg-slate-900 dark:bg-slate-700 hover:opacity-90 text-white rounded-xl font-bold text-xs transition-all disabled:opacity-40"
+              >
+                {previewing ? <Loader2 size={16} className="animate-spin" /> : <Eye size={16} />}
+                Preview
+              </button>
+              <button
+                onClick={handleDownloadDocx}
+                disabled={!selectedBcId || !currentTemplate || !!meteredProblem}
+                className="flex-1 flex items-center justify-center gap-2 py-3 bg-[#2b579a] hover:bg-[#1e3f72] text-white rounded-xl font-bold text-xs transition-all disabled:opacity-40"
+              >
+                <Download size={16} /> Word
+              </button>
+            </div>
+
+            {selectedBcId && !currentTemplate && (
+              <p className="text-xs text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                <AlertTriangle size={12} /> No {docType.toUpperCase()} template uploaded yet. Go to Admin Panel → Templates → Disclosure & CPL.
+              </p>
+            )}
+        </div>
+      </div>
+
+      {previewHtml && (
+        <div className="fixed inset-0 z-50 !mt-0 bg-black/50 p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Disclosure preview">
+          <div className="h-full max-w-5xl mx-auto bg-slate-200 dark:bg-slate-950 rounded-2xl overflow-hidden shadow-2xl">
             <div className="flex flex-col h-full">
               <div className="p-4 bg-white dark:bg-slate-900 border-b dark:border-slate-800 flex justify-between items-center shadow-sm shrink-0">
                 <div className="flex flex-col">
-                  <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Previewing Package:</span>
-                  <span className="text-sm font-bold text-pink-600 dark:text-pink-400">{docType.toUpperCase()}</span>
+                  <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Preview</span>
+                  <span className="text-sm font-bold text-pink-600 dark:text-pink-400">{docType.toUpperCase()} {selectedComplex?.name}{unitNumber ? `, Unit ${unitNumber}` : ''}</span>
                 </div>
+                <div className="flex items-center gap-2">
                 <button
                   onClick={handleDownloadDocx}
                   disabled={!!meteredProblem}
                   className="bg-[#2b579a] hover:bg-[#1e3f72] text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all disabled:opacity-40"
                 >
-                  <Download size={14} /> Export to Word
+                  <Download size={14} /> Word
                 </button>
+                <button autoFocus onClick={() => setPreviewHtml('')} aria-label="Close preview" className="p-2.5 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={18} /></button>
+                </div>
               </div>
               <div className="flex-1 overflow-hidden">
                 <iframe
@@ -1180,20 +1169,12 @@ const DisclosureGenerator: React.FC = () => {
                 />
               </div>
             </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-slate-600 dark:text-slate-400 p-12 text-center">
-              <div className="w-20 h-20 bg-slate-100 dark:bg-slate-900 rounded-full flex items-center justify-center mb-6">
-                <FileText size={40} className="opacity-10 text-pink-600 dark:text-pink-400" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-600 dark:text-slate-400">No preview yet</h3>
-              <p className="max-w-xs mt-2 text-sm italic">Select a complex and click Preview to see the merged document from your uploaded Word template.</p>
-            </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
       {/* Duplicate invoice confirmation modal */}
       {showDuplicateConfirm && duplicateInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-[60] !mt-0 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-slate-800 p-6 space-y-4">
             <div className="flex items-start gap-3">
               <div className="p-2 bg-amber-100 dark:bg-amber-900/30 rounded-xl shrink-0">
