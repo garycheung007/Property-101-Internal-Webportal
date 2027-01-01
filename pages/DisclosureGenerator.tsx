@@ -10,7 +10,7 @@ import { db } from '../firebase';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Contractor, TemplateFileRecord } from '../types';
-import { MeteredAnswer, MeteredInput, buildMeteredStatement, defaultMeteredAnswer, getMeteredProblem, localToday } from '../utils/waterCharges';
+import { MeteredAnswer, MeteredInput, buildMeteredStatement, defaultMeteredAnswer, getMeteredProblem, getWaterArrangement, localToday } from '../utils/waterCharges';
 
 // Minimal 1×1 transparent GIF used as fallback when no signature is available
 const TRANSPARENT_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -131,6 +131,7 @@ const DisclosureGenerator: React.FC = () => {
   // null = staff have not changed it, so the value saved on the complex applies
   const [waterReadingDateEdit, setWaterReadingDateEdit] = useState<string | null>(null);
   const [meteredAnswerChoice, setMeteredAnswerChoice] = useState<MeteredAnswer | null>(null);
+  const [meteredOverride, setMeteredOverride] = useState(false);
   const [waterAmountOutstanding, setWaterAmountOutstanding] = useState('');
   const [lastWaterCharge, setLastWaterCharge] = useState('');
   const [docxTemplates, setDocxTemplates] = useState<Partial<Record<string, TemplateFileRecord>>>({});
@@ -182,11 +183,16 @@ const DisclosureGenerator: React.FC = () => {
     readingDate: waterReadingDate,
     amountOutstanding: waterAmountOutstanding,
     lastCharge: lastWaterCharge,
+    agentName: contractors.find(c => c.id === selectedComplex?.waterRateContractorId)?.name || '',
   };
+  const waterArrangement = getWaterArrangement(selectedComplex?.waterRateDescription);
+  // The complex's setting answers the question for own-meter, in-levy and agent complexes.
+  const meteredFromSetting = waterArrangement === 'agent' || (!meteredOverride && (waterArrangement === 'own_meter' || waterArrangement === 'included'));
   const meteredProblem = docType === 's147' && selectedComplex ? getMeteredProblem(meteredInput) : null;
   // Water figures belong to one unit and one document, so they never carry over to another.
   const resetWater = () => {
     setMeteredAnswerChoice(null);
+    setMeteredOverride(false);
     setWaterReadingDateEdit(null);
     setWaterAmountOutstanding('');
     setLastWaterCharge('');
@@ -911,19 +917,37 @@ const DisclosureGenerator: React.FC = () => {
                   ); })()}
                   <div className="pt-3 border-t dark:border-slate-800 space-y-3">
                     <div>
-                      <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Metered Charges (water)</label>
-                      <select
-                        className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500"
-                        value={meteredAnswer}
-                        onChange={e => setMeteredAnswerChoice(e.target.value as MeteredAnswer)}
-                      >
-                        {!defaultMeteredAnswer(selectedComplex?.waterRateDescription) && <option value="">— Select —</option>}
-                        <option value="none">No metered charges</option>
-                        <option value="paid">Nothing unpaid</option>
-                        <option value="unpaid">Unpaid</option>
-                      </select>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[8px] font-bold text-slate-500 uppercase">
+                          Metered Charges (water)
+                          {meteredFromSetting && !meteredProblem ? <span className="ml-1 font-normal normal-case text-emerald-500">from complex setting</span> : null}
+                        </label>
+                        {waterArrangement !== 'unset' && waterArrangement !== 'agent' && waterArrangement !== 'unknown' && (
+                          <button
+                            type="button"
+                            onClick={() => { resetWater(); setMeteredOverride(!meteredOverride); }}
+                            className="text-[10px] text-slate-400 hover:text-pink-600"
+                          >
+                            {meteredOverride ? '↺ Reset' : 'Change'}
+                          </button>
+                        )}
+                      </div>
+                      {!selectedComplex && <p className="text-[10px] text-slate-400">Select a property first.</p>}
+                      {selectedComplex && waterArrangement === 'unset' && <p className="text-[10px] text-amber-600 dark:text-amber-400">Water option not set on this complex.</p>}
+                      {waterArrangement !== 'unset' && !meteredFromSetting && (
+                        <select
+                          className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500"
+                          value={meteredAnswer}
+                          onChange={e => setMeteredAnswerChoice(e.target.value as MeteredAnswer)}
+                        >
+                          {!defaultMeteredAnswer(selectedComplex?.waterRateDescription) && <option value="">— Select —</option>}
+                          {(waterArrangement !== 'on_charged' || meteredOverride) && <option value="none">No metered charges</option>}
+                          <option value="paid">Nothing unpaid</option>
+                          <option value="unpaid">Unpaid</option>
+                        </select>
+                      )}
                     </div>
-                    {(meteredAnswer === 'paid' || meteredAnswer === 'unpaid') && (
+                    {!meteredFromSetting && (meteredAnswer === 'paid' || meteredAnswer === 'unpaid') && (
                       <div className="space-y-3">
                         <div>
                           <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">

@@ -15,10 +15,9 @@ export const getWaterArrangement = (description?: string): WaterArrangement => {
   return 'unknown';
 };
 
-export const isWaterOnCharged = (description?: string): boolean => {
-  const a = getWaterArrangement(description);
-  return a === 'on_charged' || a === 'agent';
-};
+// On-charged by the body corporate itself. Utility agents bill owners directly, so they are excluded.
+export const isWaterOnCharged = (description?: string): boolean =>
+  getWaterArrangement(description) === 'on_charged';
 
 export const defaultMeteredAnswer = (description?: string): MeteredAnswer => {
   const a = getWaterArrangement(description);
@@ -51,12 +50,17 @@ export interface MeteredInput {
   readingDate: string;
   amountOutstanding: string;
   lastCharge: string;
+  agentName: string;
 }
 
 // What still stops an S147 being issued, or null when the water question is complete.
 export const getMeteredProblem = (m: MeteredInput): string | null => {
-  if (getWaterArrangement(m.description) === 'unset')
+  const arrangement = getWaterArrangement(m.description);
+  if (arrangement === 'unset')
     return 'No water option is set for this complex. Choose one in Complexes → Disclosure tab → Water Rate, then save.';
+  // The agent sentence says "named below", so the S147 must have an agent to name.
+  if (arrangement === 'agent')
+    return m.agentName ? null : 'No utility agent is chosen for this complex. Choose one in Complexes → Disclosure tab → Water Rate, then save.';
   if (!m.answer) return 'Answer the Metered Charges question.';
   if (m.answer === 'none') return null;
   if (!m.readingDate && isWaterOnCharged(m.description)) return 'Enter the last water reading date.';
@@ -70,6 +74,8 @@ export const getMeteredProblem = (m: MeteredInput): string | null => {
 
 export const buildMeteredStatement = (m: MeteredInput): string => {
   if (getMeteredProblem(m)) return '[Metered charges not confirmed]';
+  if (getWaterArrangement(m.description) === 'agent')
+    return 'Metered water charges are managed by the utility agent named below. Please contact the agent directly for any amount outstanding.';
   if (m.answer === 'none') return 'There are no metered charges due to the body corporate.';
   const reading = m.readingDate ? `The last water reading was taken on ${formatDate(m.readingDate)}` : '';
   if (m.answer === 'unpaid') {
