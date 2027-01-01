@@ -25,7 +25,7 @@ export const DETAILS: { id: DetailId; label: string; permission: Permission }[] 
   { id: 'broker', label: 'Insurance broker', permission: 'edit_complex_insurance' },
   { id: 'underwriter', label: 'Insurance underwriter', permission: 'edit_complex_insurance' },
   { id: 'bank', label: 'Bank account', permission: 'edit_complex_admin_fields' },
-  { id: 'budget', label: 'Annual budget', permission: 'edit_complex_admin_fields' },
+  { id: 'budget', label: 'Annual budget', permission: 'edit_complex_levy' },
 ];
 export const detailLabel = (id: DetailId): string => DETAILS.find(d => d.id === id)!.label;
 

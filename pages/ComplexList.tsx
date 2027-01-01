@@ -494,6 +494,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const { user: currentUser, hasPermission } = useAuth();
     const canEditAdminFields = hasPermission('edit_complex_admin_fields');
     const canEditUnits = hasPermission('edit_complex_units');
+    const canEditBudget = canEditUnits || hasPermission('edit_complex_levy');
     useEffect(() => { loadMeetings(); }, [loadMeetings]);
     const { showToast } = useToast();
     const navigate = useNavigate();
@@ -1765,7 +1766,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Annual Levy Budget ($)</label>
                                         <input
                                             type="text"
-                                            disabled={!isAdmin}
+                                            disabled={!canEditBudget}
                                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 disabled:opacity-60 disabled:cursor-not-allowed"
                                             placeholder="e.g. 150000"
                                             value={form.approvedBudget || ''}
