@@ -19,7 +19,7 @@ import { DEFAULT_ROLE_SEEDS } from '../constants/permissions';
 import { DEFAULT_TEMPLATES, DEFAULT_CONFLICT_REGISTER_TEMPLATE, CHAIRPERSON_TABLE_HTML, COMMITTEE_TABLE_HTML } from '../constants/defaultTemplates';
 import { generateReminders } from '../utils/generateReminders';
 import { diffRecord, applyListChange, applyChanges, stripUndefined } from '../utils/recordChanges';
-import { toLocalISO, addDays } from '../utils/dates';
+import { toLocalISO, addDays, localToday } from '../utils/dates';
 
 interface DataContextType {
   complexes: BodyCorporate[];
@@ -167,7 +167,7 @@ const migrateSettings = (data: SystemSettings): SystemSettings => {
 };
 
 export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [baseComplexes, setBaseComplexes] = useState<BodyCorporate[]>([]);
   const [allMeetings, setAllMeetings] = useState<Record<string, Meeting[]>>({});
   const [users, setUsers] = useState<User[]>([]);
@@ -253,13 +253,24 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     ? users.filter(u => roles.find(r => r.id === u.role)?.isManager === true)
     : users.filter(u => u.role === 'admin' || u.role === 'account_manager'); // fallback until roles load
 
+  /** Who changed the insurance expiry or fund balances, and when. Added to every kind of save. */
+  const updateStamps = (fields: string[]): Partial<BodyCorporate> => {
+    const stamp = { on: localToday(), by: user?.name || '' };
+    return {
+      ...(fields.includes('insuranceExpiry') ? { insuranceUpdated: stamp } : {}),
+      ...(['operatingFundBalance', 'reserveFundBalance', 'fundBalancesAsAt'].some(f => fields.includes(f)) ? { fundBalancesUpdated: stamp } : {}),
+    };
+  };
+  const withStamps = <T extends Partial<BodyCorporate>>(fields: T): T =>
+    ({ ...fields, ...updateStamps(Object.keys(fields).filter(k => !!(fields as any)[k])) });
+
   const addComplex = async (bc: BodyCorporate) => {
     const bcId = bc.id || `bc_${Date.now()}`;
-    await setDoc(doc(db, 'complexes', bcId), cleanData({ ...bc, id: bcId, isArchived: false }), { merge: true });
+    await setDoc(doc(db, 'complexes', bcId), cleanData({ ...withStamps(bc), id: bcId, isArchived: false }), { merge: true });
   };
   const addComplexes = async (bcs: BodyCorporate[]) => {
     const batch = writeBatch(db);
-    bcs.forEach(bc => batch.set(doc(db, 'complexes', bc.id), cleanData({ ...bc, isArchived: false }), { merge: true }));
+    bcs.forEach(bc => batch.set(doc(db, 'complexes', bc.id), cleanData({ ...withStamps(bc), isArchived: false }), { merge: true }));
     await batch.commit();
   };
 
@@ -274,6 +285,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       pairs.flatMap(([path, value]) => [new FieldPath(...path), value]) as [FieldPath, unknown, ...unknown[]];
 
     const complexChanges = diffRecord(before, after);
+    Object.entries(updateStamps(complexChanges.map(c => c.path[0]))).forEach(([field, value]) => complexChanges.push({ kind: 'set', path: [field], value }));
     const deleted = new Set(deletedMeetingIds);
     const oldMeetings = new Map((before.meetings || []).map(m => [m.id, m]));
     const kept = (after.meetings || []).filter(m => !deleted.has(m.id));
@@ -365,7 +377,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     for (let i = 0; i < updates.length; i += BATCH_SIZE) {
       const batch = writeBatch(db);
       updates.slice(i, i + BATCH_SIZE).forEach(({ id, ...fields }) => {
-        batch.set(doc(db, 'complexes', id), cleanData(fields), { merge: true });
+        batch.set(doc(db, 'complexes', id), cleanData(withStamps(fields)), { merge: true });
       });
       await batch.commit();
     }

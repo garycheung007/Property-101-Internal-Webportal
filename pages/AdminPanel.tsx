@@ -219,6 +219,7 @@ const CSV_COLUMNS: CsvColumnDef[] = [
     { key: 'waterRateDescription',       header: 'Water Rate Description' },
     { key: 'operatingFundBalance',       header: 'Operating Fund Balance' },
     { key: 'reserveFundBalance',         header: 'Reserve Fund Balance' },
+    { key: 'fundBalancesAsAt',           header: 'Fund Balances As At',          type: 'date' },
     { key: 'numberOfCommitteeMeetings',  header: 'Committee Meetings Per Year',  type: 'number' },
     { key: 'notes',                      header: 'Notes' },
 ];
@@ -777,7 +778,12 @@ const AdminPanel: React.FC = () => {
         if (!await confirm({ title: 'Import this file?', message: `This will ${msg}.`, confirmLabel: 'Import' })) return;
         setCsvImporting(true);
         try {
-            if (toUpdate.length > 0) await bulkUpdateComplexes(toUpdate.map(row => ({ id: row.id, ...row.updates })));
+            if (toUpdate.length > 0) await bulkUpdateComplexes(toUpdate.map(row => ({
+                id: row.id,
+                // New balances without their own date must not keep the old one.
+                ...(row.updates.operatingFundBalance || row.updates.reserveFundBalance ? { fundBalancesAsAt: '' } : {}),
+                ...row.updates,
+            })));
             if (toCreate.length > 0) {
                 const newComplexes: BodyCorporate[] = toCreate.map((row, idx) => ({
                     id: `bc_${Date.now()}_${idx}`,

@@ -1,6 +1,13 @@
 import React, { useRef, useState } from 'react';
+import { collection, getDocs } from 'firebase/firestore';
 import { X, CalendarCheck } from 'lucide-react';
-import { agmHeldProblem } from '../utils/schedules';
+import { db } from '../firebase';
+import { useAuth } from '../contexts/AuthContext';
+import { useData } from '../contexts/DataContext';
+import { useToast } from '../contexts/ToastContext';
+import { Meeting } from '../types';
+import { toLocalISO } from '../utils/dates';
+import { agmHeldProblem, getAgmCycle } from '../utils/schedules';
 
 /** Records an AGM that took place but was never entered, so its "AGM due" alert ends. */
 const AgmHeldModal: React.FC<{
@@ -65,4 +72,43 @@ const AgmHeldModal: React.FC<{
   );
 };
 
-export default AgmHeldModal;
+/** Opens the form for one complex and year end, and saves the answer. */
+export const useAgmHeld = () => {
+  const { complexes, patchComplex, addActionComment } = useData();
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const [target, setTarget] = useState<{ bcId: string; yearEnd: string } | null>(null);
+  const bc = complexes.find(c => c.id === target?.bcId);
+
+  const save = async (date: string, minutesSent: boolean) => {
+    if (!bc || !target || !user) return;
+    const shown = new Date(date + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
+    try {
+      // Meetings are loaded once at login, so a colleague may have entered this AGM since.
+      const live = (await getDocs(collection(db, 'complexes', bc.id, 'meetings'))).docs.map(d => ({ ...d.data(), id: d.id } as Meeting));
+      const alert = getAgmCycle({ ...bc, meetings: live })?.alert;
+      if (alert?.kind !== 'overdue' || toLocalISO(alert.yearEnd) !== target.yearEnd) {
+        setTarget(null);
+        showToast(`${bc.name}: this AGM alert has changed, so nothing was saved. Press F5 and check it again.`, 'info');
+        return;
+      }
+    } catch { showToast('Could not check for other AGMs. Check your connection and try again.', 'error'); return; }
+    try {
+      await patchComplex(bc, {
+        meetings: [...(bc.meetings || []), { id: `agm-${Date.now()}`, type: 'AGM', date, time: '', venue: '', recordedAfterwards: true, ...(minutesSent ? { minutesIssued: true } : {}) }],
+        ...(!bc.previousAgmDate || bc.previousAgmDate < date ? { previousAgmDate: date } : {}),
+      });
+    } catch { return; /* patchComplex has already told the person */ }
+    setTarget(null);
+    showToast(`${bc.name}: AGM of ${shown} saved.`, 'success');
+    try { await addActionComment(`agm-held-${Date.now()}`, bc.id, `AGM held on ${shown} entered afterwards. Minutes ${minutesSent ? 'already sent' : 'not sent yet'}.`, user); }
+    catch { showToast('The AGM was saved, but the History entry was not.', 'error'); }
+  };
+
+  return {
+    openAgmHeld: (bcId: string, yearEnd: string) => setTarget({ bcId, yearEnd }),
+    agmHeldModal: bc && target
+      ? <AgmHeldModal key={bc.id + target.yearEnd} complexName={bc.name} yearEnd={new Date(target.yearEnd + 'T00:00:00')} onSave={save} onClose={() => setTarget(null)} />
+      : null,
+  };
+};

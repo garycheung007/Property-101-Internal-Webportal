@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Building2, FileText, LogOut, BarChart3, Settings, HardHat,
   FileSignature, CloudCheck, AlertCircle, Sun, Moon, DollarSign, Receipt,
-  MessageSquare, Calendar, ChevronLeft, ChevronRight, Menu, X, BookOpen, TrendingUp, Search
+  MessageSquare, Calendar, ChevronLeft, ChevronRight, Menu, X, BookOpen, TrendingUp, Search, ListChecks
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
@@ -139,6 +139,7 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
           </button>
           <NavLink to="/"           icon={<LayoutDashboard size={20} />} label="Dashboard"          badge={criticalCount} />
           <NavLink to="/complexes"    icon={<Building2 size={20} />}       label="Complexes" />
+          {hasPermission('view_complexes') && <NavLink to="/missing-details" icon={<ListChecks size={20} />} label="Missing Details" />}
           <NavLink to="/calendar"   icon={<Calendar size={20} />}        label="Meeting Calendar" />
 
           <NavGroup label="Documents">

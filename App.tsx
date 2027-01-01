@@ -10,6 +10,7 @@ import { DialogProvider } from './contexts/DialogContext';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import ComplexList from './pages/ComplexList';
+import MissingDetails from './pages/MissingDetails';
 import DisclosureGenerator from './pages/DisclosureGenerator';
 import Reports from './pages/Reports';
 import AdminPanel from './pages/AdminPanel';
@@ -70,6 +71,7 @@ const AppRoutes = () => {
       <Route path="/login" element={isAuthenticated ? <Navigate to={(!signedOut && location.state?.from) || '/'} replace /> : <Login />} />
       <Route path="/"            element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
       <Route path="/complexes"   element={<ProtectedLayout><ComplexList /></ProtectedLayout>} />
+      <Route path="/missing-details" element={<ProtectedLayout><MissingDetails /></ProtectedLayout>} />
       <Route path="/calendar"    element={<ProtectedLayout><MeetingCalendar /></ProtectedLayout>} />
       <Route path="/reports"     element={<ProtectedLayout><Reports /></ProtectedLayout>} />
       <Route path="/disclosure"  element={<ProtectedLayout><DisclosureGenerator /></ProtectedLayout>} />

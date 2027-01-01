@@ -287,6 +287,11 @@ export interface BodyCorporate {
   waterLastReadingDate?: string;
   operatingFundBalance?: string;
   reserveFundBalance?: string;
+  /** The date the two fund balances were taken at. */
+  fundBalancesAsAt?: string;
+  /** Who last changed these and when. Filled in on every save; missing on older records. */
+  fundBalancesUpdated?: { on: string; by: string };
+  insuranceUpdated?: { on: string; by: string };
   remedialWorkDone?: boolean;
   remedialWorkDetails?: string;
   disclosureNote?: string;

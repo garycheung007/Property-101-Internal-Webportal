@@ -479,6 +479,8 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
   );
 };
 
+const updatedText = (u?: { on: string; by: string }) => u ? `Last updated ${formatDateNZ(u.on)}${u.by ? ` by ${u.by}` : ''}.` : 'Update date not recorded.';
+
 function buildMonthlySchedule(n: number, startMonth: number, day: number, startYear: number): Array<{month: number; day: number; year: number}> {
     return Array.from({ length: n }, (_, i) => {
         const totalMonth = startMonth - 1 + i;
@@ -830,6 +832,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                 (updated as any)[f.fieldKey] = f.fieldKey === 'managementFee' ? (parseFloat(val) || 0) : f.fieldKey === 'numberOfCommitteeMembers' ? (parseInt(val) || 0) : val;
             }
         });
+        // The card does not ask for the date of new balances, so the old one no longer applies.
+        if (updated.operatingFundBalance !== base.operatingFundBalance || updated.reserveFundBalance !== base.reserveFundBalance) updated.fundBalancesAsAt = undefined;
         if (postMeetingFields.some(f => f.fieldKey === 'levyInstalments') && !sameValue(postMeetingSchedule, base.levyDueDateSchedule || [])) {
             const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
             (updated as any).levyDueDateSchedule = postMeetingSchedule;
@@ -2034,6 +2038,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 )}
                                             </div>
                                         )}
+                                        <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1.5">{updatedText(form.insuranceUpdated)}</p>
                                     </div>
                                     <div>
                                         <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Underwriter</label>
@@ -3080,7 +3085,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         </div>
                                         <div>
                                             <h3 className="font-bold text-lg dark:text-white">Financial Balances</h3>
-                                            <p className="text-xs text-slate-500 dark:text-slate-400">Fund balances as at the last financial statement date.</p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">Used in the S146. Update them from each year's financial statements.</p>
                                         </div>
                                     </div>
                                     {!balanceEditing && (
@@ -3111,7 +3116,16 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.reserveFundBalance || '—'}</p>
                                         )}
                                     </div>
+                                    <div>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Balances As At</label>
+                                        {balanceEditing ? (
+                                            <input type="date" aria-label="Balances as at" max={localToday()} className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.fundBalancesAsAt || ''} onChange={e => setForm(f => ({ ...f, fundBalancesAsAt: e.target.value }))} />
+                                        ) : (
+                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.fundBalancesAsAt ? formatDateNZ(form.fundBalancesAsAt) : 'Not recorded'}</p>
+                                        )}
+                                    </div>
                                 </div>
+                                <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-4">{updatedText(form.fundBalancesUpdated)}</p>
                             </div>
 
                             {/* AIG Association Liability */}

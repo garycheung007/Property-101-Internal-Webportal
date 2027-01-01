@@ -14,6 +14,7 @@ import { MeteredAnswer, MeteredInput, buildMeteredStatement, defaultMeteredAnswe
 import { isPortalUpdatedError, PORTAL_UPDATED_MESSAGE } from '../utils/portalUpdated';
 import { parseDate, localToday, toLocalISO, addDays } from '../utils/dates';
 import { getFinancialYearLevies } from '../utils/schedules';
+import { MISSING, balanceAgeWarning, findBroker, isFullFinancialYear, readDayMonth } from '../utils/missingDetails';
 import { useDialog } from '../contexts/DialogContext';
 
 // Minimal 1×1 transparent GIF used as fallback when no signature is available
@@ -31,23 +32,9 @@ const formatNZD = (val: string | undefined, placeholder = '[Amount]'): string =>
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const longDate = (d: Date): string => `${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
-const MONTH_MAP: Record<string, number> = {
-    jan:0,january:0,feb:1,february:1,mar:2,march:2,apr:3,april:3,
-    may:4,jun:5,june:5,jul:6,july:6,aug:7,august:7,
-    sep:8,september:8,oct:9,october:9,nov:10,november:10,dec:11,december:11,
-};
-
-function parseDayMonth(str: string): { day: number; month: number } | null {
-    const match = str.trim().match(/^(\d{1,2})[\s\-\/]([a-zA-Z]+)$/);
-    if (!match) return null;
-    const month = MONTH_MAP[match[2].toLowerCase()];
-    if (month === undefined) return null;
-    return { day: parseInt(match[1]), month };
-}
-
 function deriveFyDates(startStr: string, endStr: string) {
-    const start = parseDayMonth(startStr);
-    const end = parseDayMonth(endStr);
+    const start = readDayMonth(startStr);
+    const end = readDayMonth(endStr);
     if (!start || !end) return { fyStart: startStr, fyEnd: endStr, lastFinancialStatement: '[Balance Date]' };
     const today = new Date();
     const currentYear = today.getFullYear();
@@ -61,15 +48,6 @@ function deriveFyDates(startStr: string, endStr: string) {
         fyEnd: `${end.day} ${MONTH_NAMES[end.month]} ${fyEndYear}`,
         lastFinancialStatement: `${lastStmtDate.getDate()} ${MONTH_NAMES[lastStmtDate.getMonth()]} ${lastStmtDate.getFullYear()}`,
     };
-}
-
-// True when both dates can be read and the year ends the day before it starts again.
-function isFullFinancialYear(startStr: string, endStr: string): boolean {
-    const start = parseDayMonth(startStr);
-    const end = parseDayMonth(endStr);
-    if (!start || !end) return false;
-    const dayBefore = new Date(2025, start.month, start.day - 1);
-    return dayBefore.getMonth() === end.month && (dayBefore.getDate() === end.day || (end.month === 1 && end.day === 29));
 }
 
 function deriveLtmpNextRenewal(lastRenewalDateStr: string): string {
@@ -246,7 +224,7 @@ const DisclosureGenerator: React.FC = () => {
   const filteredComplexes = complexSearch
     ? complexes.filter(c => c.name.toLowerCase().includes(complexSearch.toLowerCase()) || c.bcNumber.toLowerCase().includes(complexSearch.toLowerCase()))
     : complexes;
-  const broker = contractors.find(c => c.name === selectedComplex?.insuranceBroker);
+  const broker = selectedComplex && findBroker(selectedComplex, contractors);
   const manager = managers.find(m => m.name === selectedComplex?.managerName);
   const currentTemplate = docxTemplates[docType];
   const sameUnit = (a: string, b: string) => a.replace(/\s/g, '').toLowerCase() === b.replace(/\s/g, '').toLowerCase();
@@ -274,22 +252,23 @@ const DisclosureGenerator: React.FC = () => {
     ].filter((x): x is string => !!x),
     complex: [
       ...(docType === 's146' ? [
-        !selectedComplex.operatingFundBalance && 'Operating fund balance',
-        !selectedComplex.reserveFundBalance && 'Reserve fund balance',
-        !selectedComplex.ltmpLastRenewalDate && 'Maintenance plan (LTMP) date',
-        !selectedComplex.waterRateDescription && 'Water option',
-        waterArrangement === 'agent' && !meteredInput.agentName && 'Water utility agent',
+        MISSING.operating(selectedComplex) && 'Operating fund balance',
+        MISSING.reserve(selectedComplex) && 'Reserve fund balance',
+        balanceAgeWarning(selectedComplex),
+        MISSING.ltmp(selectedComplex) && 'Maintenance plan (LTMP) date',
+        MISSING.water(selectedComplex) && 'Water option',
+        MISSING.waterAgent(selectedComplex, contractors) && 'Water utility agent',
       ] : [
-        !selectedComplex.levyInstalments && 'Number of levy instalments',
+        MISSING.instalments(selectedComplex) && 'Number of levy instalments',
         !yearLevies.levies.length && !selectedComplex.levyDueDates && 'Levy due dates',
         yearLevies.levies.length > 0 && !!selectedComplex.levyInstalments && yearLevies.levies.length !== parseInt(selectedComplex.levyInstalments) && `Levy schedule (${selectedComplex.levyInstalments} instalments, but ${yearLevies.levies.length} due dates this financial year)`,
         yearLevies.fromOtherYear && 'Levy due dates for this financial year (the saved dates are for another year, so check the dates printed)',
-        !selectedComplex.bcAccountName && 'Bank account name',
-        !selectedComplex.bcAccountNumber && 'Bank account number',
-        docType === 's147' && !selectedComplex.insuranceUnderwriter && 'Insurance underwriter',
+        MISSING.bankName(selectedComplex) && 'Bank account name',
+        MISSING.bankNumber(selectedComplex) && 'Bank account number',
+        docType === 's147' && MISSING.underwriter(selectedComplex) && 'Insurance underwriter',
         docType === 'cpl' && !standardTier && 'CPL price (Admin Panel, Invoice Pricing)',
       ]),
-      !isFullFinancialYear(selectedComplex.financialYearStart || '', selectedComplex.financialYearEnd || '') && 'Financial year dates (missing or not a full year)',
+      !isFullFinancialYear(selectedComplex.financialYearStart, selectedComplex.financialYearEnd) && 'Financial year dates (missing or not a full year)',
       !broker && 'Insurance broker',
       broker && !broker.notingInstructions?.trim() && `Noting instructions for ${broker.name} (Contractors page)`,
     ].filter((x): x is string => !!x),
@@ -374,7 +353,7 @@ const DisclosureGenerator: React.FC = () => {
     const { levies } = yearLevies;
     const n = levies.length;
     if (n <= 0 || n > 12) return [];
-    const fyStartParsed = parseDayMonth(selectedComplex.financialYearStart || '1 April');
+    const fyStartParsed = readDayMonth(selectedComplex.financialYearStart || '1 April');
     if (!fyStartParsed) return [];
     const today = new Date();
     const cy = today.getFullYear();
