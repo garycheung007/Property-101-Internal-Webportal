@@ -1,7 +1,7 @@
 import { BodyCorporate, Reminder, ReminderType, InsuranceSettings, MeetingChecklistItem, MeetingDateSettings, SystemSettings } from '../types';
 import { DEFAULT_INSURANCE_SETTINGS, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
 import { parseDate, toLocalISO, addDays, daysBetween, parseFyeDate } from './dates';
-import { getInsuranceJob, INSURANCE_ALERT_DAYS } from './insurance';
+import { getInsuranceJob, INSURANCE_ALERT_DAYS, INSURANCE_URGENT_DAYS } from './insurance';
 import { getAgmCycle, getLevyInstalments, getLtmpDue, getRenewalState, isLevyOutstanding, levyReminderDate } from './schedules';
 
 const subtractWorkingDays = (date: Date, n: number): Date => {
@@ -42,8 +42,8 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
       const expiry = `Expires ${nzDate(job.expiry)}, ${daysLeft === 0 ? 'today' : `in ${daysLeft} day${daysLeft !== 1 ? 's' : ''}`}`;
       const overdue = !!next && next.dueDate < today;
       reminders.push({
-        // EXPIRED has its own id, so snoozing a step never hides it.
-        id: expired ? `ins-exp-${bc.id}` : next ? `wf-${next.step.id}-${bc.id}` : `ins-${bc.id}`,
+        // EXPIRED and the last two weeks have their own ids, so snoozing an earlier step never hides them.
+        id: expired ? `ins-exp-${bc.id}` : daysLeft < INSURANCE_URGENT_DAYS ? `ins-soon-${bc.id}` : next ? `wf-${next.step.id}-${bc.id}` : `ins-${bc.id}`,
         bcId: bc.id, bcName: bc.name,
         type: next?.step.isValuationCheck && !expired ? ReminderType.INSURANCE_VALUATION
           : expired || overdue || daysLeft < 30 ? ReminderType.INSURANCE : ReminderType.UPCOMING_ACTION,

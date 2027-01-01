@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import { CalendarRange, ShieldCheck } from 'lucide-react';
+import { BodyCorporate } from '../types';
+import { newExpiryProblem, suggestNextExpiry } from '../utils/insurance';
 
 /** Asks for the new expiry date once every renewal step is done. Used by the Insurance tab and the Dashboard. */
 const FinishInsuranceCycle: React.FC<{
-  suggestedExpiry: string;
+  complex: BodyCorporate;
   onFinish: (newExpiry: string) => void | Promise<void>;
   onCancel: () => void;
-}> = ({ suggestedExpiry, onFinish, onCancel }) => {
-  const [expiry, setExpiry] = useState(suggestedExpiry);
+}> = ({ complex, onFinish, onCancel }) => {
+  const [expiry, setExpiry] = useState(() => suggestNextExpiry(complex));
   const [saving, setSaving] = useState(false);
+  const problem = newExpiryProblem(complex, expiry);
   const finish = async () => {
     setSaving(true);
     try { await onFinish(expiry); } finally { setSaving(false); }
@@ -26,11 +29,13 @@ const FinishInsuranceCycle: React.FC<{
           value={expiry}
           onChange={e => setExpiry(e.target.value)}
         />
-        <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-2">This sets the new date and clears the checklist for next year.</p>
+        {problem
+          ? <p role="alert" className="text-[12px] font-bold text-red-700 dark:text-red-400 mt-2">{problem}</p>
+          : <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-2">This sets the new date and clears the checklist for next year.</p>}
       </div>
       <div className="flex gap-2 pt-2">
         <button onClick={onCancel} className="flex-1 py-3 text-slate-500 dark:text-slate-400 font-bold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors">Not Yet</button>
-        <button onClick={finish} disabled={!expiry || saving} className="flex-1 bg-pink-600 hover:bg-pink-700 disabled:opacity-40 disabled:cursor-not-allowed text-white py-3 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-2">
+        <button onClick={finish} disabled={!!problem || saving} className="flex-1 bg-pink-600 hover:bg-pink-700 disabled:opacity-40 disabled:cursor-not-allowed text-white py-3 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-2">
           <ShieldCheck size={16} /> {saving ? 'Saving…' : 'Finish Cycle'}
         </button>
       </div>

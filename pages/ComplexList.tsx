@@ -23,7 +23,7 @@ import { useToast } from '../contexts/ToastContext';
 import { sameValue, mergeRemote, mergeMeetings } from '../utils/recordChanges';
 import { getLevyInstalments, getRenewalState, isLevyOutstanding } from '../utils/schedules';
 import { parseDate, toLocalISO, localToday, addDays, daysBetween } from '../utils/dates';
-import { finishInsuranceCycle, getInsuranceJob, getInsuranceTicks, isValuationCurrent, setInsuranceStep, suggestNextExpiry } from '../utils/insurance';
+import { finishInsuranceCycle, getInsuranceJob, getInsuranceTicks, getStepsOpenDate, isValuationCurrent, setInsuranceStep } from '../utils/insurance';
 import { compareJobs, jobRank, jobTab, jobText, jobTiming } from '../utils/jobs';
 import { snoozeChecker } from '../utils/dashboardFilter';
 import { getLastAgmDetails, getNoiResponseDue } from '../utils/meetingDefaults';
@@ -876,12 +876,14 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     };
 
     const workflowSteps = systemSettings.insuranceSettings?.workflowSteps || [];
-    const insuranceProgress = getInsuranceTicks(form);
+    const insuranceProgress = getInsuranceTicks(form, systemSettings.insuranceSettings);
+    const stepsOpen = getStepsOpenDate(form, systemSettings.insuranceSettings);
+    const stepsNotOpen = !!stepsOpen && stepsOpen > new Date();
     const insuranceJob = getInsuranceJob(form, systemSettings.insuranceSettings);
     const valuationCurrent = isValuationCurrent(form, systemSettings.insuranceSettings);
 
     const toggleInsuranceStep = (stepId: string) => {
-        if (!currentUser || !stepId) return;
+        if (!currentUser || !stepId || stepsNotOpen) return;
         const { allDone, changes } = setInsuranceStep(form, systemSettings.insuranceSettings, stepId, !insuranceProgress[stepId]?.completed, currentUser);
         if (allDone) setShowRenewalPrompt(true);
         setForm({ ...form, ...changes });
@@ -2097,6 +2099,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         {insuranceJob?.done ?? 0}/{insuranceJob?.total ?? workflowSteps.length} Steps
                                     </span>
                                 </div>
+                                {stepsNotOpen && <p className="text-sm text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 rounded-xl p-3 mb-3">This insurance is up to date. The steps for the next renewal open on {formatDateNZ(toLocalISO(stepsOpen!))}.</p>}
                                 <div className="space-y-2 overflow-y-auto max-h-[500px] pr-2 custom-scrollbar">
                                     {workflowSteps.map(step => {
                                         if (step.isBcOnly && form.type !== 'Body Corporate') return null;
@@ -2107,7 +2110,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <div className="flex items-center gap-4">
                                                     <input 
                                                         type="checkbox" 
-                                                        className="w-5 h-5 rounded text-emerald-700 dark:text-emerald-400 focus:ring-emerald-500 cursor-pointer"
+                                                        className="w-5 h-5 rounded text-emerald-700 dark:text-emerald-400 focus:ring-emerald-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                                                        disabled={stepsNotOpen}
                                                         checked={!!isCompleted}
                                                         onChange={() => toggleInsuranceStep(step.id)}
                                                     />
@@ -2137,7 +2141,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <h3 className="text-xl font-bold text-white mb-2">Workflow 100% Complete!</h3>
                                         <p className="text-pink-100 text-sm mb-6 max-w-xs">All statutory steps for this cycle are finished. Confirm the new policy expiry date to finalize renewal.</p>
                                         
-                                        <FinishInsuranceCycle suggestedExpiry={suggestNextExpiry(form)} onFinish={confirmRenewal} onCancel={() => setShowRenewalPrompt(false)} />
+                                        <FinishInsuranceCycle complex={form} onFinish={confirmRenewal} onCancel={() => setShowRenewalPrompt(false)} />
                                     </div>
                                 )}
                             </div>

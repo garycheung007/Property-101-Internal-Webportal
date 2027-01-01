@@ -199,6 +199,11 @@ const MeetingDocsTest: React.FC = () => {
     if (key !== 'noiCoverLetter' && key !== 'noiCoverLetterIsoc') return;
     const meeting = selectedMeeting, bc = selectedComplex;
     if (!bc || !meeting?.date || meeting.date < localToday() || meeting.noiIssued || meeting.noiNotApplicable || !hasPermission('create_edit_meetings')) return;
+    // Meetings are loaded once at login, so a colleague may have marked it since.
+    try {
+      const live = (await getDoc(doc(db, 'complexes', bc.id, 'meetings', meeting.id))).data();
+      if (!live || live.noiIssued || live.noiNotApplicable) return;
+    } catch { return; }
     const date = new Date(meeting.date + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
     const yes = await confirm({
       title: 'Mark the NOI as issued today?',

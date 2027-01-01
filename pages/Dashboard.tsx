@@ -12,7 +12,7 @@ import { isCriticalAlert, snoozeChecker, useDashboardManager } from '../utils/da
 import { useDialog } from '../contexts/DialogContext';
 import { useToast } from '../contexts/ToastContext';
 import FinishInsuranceCycle from '../components/FinishInsuranceCycle';
-import { finishInsuranceCycle, getInsuranceJob, setInsuranceStep, suggestNextExpiry } from '../utils/insurance';
+import { finishInsuranceCycle, getInsuranceJob, setInsuranceStep } from '../utils/insurance';
 import { CHECKLIST_RANK, compareJobs, jobLink, jobRank, jobText, jobTiming } from '../utils/jobs';
 import { getLastAgmDetails, getNoiResponseDue } from '../utils/meetingDefaults';
 
@@ -523,13 +523,12 @@ const Dashboard: React.FC = () => {
   const handleFinishInsurance = async (newExpiry: string) => {
     const bc = complexes.find(c => c.id === finishBcId);
     if (!bc || !user) return;
-    try {
-      const { changes, log } = finishInsuranceCycle(bc, newExpiry);
-      await patchComplex(bc, changes);
-      setFinishBcId(null);
-      showToast(`${bc.name}: insurance renewed.`, 'success');
-      await addActionComment(`ren-${Date.now()}`, bc.id, log, user);
-    } catch { /* patchComplex has already told the person */ }
+    const { changes, log } = finishInsuranceCycle(bc, newExpiry);
+    try { await patchComplex(bc, changes); } catch { return; /* patchComplex has already told the person */ }
+    setFinishBcId(null);
+    showToast(`${bc.name}: insurance renewed.`, 'success');
+    try { await addActionComment(`ren-${Date.now()}`, bc.id, log, user); }
+    catch { showToast('The new date was saved, but the History entry was not.', 'error'); }
   };
 
   const handleChecklistTick = async (ci: any) => {
@@ -1193,7 +1192,7 @@ const Dashboard: React.FC = () => {
           <div className="fixed inset-0 !mt-0 z-50 bg-black/50 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center">
             <h3 className="text-xl font-bold text-white mb-1">{getInsuranceJob(bc, systemSettings.insuranceSettings)?.likelyRenewed ? 'Has this insurance been renewed?' : 'All insurance steps are done'}</h3>
             <p className="text-slate-100 text-sm mb-4">{bc.name}: check the new policy and enter its expiry date.</p>
-            <FinishInsuranceCycle key={bc.id} suggestedExpiry={suggestNextExpiry(bc)} onFinish={handleFinishInsurance} onCancel={() => setFinishBcId(null)} />
+            <FinishInsuranceCycle key={bc.id} complex={bc} onFinish={handleFinishInsurance} onCancel={() => setFinishBcId(null)} />
           </div>
         );
       })()}
