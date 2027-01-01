@@ -4,6 +4,8 @@
 - **Always ask the user's permission before making any code changes.** Describe the change and wait for approval first.
 - **Before proposing any code change, read the Feature Registry** (`memory/feature_registry.md` in the auto-memory folder) and explicitly confirm which listed items the change affects. After the change is applied, re-read the relevant section and verify nothing was dropped.
 - **After any code change that adds or removes a feature, tab, field, button, or function, update the Feature Registry** (`memory/feature_registry.md`) to reflect the new state. Do this immediately after the change is applied, before reporting the task as complete.
+- **After any change, also update the project state note** (`memory/project_state.md`) with what changed and whether it is live. Template uploads and live data changes count too, for both this note and the Feature Registry. An automatic check (`.claude/hooks/check-notes.cjs`) catches code changes only, so template and data changes rely on this rule.
+- **Never update this file (`CLAUDE.md`) automatically.** Changes here always need Gary's approval.
 - **Always test in the live portal before declaring a task done.** For every task — code changes, template uploads, config changes, anything — open the portal in the browser, go through the actual workflow, and visually confirm the result works end-to-end. Checking code or XML alone is not sufficient.
 - **Exhaust all available tools before asking the user to do anything manually.** Try every browser tool, PowerShell command, COM automation, and file inspection approach available before asking Gary to perform a step. Gary is not a developer — manual workarounds should be a last resort, not a first response.
 
@@ -29,7 +31,7 @@ Internal staff portal for Property 101 Group (NZ-based Body Corporate and Incorp
 - `services/geminiService.ts` — Gemini AI integration
 
 ## Pages
-Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financial (On-charge Invoices), Reports, DocumentGenerator (HTML-based NOI letters), MeetingDocsTest (Document Preparation — .docx Docxtemplater), DisclosureGenerator (Disclosure & CPL), MeetingCalendar, ResponseLibrary, AdminPanel, Login
+Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financial (On-charge Invoices), Reports, DocumentGenerator (HTML-based NOI letters), MeetingDocsTest (Meeting Docs — .docx Docxtemplater), DisclosureGenerator (Disclosures), MeetingCalendar, ResponseLibrary, AdminPanel, Login
 
 ## Environment Variables
 - `GEMINI_API_KEY` must be in `.env.local` — never commit this file
@@ -54,9 +56,6 @@ Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financi
 - Roles: `admin`, `account_manager`, `support`, `accounts`
 - **Creating users:** Use Admin Panel → Users → Add Staff — creates both the Firebase Auth account and Firestore profile in one step. No Firebase console needed.
 - If "An account with this email already exists" error appears, the Firebase Auth account still exists — go to Firebase console → Authentication → Users and delete it first, then retry.
-
-## app.py
-Leftover from Google AI Studio scaffolding. Not used in production. Ignore it.
 
 ## Known Issues / Tech Debt
 - `BodyCorporate` type has duplicate fields (`insuranceValuer` vs `lastInsuranceValuer`) — needs cleanup

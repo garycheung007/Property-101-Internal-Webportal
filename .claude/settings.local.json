@@ -10,5 +10,19 @@
       "Bash(npx tsc *)",
       "Bash(node -e ' *)"
     ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-notes.cjs\"",
+            "timeout": 15,
+            "statusMessage": "Checking notes are up to date"
+          }
+        ]
+      }
+    ]
   }
 }
