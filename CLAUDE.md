@@ -5,6 +5,7 @@
 - **Before proposing any code change, read the Feature Registry** (`memory/feature_registry.md` in the auto-memory folder) and explicitly confirm which listed items the change affects. After the change is applied, re-read the relevant section and verify nothing was dropped.
 - **After any code change that adds or removes a feature, tab, field, button, or function, update the Feature Registry** (`memory/feature_registry.md`) to reflect the new state. Do this immediately after the change is applied, before reporting the task as complete.
 - **After any change, also update the project state note** (`memory/project_state.md`) with what changed and whether it is live. Template uploads and live data changes count too, for both this note and the Feature Registry. An automatic check (`.claude/hooks/check-notes.cjs`) catches code changes only, so template and data changes rely on this rule.
+- **Name every updated Word template with the date, then the version**, e.g. `S147-Template 2027-01-01 v4.docx`.
 - **Never update this file (`CLAUDE.md`) automatically.** Changes here always need Gary's approval.
 - **Always test in the live portal before declaring a task done.** For every task — code changes, template uploads, config changes, anything — open the portal in the browser, go through the actual workflow, and visually confirm the result works end-to-end. Checking code or XML alone is not sufficient.
 - **Exhaust all available tools before asking the user to do anything manually.** Try every browser tool, PowerShell command, COM automation, and file inspection approach available before asking Gary to perform a step. Gary is not a developer — manual workarounds should be a last resort, not a first response.
@@ -22,16 +23,27 @@ Internal staff portal for Property 101 Group (NZ-based Body Corporate and Incorp
 ## Key Files
 - `firebase.ts` — Firestore (`db`) and Auth (`auth`) exports
 - `contexts/AuthContext.tsx` — Firebase Auth login (signInWithEmailAndPassword)
-- `contexts/DataContext.tsx` — Firestore listeners + CRUD only (~280 lines)
+- `contexts/DataContext.tsx` — Firestore listeners + CRUD only
 - `contexts/ThemeContext.tsx` — dark/light theme
 - `constants/defaults.ts` — workflow steps, categories, checklist, BWOF message
-- `constants/defaultTemplates.ts` — all HTML document templates (NOI, response forms, s146, s147, CPL)
+- `constants/defaultTemplates.ts` — older HTML default templates, plus the conflict register; the live disclosures and meeting documents use the .docx templates
 - `utils/generateReminders.ts` — reminder generation logic
+- `utils/waterCharges.ts` — how each complex charges water, and the S147 metered charges sentence
+- `constants/permissions.ts` — permission list and default roles
 - `types.ts` — all TypeScript interfaces (BodyCorporate, Meeting, User, etc.)
 - `services/geminiService.ts` — Gemini AI integration
 
 ## Pages
-Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financial (On-charge Invoices), Reports, DocumentGenerator (HTML-based NOI letters), MeetingDocsTest (Meeting Docs — .docx Docxtemplater), DisclosureGenerator (Disclosures), MeetingCalendar, ResponseLibrary, AdminPanel, Login
+Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financial (On-charge Invoices), Reports, MeetingDocsTest (Meeting Docs — .docx Docxtemplater), DisclosureGenerator (Disclosures), MeetingCalendar, ResponseLibrary, NewBusiness, UserGuide, AdminPanel, Login
+
+`pages/DocumentGenerator.tsx` (old HTML-based NOI letters) still exists but has no menu link or route.
+
+## Word Templates
+- The .docx templates live only in Firestore (`templates_v2/{key}`), 750 KB limit. Replace them in Admin Panel → Templates. Do not use Firebase Storage for them: downloads are blocked from this PC's region.
+- S147 metered charges: the portal builds the whole sentence (`{{Metered_Charges_Statement}}`), so wording changes go in `utils/waterCharges.ts`, not the Word file.
+- It works out how water is charged from key words in the Water Rate Options (Admin Panel → Compliance): "on-charged", "utility agent", "own meter", "included in". Keep these words when rewording the options.
+- If a new template needs new portal code, publish the code first, have staff press F5, then upload the template.
+- Downloading a Word disclosure adds a permanent log entry on the complex. Use Preview for testing, or remove test entries afterwards.
 
 ## Environment Variables
 - `GEMINI_API_KEY` must be in `.env.local` — never commit this file
@@ -46,6 +58,7 @@ Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financi
 - Source code: https://github.com/garycheung007/Property-101-Internal-Webportal
 - Live site: https://property-101-internal-portal.web.app (Firebase Hosting)
 - Auto-deploys via GitHub Actions on every push to `main` (.github/workflows/deploy.yml)
+- Browsers can keep the old version for up to an hour after a deploy; pressing F5 loads the new one
 - Build command: `npm run build` → outputs to `dist/`
 - GitHub secrets required: `FIREBASE_TOKEN`, `GEMINI_API_KEY`
 
@@ -53,11 +66,10 @@ Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financi
 - Uses Firebase Auth `signInWithEmailAndPassword`
 - Username input is mapped to email: `username@prop101.co.nz` (or full email accepted)
 - After login, user profile (name, role, title) is fetched from Firestore `users` collection
-- Roles: `admin`, `account_manager`, `support`, `accounts`
+- Default roles: `admin`, `account_manager`, `support`, `accounts`. Custom roles and permissions are managed in Admin Panel → Roles; check access with `hasPermission()`, not role names
 - **Creating users:** Use Admin Panel → Users → Add Staff — creates both the Firebase Auth account and Firestore profile in one step. No Firebase console needed.
 - If "An account with this email already exists" error appears, the Firebase Auth account still exists — go to Firebase console → Authentication → Users and delete it first, then retry.
 
 ## Known Issues / Tech Debt
-- `BodyCorporate` type has duplicate fields (`insuranceValuer` vs `lastInsuranceValuer`) — needs cleanup
-- `headerImageUrl`, `footerImageUrl`, `paragraphSpacing` exist in SystemSettings and are used by DocumentGenerator but have no admin UI — must be set directly in Firestore
-- `getNextDocumentStatus()` in Dashboard.tsx uses hardcoded NOI/NOM day values instead of the configurable `MeetingDateSettings`
+- Dashboard: for Incorporated Societies, `getNextDocumentStatus()` still uses fixed 7 and 14 day gaps for NOI dates instead of the Admin Panel meeting date settings (Body Corporates use the settings)
+- Disclosure Preview shows raw `{{#Outstanding_Items}}` codes; the Word download is correct

@@ -893,7 +893,7 @@ const Dashboard: React.FC = () => {
               )}
             </div>
             </div>
-            <button onClick={() => navigate('/meeting-calendar')} className="text-[10px] text-pink-600 dark:text-pink-400 font-bold hover:underline flex-shrink-0">View all</button>
+            <button onClick={() => navigate('/calendar')} className="text-[10px] text-pink-600 dark:text-pink-400 font-bold hover:underline flex-shrink-0">View all</button>
           </div>
           <div className="overflow-y-auto flex-1 custom-scrollbar divide-y divide-slate-100 dark:divide-slate-800">
             {upcomingMeetings.length === 0 ? (
