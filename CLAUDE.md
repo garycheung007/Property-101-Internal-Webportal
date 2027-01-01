@@ -8,6 +8,7 @@
 - **Name every updated Word template with the date, then the version**, e.g. `S147-Template 2027-01-01 v4.docx`.
 - **Never update this file (`CLAUDE.md`) automatically.** Changes here always need Gary's approval.
 - **Always test in the live portal before declaring a task done.** For every task — code changes, template uploads, config changes, anything — open the portal in the browser, go through the actual workflow, and visually confirm the result works end-to-end. Checking code or XML alone is not sufficient.
+- **Never make Gary click Save during tests.** The built-in browser shows a save box for real downloads, so capture the Word file inside the page and read it there.
 - **Exhaust all available tools before asking the user to do anything manually.** Try every browser tool, PowerShell command, COM automation, and file inspection approach available before asking Gary to perform a step. Gary is not a developer — manual workarounds should be a last resort, not a first response.
 
 ## Project Overview
@@ -29,6 +30,7 @@ Internal staff portal for Property 101 Group (NZ-based Body Corporate and Incorp
 - `constants/defaultTemplates.ts` — older HTML default templates, plus the conflict register; the live disclosures and meeting documents use the .docx templates
 - `utils/generateReminders.ts` — reminder generation logic
 - `utils/waterCharges.ts` — how each complex charges water, and the S147 metered charges sentence
+- `utils/portalUpdated.ts` — spots when the portal was updated while a page was open, and the "press F5" message used by Preview and PDF
 - `constants/permissions.ts` — permission list and default roles
 - `types.ts` — all TypeScript interfaces (BodyCorporate, Meeting, User, etc.)
 - `services/geminiService.ts` — Gemini AI integration
@@ -42,6 +44,10 @@ Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financi
 - The .docx templates live only in Firestore (`templates_v2/{key}`), 750 KB limit. Replace them in Admin Panel → Templates. Do not use Firebase Storage for them: downloads are blocked from this PC's region.
 - S147 metered charges: the portal builds the whole sentence (`{{Metered_Charges_Statement}}`), so wording changes go in `utils/waterCharges.ts`, not the Word file.
 - It works out how water is charged from key words in the Water Rate Options (Admin Panel → Compliance): "on-charged", "utility agent", "own meter", "included in". Keep these words when rewording the options.
+- `{{Gst_Text}}` already starts with a space, so put it straight after the amount: `{{Unit_Levy}}{{Gst_Text}}`.
+- S146 shows a "Missing details will print as blanks" reminder but never stops the download; S147 holds the Word download until the metered charges are complete. If the S146 template gains a field from the complex, add it to that reminder (`s146Missing` in `DisclosureGenerator.tsx`).
+- Dates in documents use full month names (20 November 2026, not 20 Nov).
+- Remove yellow highlighting from merge fields before uploading a template; it shows in the finished document.
 - If a new template needs new portal code, publish the code first, have staff press F5, then upload the template.
 - Downloading a Word disclosure adds a permanent log entry on the complex. Use Preview for testing, or remove test entries afterwards.
 
