@@ -32,8 +32,8 @@ interface KeyDate {
 const TYPE_COLORS: Record<string, string> = {
   AGM:       'bg-pink-600 text-white',
   EGM:       'bg-violet-600 text-white',
-  SGM:       'bg-orange-500 text-white',
-  Committee: 'bg-sky-600 text-white',
+  SGM:       'bg-orange-700 text-white',
+  Committee: 'bg-sky-700 text-white',
 };
 const TYPE_DOT: Record<string, string> = {
   AGM:       'bg-pink-500',
@@ -165,7 +165,7 @@ const MeetingCalendar: React.FC = () => {
     <div className="max-w-7xl mx-auto space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold dark:text-white flex items-center gap-2"><Calendar size={22} className="text-pink-600" /> Meeting Calendar</h1>
+          <h1 className="text-2xl font-bold dark:text-white flex items-center gap-2"><Calendar size={22} className="text-pink-600 dark:text-pink-400" /> Meeting Calendar</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">All meetings across the portfolio</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -193,7 +193,7 @@ const MeetingCalendar: React.FC = () => {
               type="checkbox"
               checked={showKeyDates}
               onChange={e => setShowKeyDates(e.target.checked)}
-              className="rounded text-pink-600 focus:ring-pink-500 w-3.5 h-3.5"
+              className="rounded text-pink-600 dark:text-pink-400 focus:ring-pink-500 w-3.5 h-3.5"
             />
             <span className="text-sm dark:text-white whitespace-nowrap">Key Dates</span>
           </label>
@@ -217,7 +217,7 @@ const MeetingCalendar: React.FC = () => {
           {/* Day headers */}
           <div className="grid grid-cols-7 border-b dark:border-slate-800">
             {DAYS.map(d => (
-              <div key={d} className="py-2 text-center text-[11px] font-bold text-slate-400 uppercase tracking-wider">{d}</div>
+              <div key={d} className="py-2 text-center text-[12px] font-bold text-slate-500 dark:text-slate-400">{d}</div>
             ))}
           </div>
 
@@ -242,7 +242,7 @@ const MeetingCalendar: React.FC = () => {
                       <button
                         key={j}
                         onClick={() => navigate(`/complexes?id=${m.bcId}&tab=meetings`)}
-                        className={`w-full text-left text-[10px] font-bold px-1.5 py-0.5 rounded truncate leading-tight ${m.isOverdue ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-400' : TYPE_COLORS[m.meeting.type] || 'bg-slate-200 text-slate-700'}`}
+                        className={`w-full text-left text-[12px] font-bold px-1.5 py-0.5 rounded truncate leading-tight ${m.isOverdue ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-400' : TYPE_COLORS[m.meeting.type] || 'bg-slate-200 dark:bg-slate-800 text-slate-700'}`}
                         title={`${m.meeting.type} — ${m.bcName}`}
                       >
                         {m.meeting.type} {m.bcName}
@@ -252,14 +252,14 @@ const MeetingCalendar: React.FC = () => {
                       <button
                         key={`kd-${j}`}
                         onClick={() => navigate(`/complexes?id=${kd.bcId}&tab=meetings`)}
-                        className={`w-full text-left text-[10px] font-semibold py-0.5 rounded-r truncate leading-tight ${KEY_DATE_STYLES[kd.type]}`}
+                        className={`w-full text-left text-[12px] font-semibold py-0.5 rounded-r truncate leading-tight ${KEY_DATE_STYLES[kd.type]}`}
                         title={`${kd.label} — ${kd.bcName}`}
                       >
                         {kd.label} · {kd.bcName}
                       </button>
                     ))}
                     {totalExtra > 0 && (
-                      <p className="text-[9px] text-slate-400 px-1">+{totalExtra} more</p>
+                      <p className="text-[12px] text-slate-500 dark:text-slate-400 px-1">+{totalExtra} more</p>
                     )}
                   </div>
                 </div>
@@ -271,11 +271,11 @@ const MeetingCalendar: React.FC = () => {
         {/* Upcoming list */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
           <div className="px-5 py-4 border-b dark:border-slate-800">
-            <h3 className="text-sm font-bold uppercase tracking-widest dark:text-white">Upcoming Meetings</h3>
+            <h3 className="text-sm font-bold dark:text-white">Upcoming Meetings</h3>
           </div>
           {upcomingAll.length === 0 ? (
             <div className="flex-1 flex items-center justify-center p-8 text-center">
-              <p className="text-sm text-slate-400">No upcoming meetings match the current filter.</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">No upcoming meetings match the current filter.</p>
             </div>
           ) : (
             <div className="divide-y dark:divide-slate-800 flex-1 overflow-y-auto">
@@ -288,18 +288,18 @@ const MeetingCalendar: React.FC = () => {
                     className="w-full text-left px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                   >
                     <div className="flex items-start gap-3">
-                      <span className={`mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded flex-shrink-0 ${TYPE_COLORS[m.meeting.type] || 'bg-slate-200 text-slate-700'}`}>
+                      <span className={`mt-0.5 text-[12px] font-bold px-2 py-0.5 rounded flex-shrink-0 ${TYPE_COLORS[m.meeting.type] || 'bg-slate-200 dark:bg-slate-800 text-slate-700'}`}>
                         {m.meeting.type}
                       </span>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-bold dark:text-white truncate">{m.bcName}</p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
+                        <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">
                           {m.date.toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' })}
                           {m.meeting.time ? ` · ${m.meeting.time}` : ''}
                         </p>
-                        <p className="text-[11px] text-slate-400 truncate">{m.managerName}</p>
+                        <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate">{m.managerName}</p>
                       </div>
-                      <span className={`text-[10px] font-bold flex-shrink-0 ${daysUntil <= 7 ? 'text-red-500' : daysUntil <= 30 ? 'text-amber-500' : 'text-slate-400'}`}>
+                      <span className={`text-[12px] font-bold flex-shrink-0 ${daysUntil <= 7 ? 'text-red-600 dark:text-red-400' : daysUntil <= 30 ? 'text-amber-700 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}`}>
                         {daysUntil === 0 ? 'Today' : daysUntil === 1 ? '1 day' : `${daysUntil}d`}
                       </span>
                     </div>
@@ -311,17 +311,17 @@ const MeetingCalendar: React.FC = () => {
           {/* Legend */}
           <div className="px-5 py-3 border-t dark:border-slate-800 flex items-center gap-3 flex-wrap">
             {Object.entries(TYPE_DOT).map(([type, dot]) => (
-              <span key={type} className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+              <span key={type} className="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400">
                 <span className={`w-2 h-2 rounded-full ${dot}`} />
                 {type}
               </span>
             ))}
-            <span className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400">
               <span className="w-2 h-2 rounded-full bg-red-400" />
               Overdue
             </span>
             {showKeyDates && KEY_DATE_LEGEND.map(({ type, label, color }) => (
-              <span key={type} className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+              <span key={type} className="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400">
                 <span className={`w-0.5 h-3 rounded-sm ${color}`} />
                 {label}
               </span>

@@ -21,6 +21,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import FieldHint from '../components/FieldHint';
 import { useToast } from '../contexts/ToastContext';
 import { parseDate, localToday, daysBetween } from '../utils/dates';
+import { useDialog } from '../contexts/DialogContext';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1', '#ec4899'];
 
@@ -91,25 +92,25 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
             <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-md shadow-2xl border dark:border-slate-800 flex flex-col overflow-hidden max-h-[90vh]">
-                <div className="p-4 border-b dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950 flex-shrink-0"><h3 className="font-bold text-xs uppercase tracking-widest dark:text-white">{user ? 'Edit Staff Profile' : 'New Staff Member'}</h3><button onClick={onClose} aria-label="Close" className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full transition-colors"><X size={18}/></button></div>
+                <div className="p-4 border-b dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950 flex-shrink-0"><h3 className="font-bold text-xs dark:text-white">{user ? 'Edit Staff Profile' : 'New Staff Member'}</h3><button onClick={onClose} aria-label="Close" className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full transition-colors"><X size={18}/></button></div>
                 <div className="p-6 space-y-4 overflow-y-auto">
-                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Full Name</label><input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.name || ''} onChange={e => setForm({...form, name: e.target.value})} /></div>
-                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Job Title</label><input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" placeholder="e.g. Portfolio Manager" value={form.title || ''} onChange={e => setForm({...form, title: e.target.value})} /></div>
-                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Phone</label><input type="tel" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.phone || ''} onChange={e => setForm({...form, phone: e.target.value})} /></div>
+                    <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Full Name</label><input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.name || ''} onChange={e => setForm({...form, name: e.target.value})} /></div>
+                    <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Job Title</label><input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" placeholder="e.g. Portfolio Manager" value={form.title || ''} onChange={e => setForm({...form, title: e.target.value})} /></div>
+                    <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Phone</label><input type="tel" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.phone || ''} onChange={e => setForm({...form, phone: e.target.value})} /></div>
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Email</label>
+                        <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Email</label>
                         {isCreating
                             ? <input type="email" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.email || ''} onChange={e => setForm({...form, email: e.target.value})} />
                             : <div className="w-full border dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-sm text-slate-500 dark:text-slate-400 cursor-default select-all">{form.email}</div>
                         }
-                        {!isCreating && <p className="text-[10px] text-slate-400 mt-1">Email cannot be changed here — use Firebase Console → Authentication to update login email.</p>}
+                        {!isCreating && <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">Email cannot be changed here — use Firebase Console → Authentication to update login email.</p>}
                     </div>
                     {!isCreating && (
                         <div className="border dark:border-slate-700 rounded-xl p-4 bg-slate-50 dark:bg-slate-800/50">
                             <div className="flex items-center justify-between gap-3">
                                 <div className="min-w-0">
-                                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Password Reset</p>
-                                    <p className="text-[10px] text-slate-400 mt-0.5 truncate">Sends a reset link to <span className="font-medium">{form.email}</span></p>
+                                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Password Reset</p>
+                                    <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Sends a reset link to <span className="font-medium">{form.email}</span></p>
                                 </div>
                                 <button type="button" onClick={handleSendReset} disabled={isSendingReset || resetSent} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border dark:border-slate-600 rounded-lg hover:border-pink-500 hover:text-pink-600 dark:text-slate-300 transition-colors disabled:opacity-50 flex-shrink-0">
                                     {isSendingReset ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
@@ -117,25 +118,25 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
                                 </button>
                             </div>
                             {resetError && <p className="text-xs text-red-600 dark:text-red-400 mt-2">{resetError}</p>}
-                            {resetSent && <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-2">Reset link sent — check their inbox.</p>}
+                            {resetSent && <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-2">Reset link sent — check their inbox.</p>}
                         </div>
                     )}
-                    <div><label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Role</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white dark:bg-slate-800" value={form.role || defaultRole} onChange={e => setForm({...form, role: e.target.value as any, supportedManagerName: undefined})}>{rolesLoaded ? roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>) : <option value={form.role || ''}>{form.role || 'Loading...'}</option>}</select></div>
+                    <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Role</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white dark:bg-slate-800" value={form.role || defaultRole} onChange={e => setForm({...form, role: e.target.value as any, supportedManagerName: undefined})}>{rolesLoaded ? roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>) : <option value={form.role || ''}>{form.role || 'Loading...'}</option>}</select></div>
                     {rolesLoaded && (() => { const selectedRole = roles.find(r => r.id === form.role); return !selectedRole?.isManager; })() && (
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Assigned Manager</label>
+                            <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Assigned Manager</label>
                             <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white dark:bg-slate-800" value={form.supportedManagerName || ''} onChange={e => setForm({...form, supportedManagerName: e.target.value || undefined})}>
                                 <option value="">— Not assigned —</option>
                                 {managers.map(m => <option key={m.id} value={m.name}>{m.name}</option>)}
                             </select>
-                            <p className="text-[10px] text-slate-400 mt-1">Staff will default to this manager's portfolio filter when they log in.</p>
+                            <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">Staff will default to this manager's portfolio filter when they log in.</p>
                         </div>
                     )}
                     {rolesLoaded && (() => { const selectedRole = roles.find(r => r.id === form.role); return selectedRole?.isManager; })() && (
                         <div className="flex items-center justify-between py-1">
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Email Digest</label>
-                                <p className="text-[10px] text-slate-400 mt-0.5">Receive daily summary of high-priority alerts</p>
+                                <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block">Email Digest</label>
+                                <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">Receive daily summary of high-priority alerts</p>
                             </div>
                             <button type="button" onClick={() => setForm({...form, emailDigestEnabled: !form.emailDigestEnabled})} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 ${form.emailDigestEnabled ? 'bg-pink-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
                                 <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${form.emailDigestEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
@@ -144,13 +145,13 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
                     )}
                     {isCreating && (
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Password</label>
+                            <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Password</label>
                             <input type="password" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={password} onChange={e => { setPassword(e.target.value); setAuthError(''); }} placeholder="Minimum 6 characters" />
                             {authError && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400 font-medium">{authError}</p>}
                         </div>
                     )}
                     <div className="pt-2 border-t dark:border-slate-800">
-                        <label className="text-[10px] font-bold text-pink-600 uppercase block mb-2">Electronic Signature</label>
+                        <label className="text-[12px] font-bold text-pink-600 dark:text-pink-400 block mb-2">Electronic Signature</label>
                         <div className="flex flex-col gap-3">
                             {form.signatureUrl && (
                                 <div className="relative bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border flex justify-center">
@@ -158,10 +159,10 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
                                     <button type="button" onClick={() => setForm({...form, signatureUrl: undefined})} className="absolute top-2 right-2 p-1 bg-white dark:bg-slate-800 border dark:border-slate-700 rounded-full hover:text-red-500 transition-colors" title="Remove signature"><X size={12} /></button>
                                 </div>
                             )}
-                            <label className="flex items-center justify-center gap-2 w-full p-3 border-2 border-dashed rounded-xl cursor-pointer hover:border-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/10 transition-all"><Upload size={16} className="text-slate-400" /><span className="text-xs font-bold text-slate-500 uppercase">Upload Signature</span><input type="file" className="hidden" accept="image/*" onChange={handleFileChange} /></label>
+                            <label className="flex items-center justify-center gap-2 w-full p-3 border-2 border-dashed rounded-xl cursor-pointer hover:border-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/10 transition-all"><Upload size={16} className="text-slate-500 dark:text-slate-400" /><span className="text-xs font-bold text-slate-500 dark:text-slate-400">Upload Signature</span><input type="file" className="hidden" accept="image/*" onChange={handleFileChange} /></label>
                         </div>
                     </div>
-                    <button onClick={handleSave} disabled={isSaving || !form.name || !form.email || (isCreating && !password)} className="w-full bg-pink-600 hover:bg-pink-700 text-white py-4 rounded-2xl font-bold uppercase text-xs shadow-lg flex items-center justify-center gap-2 disabled:opacity-50">{isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}{user ? 'Update Profile' : 'Create Staff Member'}</button>
+                    <button onClick={handleSave} disabled={isSaving || !form.name || !form.email || (isCreating && !password)} className="w-full bg-pink-600 hover:bg-pink-700 text-white py-4 rounded-2xl font-bold text-xs shadow-lg flex items-center justify-center gap-2 disabled:opacity-50">{isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}{user ? 'Update Profile' : 'Create Staff Member'}</button>
                 </div>
             </div>
         </div>
@@ -303,14 +304,14 @@ const InsuranceExpiryRow: React.FC<{ bc: BodyCorporate; onSave: (bc: BodyCorpora
     return (
         <div className="px-6 py-3 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
             <div className="flex items-center gap-4">
-                <div className="w-24 font-mono text-xs text-slate-400 shrink-0">{bc.bcNumber}</div>
+                <div className="w-24 font-mono text-xs text-slate-500 dark:text-slate-400 shrink-0">{bc.bcNumber}</div>
                 <div className="flex-1 text-sm font-medium text-slate-800 dark:text-white truncate min-w-0">{bc.name}</div>
                 <div className="flex items-center gap-2 shrink-0">
                     {!isDirty && value && (
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                            isExpired ? 'bg-red-100 text-red-600 dark:bg-red-950/30 dark:text-red-400' :
-                            isSoon ? 'bg-amber-100 text-amber-600 dark:bg-amber-950/30 dark:text-amber-400' :
-                            'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400'
+                        <span className={`text-[12px] font-bold px-2 py-0.5 rounded-full ${
+                            isExpired ? 'bg-red-100 text-red-700 dark:bg-red-950/30 dark:text-red-400' :
+                            isSoon ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400' :
+                            'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
                         }`}>
                             {isExpired ? 'Expired' : isSoon ? 'Expiring soon' : 'Active'}
                         </span>
@@ -332,14 +333,14 @@ const InsuranceExpiryRow: React.FC<{ bc: BodyCorporate; onSave: (bc: BodyCorpora
                         </button>
                     )}
                     {saved && !isDirty && (
-                        <span className="text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-1">
+                        <span className="text-emerald-700 dark:text-emerald-400 text-xs font-bold flex items-center gap-1">
                             <CheckCircle2 size={12} /> Saved
                         </span>
                     )}
                 </div>
             </div>
             {saveError && (
-                <p className="mt-1.5 ml-28 text-[11px] text-red-600 dark:text-red-400 font-medium">{saveError}</p>
+                <p className="mt-1.5 ml-28 text-[12px] text-red-600 dark:text-red-400 font-medium">{saveError}</p>
             )}
         </div>
     );
@@ -390,6 +391,7 @@ const AdminPanel: React.FC = () => {
     } = useData();
 
     const { showToast } = useToast();
+    const { confirm } = useDialog();
     const [activeTab, setActiveTab] = useState<'properties' | 'contractors' | 'users' | 'roles' | 'settings' | 'meetings' | 'templates' | 'diagnostics' | 'data'>('properties');
     const [templateSubTab, setTemplateSubTab] = useState<'bc' | 'isoc' | 'disclosure' | 'conflict' | 'invoicePricing' | 'emailTemplates'>('bc');
     const [searchTerm, setSearchTerm] = useState('');
@@ -619,17 +621,17 @@ const AdminPanel: React.FC = () => {
             <div key={key} className="bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
                 <div className="flex items-start gap-3">
                     <div className="flex-1 min-w-0">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{label}</p>
+                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">{label}</p>
                         {tpl ? (
                             <>
                                 <div className="flex items-center gap-1.5 mt-1">
-                                    <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                                    <CheckCircle2 size={13} className="text-emerald-700 dark:text-emerald-400 shrink-0" />
                                     <p className="text-sm text-slate-700 dark:text-slate-300 truncate">{tpl.name}</p>
                                 </div>
-                                <p className="text-[10px] text-slate-400 mt-0.5">Uploaded {new Date(tpl.uploadedAt).toLocaleDateString('en-NZ')}</p>
+                                <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">Uploaded {new Date(tpl.uploadedAt).toLocaleDateString('en-NZ')}</p>
                             </>
                         ) : (
-                            <p className="text-sm text-slate-400 italic mt-1">No template uploaded</p>
+                            <p className="text-sm text-slate-500 dark:text-slate-400 italic mt-1">No template uploaded</p>
                         )}
                     </div>
                     <>
@@ -772,7 +774,7 @@ const AdminPanel: React.FC = () => {
             toUpdate.length > 0 ? `update ${toUpdate.length} complex${toUpdate.length !== 1 ? 'es' : ''}` : '',
             toCreate.length > 0 ? `create ${toCreate.length} new complex${toCreate.length !== 1 ? 'es' : ''}` : '',
         ].filter(Boolean).join(' and ');
-        if (!window.confirm(`This will ${msg}. Continue?`)) return;
+        if (!await confirm({ title: 'Import this file?', message: `This will ${msg}.`, confirmLabel: 'Import' })) return;
         setCsvImporting(true);
         try {
             if (toUpdate.length > 0) await bulkUpdateComplexes(toUpdate.map(row => ({ id: row.id, ...row.updates })));
@@ -868,7 +870,7 @@ const AdminPanel: React.FC = () => {
 
     const handleConfirmJsonRestore = async () => {
         if (!jsonParsed) return;
-        if (!window.confirm('Restore from backup? This will merge backup data into Firestore, overwriting matching records. This cannot be undone.')) return;
+        if (!await confirm({ title: 'Restore from backup?', message: 'Records in the backup will replace the matching records in the portal. This cannot be undone.', confirmLabel: 'Restore', danger: true })) return;
         setJsonRestoring(true);
         try {
             await restoreData(jsonParsed);
@@ -949,7 +951,7 @@ const AdminPanel: React.FC = () => {
                     <button
                         key={tab.id}
                         onClick={() => { setActiveTab(tab.id as any); setSearchTerm(''); }}
-                        className={`px-4 py-4 text-xs font-bold transition-colors border-b-2 uppercase tracking-widest flex items-center gap-2 flex-shrink-0 ${activeTab === tab.id ? 'border-pink-600 text-pink-600' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 border-transparent'}`}
+                        className={`px-4 py-4 text-xs font-bold transition-colors border-b-2 flex items-center gap-2 flex-shrink-0 ${activeTab === tab.id ? 'border-pink-600 text-pink-600 dark:text-pink-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 border-transparent'}`}
                     >
                         {tab.icon}{tab.label}
                     </button>
@@ -962,13 +964,13 @@ const AdminPanel: React.FC = () => {
                         <div className="space-y-4">
                             <div className="flex justify-between items-center">
                                 <div className="relative w-full max-w-md">
-                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={16} />
                                     <input type="text" placeholder="Filter property database..." className="w-full pl-10 pr-4 py-2 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
                                 </div>
                             </div>
                             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 overflow-hidden">
                                 <table className="w-full text-left text-sm">
-                                    <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase font-bold text-slate-500">
+                                    <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs font-bold text-slate-500 dark:text-slate-400">
                                         <tr>
                                             <th className="px-6 py-4">ID / BC Number</th>
                                             <th className="px-6 py-4">Name</th>
@@ -984,7 +986,7 @@ const AdminPanel: React.FC = () => {
                                                 <td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{bc.name}</td>
                                                 <td className="px-6 py-4">{bc.managerName}</td>
                                                 <td className="px-6 py-4">
-                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-widest ${bc.isArchived ? 'bg-slate-100 text-slate-500' : 'bg-emerald-50 text-emerald-600'}`}>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[12px] font-bold ${bc.isArchived ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400'}`}>
                                                         {bc.isArchived ? 'Archived' : 'Active'}
                                                     </span>
                                                 </td>
@@ -1005,13 +1007,13 @@ const AdminPanel: React.FC = () => {
                             </div>
 
                             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 p-6 space-y-4">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                    <Users size={16} className="text-pink-600" /> Bulk Manager Reassignment
+                                <h2 className="text-sm font-bold flex items-center gap-2">
+                                    <Users size={16} className="text-pink-600 dark:text-pink-400" /> Bulk Manager Reassignment
                                 </h2>
-                                <p className="text-xs text-slate-500">Move all active complexes from one manager to another in a single operation.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Move all active complexes from one manager to another in a single operation.</p>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">From Manager</label>
+                                        <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">From Manager</label>
                                         <select value={bulkFrom} onChange={e => { setBulkFrom(e.target.value); setBulkConfirm(false); setBulkResult(''); }}
                                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm">
                                             <option value="">Select source manager</option>
@@ -1019,7 +1021,7 @@ const AdminPanel: React.FC = () => {
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">To Manager</label>
+                                        <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">To Manager</label>
                                         <select value={bulkTo} onChange={e => { setBulkTo(e.target.value); setBulkConfirm(false); setBulkResult(''); }}
                                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm" disabled={!bulkFrom}>
                                             <option value="">Select destination manager</option>
@@ -1032,16 +1034,16 @@ const AdminPanel: React.FC = () => {
                                     return count > 0 ? (
                                         <p className="text-xs text-slate-600 dark:text-slate-300">This will reassign <strong>{count}</strong> active complex{count !== 1 ? 'es' : ''} from <strong>{bulkFrom}</strong> to <strong>{bulkTo}</strong>.</p>
                                     ) : (
-                                        <p className="text-xs text-amber-600 dark:text-amber-400">No active complexes assigned to {bulkFrom}.</p>
+                                        <p className="text-xs text-amber-700 dark:text-amber-400">No active complexes assigned to {bulkFrom}.</p>
                                     );
                                 })()}
                                 {bulkFrom && bulkTo && complexes.filter(c => !c.isArchived && c.managerName === bulkFrom).length > 0 && (
                                     <label className="flex items-center gap-2 cursor-pointer">
-                                        <input type="checkbox" checked={bulkConfirm} onChange={e => setBulkConfirm(e.target.checked)} className="rounded text-pink-600" />
+                                        <input type="checkbox" checked={bulkConfirm} onChange={e => setBulkConfirm(e.target.checked)} className="rounded text-pink-600 dark:text-pink-400" />
                                         <span className="text-xs text-slate-600 dark:text-slate-300">I confirm this bulk update</span>
                                     </label>
                                 )}
-                                {bulkResult && <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5"><CheckCircle2 size={14} /> {bulkResult}</p>}
+                                {bulkResult && <p className="text-xs text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5"><CheckCircle2 size={14} /> {bulkResult}</p>}
                                 <div className="flex justify-end">
                                     <button onClick={handleBulkReassign}
                                         disabled={!bulkFrom || !bulkTo || !bulkConfirm || bulkLoading || complexes.filter(c => !c.isArchived && c.managerName === bulkFrom).length === 0}
@@ -1054,9 +1056,9 @@ const AdminPanel: React.FC = () => {
 
                             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 overflow-hidden">
                                 <div className="px-6 py-4 border-b dark:border-slate-800 flex items-center gap-2">
-                                    <ShieldCheck size={16} className="text-pink-600" />
-                                    <h2 className="text-sm font-bold uppercase tracking-widest text-slate-700 dark:text-white">Insurance Expiry Dates</h2>
-                                    <span className="ml-auto text-[10px] text-slate-400">Active complexes · sorted soonest first</span>
+                                    <ShieldCheck size={16} className="text-pink-600 dark:text-pink-400" />
+                                    <h2 className="text-sm font-bold text-slate-700 dark:text-white">Insurance Expiry Dates</h2>
+                                    <span className="ml-auto text-[12px] text-slate-500 dark:text-slate-400">Active complexes · sorted soonest first</span>
                                 </div>
                                 <div className="divide-y dark:divide-slate-800">
                                     {[...filteredComplexes]
@@ -1074,10 +1076,10 @@ const AdminPanel: React.FC = () => {
                     {activeTab === 'contractors' && (
                         <div className="max-w-lg">
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-6">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                    <LayoutGrid size={18} className="text-pink-600" /> Contractor Categories
+                                <h2 className="text-sm font-bold flex items-center gap-2">
+                                    <LayoutGrid size={18} className="text-pink-600 dark:text-pink-400" /> Contractor Categories
                                 </h2>
-                                <p className="text-xs text-slate-500">Configure the company types available in the contractor directory.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Configure the company types available in the contractor directory.</p>
                                 
                                 <div className="space-y-2">
                                     {localCategories.map((cat, idx) => (
@@ -1094,7 +1096,7 @@ const AdminPanel: React.FC = () => {
                                             />
                                             <button 
                                                 onClick={() => setLocalCategories(localCategories.filter((_, i) => i !== idx))}
-                                                className="p-2 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                                                className="p-2 text-slate-500 dark:text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
                                             >
                                                 <Trash2 size={16} />
                                             </button>
@@ -1102,7 +1104,7 @@ const AdminPanel: React.FC = () => {
                                     ))}
                                     <button
                                         onClick={() => setLocalCategories([...localCategories, ''])}
-                                        className="w-full flex items-center justify-center gap-2 p-2 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg text-slate-400 hover:text-pink-600 hover:border-pink-300 transition-all text-sm font-bold uppercase"
+                                        className="w-full flex items-center justify-center gap-2 p-2 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg text-slate-500 dark:text-slate-400 hover:text-pink-600 hover:border-pink-300 transition-all text-sm font-bold"
                                     >
                                         <Plus size={16} /> Add New Category
                                     </button>
@@ -1117,10 +1119,10 @@ const AdminPanel: React.FC = () => {
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
-                                        <Bell size={18} className="text-pink-600" />
+                                        <Bell size={18} className="text-pink-600 dark:text-pink-400" />
                                         <div>
-                                            <h2 className="text-sm font-bold uppercase tracking-widest dark:text-white">Daily Email Digest</h2>
-                                            <p className="text-xs text-slate-400 mt-1">When enabled, a daily summary of high-priority alerts is sent to each account manager. Requires the Cloud Function to be deployed separately.</p>
+                                            <h2 className="text-sm font-bold dark:text-white">Daily Email Digest</h2>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">When enabled, a daily summary of high-priority alerts is sent to each account manager. Requires the Cloud Function to be deployed separately.</p>
                                         </div>
                                     </div>
                                     <button
@@ -1132,13 +1134,13 @@ const AdminPanel: React.FC = () => {
                                 </div>
                             </div>
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-6">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                    <ShieldCheck size={18} className="text-pink-600" /> Insurance Configuration
+                                <h2 className="text-sm font-bold flex items-center gap-2">
+                                    <ShieldCheck size={18} className="text-pink-600 dark:text-pink-400" /> Insurance Configuration
                                 </h2>
                                 
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                     <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Valuation Validity (Years)</label>
+                                        <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Valuation Validity (Years)</label>
                                         <input 
                                             type="number" 
                                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm"
@@ -1149,7 +1151,7 @@ const AdminPanel: React.FC = () => {
                                 </div>
 
                                 <div className="space-y-4">
-                                    <h3 className="text-xs font-bold uppercase text-slate-400 tracking-widest">Global Renewal Workflow</h3>
+                                    <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400">Global Renewal Workflow</h3>
                                     <div className="space-y-2">
                                         {localInsurance.workflowSteps.map((step, idx) => (
                                             <div key={step.id || idx}
@@ -1169,7 +1171,7 @@ const AdminPanel: React.FC = () => {
                                                 onDragEnd={() => setWorkflowDrag(null)}
                                                 className={`flex items-center gap-2 p-4 bg-slate-50 dark:bg-slate-800 rounded-xl border dark:border-slate-700 transition-all ${workflowDrag?.fromIdx === idx ? 'opacity-40' : ''} ${workflowDrag?.overIdx === idx && workflowDrag.fromIdx !== idx ? 'border-pink-400 ring-1 ring-pink-300' : ''}`}
                                             >
-                                            <span className="cursor-grab text-slate-300 dark:text-slate-600 hover:text-slate-400 shrink-0 active:cursor-grabbing"><GripVertical size={16} /></span>
+                                            <span className="cursor-grab text-slate-500 dark:text-slate-400 hover:text-slate-400 shrink-0 active:cursor-grabbing"><GripVertical size={16} /></span>
                                             <div className="flex-1 grid grid-cols-12 gap-3 items-center">
                                                 <div className="col-span-4">
                                                     <input 
@@ -1211,7 +1213,7 @@ const AdminPanel: React.FC = () => {
                                                     </select>
                                                 </div>
                                                 <div className="col-span-3 flex gap-2 justify-center">
-                                                    <label className="flex items-center gap-2 text-[10px] font-bold cursor-pointer">
+                                                    <label className="flex items-center gap-2 text-[12px] font-bold cursor-pointer">
                                                         <input 
                                                             type="checkbox" 
                                                             checked={step.isBcOnly}
@@ -1223,7 +1225,7 @@ const AdminPanel: React.FC = () => {
                                                         />
                                                         BC ONLY
                                                     </label>
-                                                    <label className="flex items-center gap-2 text-[10px] font-bold cursor-pointer">
+                                                    <label className="flex items-center gap-2 text-[12px] font-bold cursor-pointer">
                                                         <input 
                                                             type="checkbox" 
                                                             checked={step.isValuationCheck}
@@ -1242,7 +1244,7 @@ const AdminPanel: React.FC = () => {
                                                             const next = localInsurance.workflowSteps.filter((_, i) => i !== idx);
                                                             setLocalInsurance({...localInsurance, workflowSteps: next});
                                                         }}
-                                                        className="p-2 text-slate-400 hover:text-red-500 transition-colors"
+                                                        className="p-2 text-slate-500 dark:text-slate-400 hover:text-red-500 transition-colors"
                                                     >
                                                         <Trash2 size={16} />
                                                     </button>
@@ -1255,7 +1257,7 @@ const AdminPanel: React.FC = () => {
                                                 const newStep: WorkflowStepConfig = { id: `wf_${Date.now()}`, label: 'New Step', offsetDays: 30, type: 'prior' };
                                                 setLocalInsurance({...localInsurance, workflowSteps: [...localInsurance.workflowSteps, newStep]});
                                             }}
-                                            className="w-full py-3 border-2 border-dashed rounded-xl text-slate-400 hover:text-pink-600 transition-all font-bold uppercase text-xs"
+                                            className="w-full py-3 border-2 border-dashed rounded-xl text-slate-500 dark:text-slate-400 hover:text-pink-600 transition-all font-bold text-xs"
                                         >
                                             <Plus size={16} className="inline mr-1" /> Add Workflow Step
                                         </button>
@@ -1263,13 +1265,13 @@ const AdminPanel: React.FC = () => {
                                 </div>
                             </div>
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-6">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                    <FileSignature size={18} className="text-pink-600" /> Disclosure Closing Paragraphs
+                                <h2 className="text-sm font-bold flex items-center gap-2">
+                                    <FileSignature size={18} className="text-pink-600 dark:text-pink-400" /> Disclosure Closing Paragraphs
                                 </h2>
-                                <p className="text-xs text-slate-400">These paragraphs appear at the end of the S146 cover letter. Select which one to use per-property in the complex's Disclosure tab.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">These paragraphs appear at the end of the S146 cover letter. Select which one to use per-property in the complex's Disclosure tab.</p>
                                 <div className="space-y-4">
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Standard (No Remediation)</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Standard (No Remediation)</label>
                                         <textarea
                                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm resize-none outline-none focus:ring-2 focus:ring-pink-500"
                                             rows={4}
@@ -1278,7 +1280,7 @@ const AdminPanel: React.FC = () => {
                                         />
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Remediation Works Applies</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Remediation Works Applies</label>
                                         <textarea
                                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm resize-none outline-none focus:ring-2 focus:ring-pink-500"
                                             rows={4}
@@ -1290,10 +1292,10 @@ const AdminPanel: React.FC = () => {
                             </div>
 
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-6">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                    <Droplets size={18} className="text-pink-600" /> Water Rate Options
+                                <h2 className="text-sm font-bold flex items-center gap-2">
+                                    <Droplets size={18} className="text-pink-600 dark:text-pink-400" /> Water Rate Options
                                 </h2>
-                                <p className="text-xs text-slate-400">Configure the water rate descriptions available for each complex. Complexes with no selection show as "Not set". Keep the words "on-charged", "utility agent", "own meter" or "included in" in the wording, because the S147 uses them to tell how water is charged.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Configure the water rate descriptions available for each complex. Complexes with no selection show as "Not set". Keep the words "on-charged", "utility agent", "own meter" or "included in" in the wording, because the S147 uses them to tell how water is charged.</p>
                                 <div className="space-y-2">
                                     {localWaterRateOptions.map((opt, idx) => (
                                         <div key={idx} className="flex items-center gap-2 group">
@@ -1310,7 +1312,7 @@ const AdminPanel: React.FC = () => {
                                             {idx > 0 && (
                                                 <button
                                                     onClick={() => setLocalWaterRateOptions(localWaterRateOptions.filter((_, i) => i !== idx))}
-                                                    className="p-2 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                                                    className="p-2 text-slate-500 dark:text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
                                                 >
                                                     <Trash2 size={16} />
                                                 </button>
@@ -1319,7 +1321,7 @@ const AdminPanel: React.FC = () => {
                                     ))}
                                     <button
                                         onClick={() => setLocalWaterRateOptions([...localWaterRateOptions, ''])}
-                                        className="w-full flex items-center justify-center gap-2 p-2 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg text-slate-400 hover:text-pink-600 hover:border-pink-300 transition-all text-sm font-bold uppercase"
+                                        className="w-full flex items-center justify-center gap-2 p-2 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg text-slate-500 dark:text-slate-400 hover:text-pink-600 hover:border-pink-300 transition-all text-sm font-bold"
                                     >
                                         <Plus size={16} /> Add Option
                                     </button>
@@ -1327,13 +1329,13 @@ const AdminPanel: React.FC = () => {
                             </div>
 
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-6">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2 dark:text-white">
-                                    <FileText size={18} className="text-pink-600" /> Document Generator Settings
+                                <h2 className="text-sm font-bold flex items-center gap-2 dark:text-white">
+                                    <FileText size={18} className="text-pink-600 dark:text-pink-400" /> Document Generator Settings
                                 </h2>
-                                <p className="text-xs text-slate-400 -mt-4">These settings control the header image, footer image, and line spacing in generated NOI letters.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 -mt-4">These settings control the header image, footer image, and line spacing in generated NOI letters.</p>
                                 <div className="space-y-4">
                                     <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Header Image</label>
+                                        <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Header Image</label>
                                         <div className="flex gap-2 items-center">
                                             <input
                                                 type="text"
@@ -1356,7 +1358,7 @@ const AdminPanel: React.FC = () => {
                                         {localHeaderImageUrl && <img src={localHeaderImageUrl} alt="Header preview" className="mt-2 h-16 object-contain rounded-lg border dark:border-slate-700" />}
                                     </div>
                                     <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Footer Image</label>
+                                        <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Footer Image</label>
                                         <div className="flex gap-2 items-center">
                                             <input
                                                 type="text"
@@ -1379,7 +1381,7 @@ const AdminPanel: React.FC = () => {
                                         {localFooterImageUrl && <img src={localFooterImageUrl} alt="Footer preview" className="mt-2 h-16 object-contain rounded-lg border dark:border-slate-700" />}
                                     </div>
                                     <div className="space-y-1 max-w-xs">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Paragraph Spacing (em)</label>
+                                        <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Paragraph Spacing (em)</label>
                                         <input
                                             type="number"
                                             step="0.1"
@@ -1393,7 +1395,7 @@ const AdminPanel: React.FC = () => {
                             </div>
 
                             <div className="sticky bottom-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-t dark:border-slate-800 py-4 flex justify-end gap-3 -mx-6 px-6 mt-6 rounded-b-xl">
-                                <p className="text-[10px] font-bold text-amber-600 dark:text-amber-500 flex items-center gap-1.5 flex-1"><AlertCircle size={13} /> Remember to save your compliance configuration changes.</p>
+                                <p className="text-[12px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5 flex-1"><AlertCircle size={13} /> Remember to save your compliance configuration changes.</p>
                                 <button onClick={handleSaveSettings} className="bg-pink-600 hover:bg-pink-700 text-white px-6 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg transition-all"><Save size={16} /> Save Compliance Config</button>
                             </div>
                         </div>
@@ -1403,16 +1405,16 @@ const AdminPanel: React.FC = () => {
                         <div className="space-y-6">
                             <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white dark:bg-slate-900 p-4 rounded-xl border dark:border-slate-800 shadow-sm gap-4">
                                 <div className="flex items-center gap-3">
-                                    <FileText size={20} className="text-pink-600" />
-                                    <h2 className="text-sm font-bold uppercase tracking-widest dark:text-white">Word Templates (.docx)</h2>
+                                    <FileText size={20} className="text-pink-600 dark:text-pink-400" />
+                                    <h2 className="text-sm font-bold dark:text-white">Word Templates (.docx)</h2>
                                 </div>
                                 <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-lg w-full md:w-auto">
-                                    <button onClick={() => setTemplateSubTab('bc')} className={`flex-1 md:flex-none px-4 py-1.5 text-[10px] font-bold uppercase rounded-md transition-all ${templateSubTab === 'bc' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600' : 'text-slate-400'}`}>Body Corporate</button>
-                                    <button onClick={() => setTemplateSubTab('isoc')} className={`flex-1 md:flex-none px-4 py-1.5 text-[10px] font-bold uppercase rounded-md transition-all ${templateSubTab === 'isoc' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600' : 'text-slate-400'}`}>Inc Society</button>
-                                    <button onClick={() => setTemplateSubTab('disclosure')} className={`flex-1 md:flex-none px-4 py-1.5 text-[10px] font-bold uppercase rounded-md transition-all ${templateSubTab === 'disclosure' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600' : 'text-slate-400'}`}>Disclosure & CPL</button>
-                                    <button onClick={() => setTemplateSubTab('conflict')} className={`flex-1 md:flex-none px-4 py-1.5 text-[10px] font-bold uppercase rounded-md transition-all ${templateSubTab === 'conflict' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600' : 'text-slate-400'}`}>Conflict Register</button>
-                                    <button onClick={() => setTemplateSubTab('invoicePricing')} className={`flex-1 md:flex-none px-4 py-1.5 text-[10px] font-bold uppercase rounded-md transition-all ${templateSubTab === 'invoicePricing' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600' : 'text-slate-400'}`}>Invoice Pricing</button>
-                                    <button onClick={() => setTemplateSubTab('emailTemplates')} className={`flex-1 md:flex-none px-4 py-1.5 text-[10px] font-bold uppercase rounded-md transition-all ${templateSubTab === 'emailTemplates' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600' : 'text-slate-400'}`}>Email Templates</button>
+                                    <button onClick={() => setTemplateSubTab('bc')} className={`flex-1 md:flex-none px-4 py-1.5 text-[12px] font-bold rounded-md transition-all ${templateSubTab === 'bc' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600 dark:text-pink-400' : 'text-slate-500 dark:text-slate-400'}`}>Body Corporate</button>
+                                    <button onClick={() => setTemplateSubTab('isoc')} className={`flex-1 md:flex-none px-4 py-1.5 text-[12px] font-bold rounded-md transition-all ${templateSubTab === 'isoc' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600 dark:text-pink-400' : 'text-slate-500 dark:text-slate-400'}`}>Inc Society</button>
+                                    <button onClick={() => setTemplateSubTab('disclosure')} className={`flex-1 md:flex-none px-4 py-1.5 text-[12px] font-bold rounded-md transition-all ${templateSubTab === 'disclosure' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600 dark:text-pink-400' : 'text-slate-500 dark:text-slate-400'}`}>Disclosure & CPL</button>
+                                    <button onClick={() => setTemplateSubTab('conflict')} className={`flex-1 md:flex-none px-4 py-1.5 text-[12px] font-bold rounded-md transition-all ${templateSubTab === 'conflict' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600 dark:text-pink-400' : 'text-slate-500 dark:text-slate-400'}`}>Conflict Register</button>
+                                    <button onClick={() => setTemplateSubTab('invoicePricing')} className={`flex-1 md:flex-none px-4 py-1.5 text-[12px] font-bold rounded-md transition-all ${templateSubTab === 'invoicePricing' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600 dark:text-pink-400' : 'text-slate-500 dark:text-slate-400'}`}>Invoice Pricing</button>
+                                    <button onClick={() => setTemplateSubTab('emailTemplates')} className={`flex-1 md:flex-none px-4 py-1.5 text-[12px] font-bold rounded-md transition-all ${templateSubTab === 'emailTemplates' ? 'bg-white dark:bg-slate-700 shadow-sm text-pink-600 dark:text-pink-400' : 'text-slate-500 dark:text-slate-400'}`}>Email Templates</button>
                                 </div>
                             </div>
 
@@ -1448,10 +1450,10 @@ const AdminPanel: React.FC = () => {
                                 <div className="space-y-4 animate-in fade-in duration-300">
                                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-4">
                                         <div className="flex items-start gap-3 border-b dark:border-slate-800 pb-4">
-                                            <FileText size={20} className="text-pink-600 mt-0.5 shrink-0" />
+                                            <FileText size={20} className="text-pink-600 dark:text-pink-400 mt-0.5 shrink-0" />
                                             <div>
                                                 <h3 className="font-bold text-sm dark:text-white">Conflict Register HTML Template</h3>
-                                                <p className="text-xs text-slate-400 mt-1">This HTML template is used when downloading the Conflict Register from a complex. Use <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-pink-600">{'{{BC_NAME}}'}</code>, <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-pink-600">{'{{BC_NUMBER}}'}</code>, <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-pink-600">{'{{GENERATED_DATE}}'}</code>, and <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-pink-600">{'{{CONFLICT_REGISTER_ROWS}}'}</code> merge tags.</p>
+                                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">This HTML template is used when downloading the Conflict Register from a complex. Use <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-pink-700 dark:text-pink-400">{'{{BC_NAME}}'}</code>, <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-pink-700 dark:text-pink-400">{'{{BC_NUMBER}}'}</code>, <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-pink-700 dark:text-pink-400">{'{{GENERATED_DATE}}'}</code>, and <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-pink-700 dark:text-pink-400">{'{{CONFLICT_REGISTER_ROWS}}'}</code> merge tags.</p>
                                             </div>
                                         </div>
                                         <textarea
@@ -1463,7 +1465,7 @@ const AdminPanel: React.FC = () => {
                                         <div className="flex justify-between items-center pt-2">
                                             <button
                                                 onClick={() => setLocalConflictRegisterTemplate(DEFAULT_CONFLICT_REGISTER_TEMPLATE)}
-                                                className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 underline transition-colors"
+                                                className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 underline transition-colors"
                                             >
                                                 Reset to default
                                             </button>
@@ -1482,10 +1484,10 @@ const AdminPanel: React.FC = () => {
                                 <div className="space-y-4 animate-in fade-in duration-300">
                                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-6">
                                         <div className="flex items-start gap-3 border-b dark:border-slate-800 pb-4">
-                                            <Mail size={20} className="text-pink-600 mt-0.5 shrink-0" />
+                                            <Mail size={20} className="text-pink-600 dark:text-pink-400 mt-0.5 shrink-0" />
                                             <div>
                                                 <h3 className="font-bold text-sm dark:text-white">Email Draft Templates</h3>
-                                                <p className="text-xs text-slate-400 mt-1">Customise the default subject and body text for each email draft. Use merge tags like <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-pink-600">{'{{BC_NAME}}'}</code> to insert live values — staff can still edit the text before copying.</p>
+                                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Customise the default subject and body text for each email draft. Use merge tags like <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-pink-700 dark:text-pink-400">{'{{BC_NAME}}'}</code> to insert live values — staff can still edit the text before copying.</p>
                                             </div>
                                         </div>
                                         {([
@@ -1517,10 +1519,10 @@ const AdminPanel: React.FC = () => {
                                             <div key={key} className="border dark:border-slate-700 rounded-xl p-4 space-y-3">
                                                 <div>
                                                     <p className="font-semibold text-sm dark:text-white">{label}</p>
-                                                    <p className="text-[10px] text-slate-400 mt-0.5">{context}</p>
+                                                    <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">{context}</p>
                                                 </div>
                                                 <div className="space-y-1">
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Subject</p>
+                                                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Subject</p>
                                                     <input
                                                         type="text"
                                                         className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-pink-500"
@@ -1529,7 +1531,7 @@ const AdminPanel: React.FC = () => {
                                                     />
                                                 </div>
                                                 <div className="space-y-1">
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Body</p>
+                                                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Body</p>
                                                     <textarea
                                                         className="w-full bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-pink-500 resize-y min-h-[140px] leading-relaxed"
                                                         value={localEmailTemplates[key].body}
@@ -1537,15 +1539,15 @@ const AdminPanel: React.FC = () => {
                                                     />
                                                 </div>
                                                 <div className="flex flex-wrap gap-1.5 pt-1">
-                                                    <span className="text-[10px] text-slate-400 font-semibold self-center">Tags:</span>
+                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400 font-semibold self-center">Tags:</span>
                                                     {tags.map(tag => (
-                                                        <code key={tag} className="bg-slate-100 dark:bg-slate-800 text-pink-600 text-[10px] font-mono px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">{tag}</code>
+                                                        <code key={tag} className="bg-slate-100 dark:bg-slate-800 text-pink-700 dark:text-pink-400 text-[12px] font-mono px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">{tag}</code>
                                                     ))}
                                                 </div>
                                                 <div className="pt-1 flex justify-end gap-2">
                                                     <button
                                                         onClick={() => setLocalEmailTemplates(prev => ({ ...prev, [key]: DEFAULT_EMAIL_TEMPLATES[key] }))}
-                                                        className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 underline transition-colors"
+                                                        className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 underline transition-colors"
                                                     >
                                                         Reset to default
                                                     </button>
@@ -1555,7 +1557,7 @@ const AdminPanel: React.FC = () => {
                                         <button
                                             onClick={handleSaveEmailTemplates}
                                             disabled={savingEmailTemplates}
-                                            className="w-full flex items-center justify-center gap-2 py-3 bg-pink-600 hover:bg-pink-700 text-white rounded-xl font-bold text-xs uppercase tracking-widest transition-all disabled:opacity-50"
+                                            className="w-full flex items-center justify-center gap-2 py-3 bg-pink-600 hover:bg-pink-700 text-white rounded-xl font-bold text-xs transition-all disabled:opacity-50"
                                         >
                                             {savingEmailTemplates ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                                             Save Email Templates
@@ -1568,10 +1570,10 @@ const AdminPanel: React.FC = () => {
                                 <div className="animate-in fade-in duration-300">
                                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-6">
                                         <div className="flex items-start gap-3 border-b dark:border-slate-800 pb-4">
-                                            <DollarSign size={20} className="text-pink-600 mt-0.5 shrink-0" />
+                                            <DollarSign size={20} className="text-pink-600 dark:text-pink-400 mt-0.5 shrink-0" />
                                             <div>
                                                 <h3 className="font-bold text-sm dark:text-white">On-charge Invoice Pricing</h3>
-                                                <p className="text-xs text-slate-400 mt-1">Configure the pricing tiers available when generating on-charge invoices for S146, S147, and CPL documents.</p>
+                                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Configure the pricing tiers available when generating on-charge invoices for S146, S147, and CPL documents.</p>
                                             </div>
                                         </div>
                                         <div className="space-y-2">
@@ -1589,7 +1591,7 @@ const AdminPanel: React.FC = () => {
                                                         }}
                                                     />
                                                     <div className="relative">
-                                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 text-sm">$</span>
                                                         <input
                                                             type="number"
                                                             min="0"
@@ -1604,10 +1606,10 @@ const AdminPanel: React.FC = () => {
                                                             }}
                                                         />
                                                     </div>
-                                                    <span className="text-[10px] text-slate-400 font-bold whitespace-nowrap">+ GST</span>
+                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400 font-bold whitespace-nowrap">+ GST</span>
                                                     <button
                                                         onClick={() => setLocalPricingTiers(localPricingTiers.filter((_, i) => i !== idx))}
-                                                        className="p-2 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                                                        className="p-2 text-slate-500 dark:text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
                                                     >
                                                         <Trash2 size={16} />
                                                     </button>
@@ -1623,7 +1625,7 @@ const AdminPanel: React.FC = () => {
                                                 onChange={e => { setNewTierName(e.target.value); setTierAddError(''); }}
                                             />
                                             <div className="relative">
-                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 text-sm">$</span>
                                                 <input
                                                     type="number"
                                                     min="0"
@@ -1643,16 +1645,16 @@ const AdminPanel: React.FC = () => {
                                                     setNewTierAmount('');
                                                     setTierAddError('');
                                                 }}
-                                                className="px-3 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg text-xs font-bold uppercase transition-all"
+                                                className="px-3 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg text-xs font-bold transition-all"
                                             >
                                                 <Plus size={14} />
                                             </button>
                                         </div>
-                                        {tierAddError && <p className="text-xs text-red-500 dark:text-red-400 font-medium">{tierAddError}</p>}
+                                        {tierAddError && <p className="text-xs text-red-600 dark:text-red-400 font-medium">{tierAddError}</p>}
                                         <button
                                             onClick={async () => { setSavingTiers(true); await updateInvoicePricingTiers(localPricingTiers); setSavingTiers(false); }}
                                             disabled={savingTiers}
-                                            className="w-full flex items-center justify-center gap-2 py-3 bg-pink-600 hover:bg-pink-700 text-white rounded-xl font-bold text-xs uppercase tracking-widest transition-all disabled:opacity-50"
+                                            className="w-full flex items-center justify-center gap-2 py-3 bg-pink-600 hover:bg-pink-700 text-white rounded-xl font-bold text-xs transition-all disabled:opacity-50"
                                         >
                                             {savingTiers ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                                             Save Pricing Tiers
@@ -1666,11 +1668,11 @@ const AdminPanel: React.FC = () => {
                     {activeTab === 'users' && (
                         <div className="space-y-4">
                             <div className="flex justify-between items-center">
-                                <div className="relative w-full max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} /><input type="text" placeholder="Search staff..." className="w-full pl-10 pr-4 py-2 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
+                                <div className="relative w-full max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={16} /><input type="text" placeholder="Search staff..." className="w-full pl-10 pr-4 py-2 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
                                 <button onClick={() => {setEditingUser(null); setIsUserModalOpen(true);}} className="bg-pink-600 hover:bg-pink-700 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2"><UserPlus size={16} /> Add Staff</button>
                             </div>
                             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 overflow-hidden">
-                                <table className="w-full text-left text-sm"><thead className="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase font-bold text-slate-500"><tr><th className="px-6 py-4">Name</th><th className="px-6 py-4">Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Digest</th><th className="px-6 py-4 text-right">Actions</th></tr></thead><tbody className="divide-y dark:divide-slate-800">{filteredUsers.map((u) => (<tr key={u.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors text-slate-600 dark:text-slate-400"><td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{u.name}{u.title && <div className="text-[11px] text-slate-400 font-normal">{u.title}</div>}</td><td className="px-6 py-4">{u.email}</td><td className="px-6 py-4">{rolesLoaded ? (roles.find(r => r.id === u.role)?.name ?? u.role) : u.role}</td><td className="px-6 py-4">{rolesLoaded && roles.find(r => r.id === u.role)?.isManager ? (u.emailDigestEnabled ? <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"><Bell size={11}/>On</span> : <span className="text-[10px] text-slate-400">Off</span>) : <span className="text-[10px] text-slate-300 dark:text-slate-600">—</span>}</td><td className="px-6 py-4 text-right flex items-center justify-end gap-1"><button onClick={() => {setEditingUser(u); setIsUserModalOpen(true);}} className="p-1.5 hover:text-pink-600 transition-colors" title="Edit"><Edit2 size={16}/></button><button onClick={() => setDeletingUser(u)} disabled={u.id === currentUser?.id} className="p-1.5 hover:text-red-500 transition-colors disabled:opacity-30 disabled:cursor-not-allowed" title={u.id === currentUser?.id ? 'Cannot delete your own account' : 'Delete user'}><Trash2 size={16}/></button></td></tr>))}</tbody></table>
+                                <table className="w-full text-left text-sm"><thead className="bg-slate-50 dark:bg-slate-800/50 text-xs font-bold text-slate-500 dark:text-slate-400"><tr><th className="px-6 py-4">Name</th><th className="px-6 py-4">Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Digest</th><th className="px-6 py-4 text-right">Actions</th></tr></thead><tbody className="divide-y dark:divide-slate-800">{filteredUsers.map((u) => (<tr key={u.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors text-slate-600 dark:text-slate-400"><td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{u.name}{u.title && <div className="text-[12px] text-slate-500 dark:text-slate-400 font-normal">{u.title}</div>}</td><td className="px-6 py-4">{u.email}</td><td className="px-6 py-4">{rolesLoaded ? (roles.find(r => r.id === u.role)?.name ?? u.role) : u.role}</td><td className="px-6 py-4">{rolesLoaded && roles.find(r => r.id === u.role)?.isManager ? (u.emailDigestEnabled ? <span className="inline-flex items-center gap-1 text-[12px] font-bold text-emerald-700 dark:text-emerald-400"><Bell size={11}/>On</span> : <span className="text-[12px] text-slate-500 dark:text-slate-400">Off</span>) : <span className="text-[12px] text-slate-500 dark:text-slate-400">—</span>}</td><td className="px-6 py-4 text-right flex items-center justify-end gap-1"><button onClick={() => {setEditingUser(u); setIsUserModalOpen(true);}} className="p-1.5 hover:text-pink-600 transition-colors" title="Edit"><Edit2 size={16}/></button><button onClick={() => setDeletingUser(u)} disabled={u.id === currentUser?.id} className="p-1.5 hover:text-red-500 transition-colors disabled:opacity-30 disabled:cursor-not-allowed" title={u.id === currentUser?.id ? 'Cannot delete your own account' : 'Delete user'}><Trash2 size={16}/></button></td></tr>))}</tbody></table>
                             </div>
                         </div>
                     )}
@@ -1680,11 +1682,11 @@ const AdminPanel: React.FC = () => {
                             {/* Left column — role list */}
                             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 overflow-hidden self-start">
                                 <div className="px-5 py-4 border-b dark:border-slate-800 flex items-center justify-between">
-                                    <h2 className="text-xs font-bold uppercase tracking-widest text-slate-500 flex items-center gap-2"><Shield size={14} className="text-pink-600"/>Roles</h2>
-                                    <span className="text-[10px] text-slate-400">{roles.length} role{roles.length !== 1 ? 's' : ''}</span>
+                                    <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2"><Shield size={14} className="text-pink-600 dark:text-pink-400"/>Roles</h2>
+                                    <span className="text-[12px] text-slate-500 dark:text-slate-400">{roles.length} role{roles.length !== 1 ? 's' : ''}</span>
                                 </div>
                                 {!rolesLoaded ? (
-                                    <div className="flex items-center justify-center py-12 text-slate-400"><Loader2 size={20} className="animate-spin mr-2"/>Loading...</div>
+                                    <div className="flex items-center justify-center py-12 text-slate-500 dark:text-slate-400"><Loader2 size={20} className="animate-spin mr-2"/>Loading...</div>
                                 ) : (
                                     <div className="divide-y dark:divide-slate-800">
                                         {roles.map(role => {
@@ -1696,14 +1698,14 @@ const AdminPanel: React.FC = () => {
                                                     <div className="min-w-0 flex-1">
                                                         <div className="font-semibold text-sm text-slate-800 dark:text-white truncate">{role.name}</div>
                                                         <div className="flex items-center gap-2 mt-0.5">
-                                                            <span className={`text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ${role.isSystem ? 'bg-slate-100 dark:bg-slate-800 text-slate-500' : 'bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400'}`}>{role.isSystem ? 'System' : 'Custom'}</span>
-                                                            <span className="text-[10px] text-slate-400">{role.permissions.length} perm{role.permissions.length !== 1 ? 's' : ''}</span>
-                                                            <span className="text-[10px] text-slate-400">{assignedCount} user{assignedCount !== 1 ? 's' : ''}</span>
+                                                            <span className={`text-[12px] font-bold px-1.5 py-0.5 rounded ${role.isSystem ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400' : 'bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400'}`}>{role.isSystem ? 'System' : 'Custom'}</span>
+                                                            <span className="text-[12px] text-slate-500 dark:text-slate-400">{role.permissions.length} perm{role.permissions.length !== 1 ? 's' : ''}</span>
+                                                            <span className="text-[12px] text-slate-500 dark:text-slate-400">{assignedCount} user{assignedCount !== 1 ? 's' : ''}</span>
                                                         </div>
                                                     </div>
                                                     {!role.isSystem && (
                                                         <button onClick={e => { e.stopPropagation(); handleDeleteRole(role.id); }}
-                                                            className="p-1.5 text-slate-300 hover:text-red-500 transition-colors flex-shrink-0"
+                                                            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-500 transition-colors flex-shrink-0"
                                                             title={assignedCount > 0 ? 'Cannot delete — users assigned' : 'Delete role'}>
                                                             <Trash2 size={14}/>
                                                         </button>
@@ -1724,7 +1726,7 @@ const AdminPanel: React.FC = () => {
                             {/* Right column — permission editor */}
                             <div className="lg:col-span-2">
                                 {!selectedRoleId && !isNewRole ? (
-                                    <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 flex flex-col items-center justify-center py-20 text-slate-400">
+                                    <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 flex flex-col items-center justify-center py-20 text-slate-500 dark:text-slate-400">
                                         <Shield size={32} className="mb-3 opacity-30"/>
                                         <p className="text-sm">Select a role to edit permissions</p>
                                     </div>
@@ -1734,19 +1736,19 @@ const AdminPanel: React.FC = () => {
                                             <div className="flex-1 min-w-0">
                                                 {isNewRole ? (
                                                     <div>
-                                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Role Name</label>
+                                                        <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1.5">Role Name</label>
                                                         <input type="text" value={newRoleNameInput} onChange={e => setNewRoleNameInput(e.target.value)}
                                                             placeholder="e.g. Senior Manager" autoFocus
                                                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm font-semibold"/>
                                                         {newRoleNameInput.trim() && (
-                                                            <p className="text-[10px] text-slate-400 mt-1">ID: {newRoleNameInput.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}</p>
+                                                            <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">ID: {newRoleNameInput.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}</p>
                                                         )}
                                                     </div>
                                                 ) : (
                                                     <div>
                                                         <div className="text-lg font-bold text-slate-800 dark:text-white">{roles.find(r => r.id === selectedRoleId)?.name}</div>
                                                         {roles.find(r => r.id === selectedRoleId)?.isSystem && (
-                                                            <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-0.5"><Lock size={10}/>System role — name and ID are fixed</div>
+                                                            <div className="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400 mt-0.5"><Lock size={10}/>System role — name and ID are fixed</div>
                                                         )}
                                                     </div>
                                                 )}
@@ -1760,7 +1762,7 @@ const AdminPanel: React.FC = () => {
                                                     </button>
                                                 </label>
                                                 {isNewRole && (
-                                                    <button onClick={() => { setIsNewRole(false); setSelectedRoleId(null); }} className="text-slate-400 hover:text-slate-600 transition-colors p-1"><X size={16}/></button>
+                                                    <button onClick={() => { setIsNewRole(false); setSelectedRoleId(null); }} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 transition-colors p-1"><X size={16}/></button>
                                                 )}
                                             </div>
                                         </div>
@@ -1768,7 +1770,7 @@ const AdminPanel: React.FC = () => {
                                         <div className="p-6 space-y-6">
                                             {PERMISSION_CATEGORIES.map(cat => (
                                                 <div key={cat.label}>
-                                                    <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-3">{cat.label}</div>
+                                                    <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3">{cat.label}</div>
                                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                                         {cat.keys.map(key => (
                                                             <label key={key} className="flex items-center gap-3 p-3 rounded-lg border dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors">
@@ -1776,7 +1778,7 @@ const AdminPanel: React.FC = () => {
                                                                     const next = new Set(localRolePerms);
                                                                     if (e.target.checked) next.add(key); else next.delete(key);
                                                                     setLocalRolePerms(next);
-                                                                }} className="rounded text-pink-600 flex-shrink-0"/>
+                                                                }} className="rounded text-pink-600 dark:text-pink-400 flex-shrink-0"/>
                                                                 <span className="text-sm text-slate-700 dark:text-slate-300">{PERMISSION_LABELS[key]}</span>
                                                             </label>
                                                         ))}
@@ -1786,7 +1788,7 @@ const AdminPanel: React.FC = () => {
                                         </div>
 
                                         <div className="px-6 py-4 border-t dark:border-slate-800 flex items-center justify-between">
-                                            <p className="text-[11px] text-slate-400 italic">Changes take effect on next login.</p>
+                                            <p className="text-[12px] text-slate-500 dark:text-slate-400 italic">Changes take effect on next login.</p>
                                             <button onClick={handleSaveRole} disabled={roleSaving || (isNewRole && !newRoleNameInput.trim())}
                                                 className="flex items-center gap-2 px-5 py-2.5 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                                                 {roleSaving ? <Loader2 size={14} className="animate-spin"/> : <Save size={14}/>}
@@ -1802,10 +1804,10 @@ const AdminPanel: React.FC = () => {
                     {activeTab === 'meetings' && (
                         <div className="space-y-6 pb-24">
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-4">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-4">
-                                    <ClipboardCheck size={18} className="text-pink-600" /> Meeting Venues
+                                <h2 className="text-sm font-bold flex items-center gap-2 border-b dark:border-slate-800 pb-4">
+                                    <ClipboardCheck size={18} className="text-pink-600 dark:text-pink-400" /> Meeting Venues
                                 </h2>
-                                <p className="text-xs text-slate-400">These venues appear as dropdown options when scheduling a meeting.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">These venues appear as dropdown options when scheduling a meeting.</p>
                                 <div className="space-y-2">
                                     {localVenues.map((venue, idx) => (
                                         <div key={idx} className="flex items-center gap-3 bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border dark:border-slate-700">
@@ -1821,7 +1823,7 @@ const AdminPanel: React.FC = () => {
                                             />
                                             <button
                                                 onClick={() => setLocalVenues(localVenues.filter((_, i) => i !== idx))}
-                                                className="p-2 text-slate-400 hover:text-red-500 transition-colors"
+                                                className="p-2 text-slate-500 dark:text-slate-400 hover:text-red-500 transition-colors"
                                             >
                                                 <Trash2 size={16} />
                                             </button>
@@ -1858,15 +1860,15 @@ const AdminPanel: React.FC = () => {
 
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-4">
                                 <div className="flex items-center justify-between border-b dark:border-slate-800 pb-4">
-                                    <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                        <Calendar size={18} className="text-pink-600" /> Meeting Date Defaults
+                                    <h2 className="text-sm font-bold flex items-center gap-2">
+                                        <Calendar size={18} className="text-pink-600 dark:text-pink-400" /> Meeting Date Defaults
                                     </h2>
                                     <div className="flex rounded-lg overflow-hidden border dark:border-slate-700 text-xs font-bold">
                                         <button onClick={() => setMeetingDateTab('bc')} className={`px-4 py-1.5 transition-colors ${meetingDateTab === 'bc' ? 'bg-pink-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>Body Corporate</button>
                                         <button onClick={() => setMeetingDateTab('rs')} className={`px-4 py-1.5 transition-colors border-l dark:border-slate-700 ${meetingDateTab === 'rs' ? 'bg-pink-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>Resident Society</button>
                                     </div>
                                 </div>
-                                <p className="text-xs text-slate-400">Default notice periods used for all complexes. Override for individual complexes in the complex Details tab.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Default notice periods used for all complexes. Override for individual complexes in the complex Details tab.</p>
                                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                                     {([
                                         { key: 'noiPreferDays', label: 'NOI Preferred (days before)' },
@@ -1877,7 +1879,7 @@ const AdminPanel: React.FC = () => {
                                         { key: 'minutesDeadlineDays', label: 'Minutes Deadline (days after)' },
                                     ] as { key: keyof MeetingDateSettings; label: string }[]).map(({ key, label }) => (
                                         <div key={key}>
-                                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">{label}</label>
+                                            <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">{label}</label>
                                             <input
                                                 type="number"
                                                 min={1}
@@ -1896,7 +1898,7 @@ const AdminPanel: React.FC = () => {
                                 </div>
                                 <div className="mt-4 grid grid-cols-2 gap-4">
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">NOI Response Due Time (default)<FieldHint text="The default time of day that responses to the Notice of Intention are due. Shown on the meeting card and used for overdue calculations. Can be overridden per meeting." /></label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">NOI Response Due Time (default)<FieldHint text="The default time of day that responses to the Notice of Intention are due. Shown on the meeting card and used for overdue calculations. Can be overridden per meeting." /></label>
                                         <input
                                             type="time"
                                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm font-mono"
@@ -1908,7 +1910,7 @@ const AdminPanel: React.FC = () => {
                                         />
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Reminder Days Before (default)<FieldHint text="How many working days before the NOI response due date to show a reminder. Can be overridden per meeting." /></label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Reminder Days Before (default)<FieldHint text="How many working days before the NOI response due date to show a reminder. Can be overridden per meeting." /></label>
                                         <input
                                             type="number"
                                             min={0}
@@ -1927,10 +1929,10 @@ const AdminPanel: React.FC = () => {
                             {/* Financial Statement Defaults */}
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-4">
                                 <div className="border-b dark:border-slate-800 pb-4">
-                                    <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                        <FileText size={18} className="text-pink-600" /> Financial Statement Defaults
+                                    <h2 className="text-sm font-bold flex items-center gap-2">
+                                        <FileText size={18} className="text-pink-600 dark:text-pink-400" /> Financial Statement Defaults
                                     </h2>
-                                    <p className="text-xs text-slate-400 mt-1.5">Default lead time for financial statement preparation after FYE. Managers can override this per-complex when starting the AGM process.</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Default lead time for financial statement preparation after FYE. Managers can override this per-complex when starting the AGM process.</p>
                                 </div>
                                 <div className="flex items-center gap-4">
                                     <label className="text-sm font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">Financials needed within</label>
@@ -1944,7 +1946,7 @@ const AdminPanel: React.FC = () => {
                                     />
                                     <label className="text-sm text-slate-500 dark:text-slate-400">weeks of FYE</label>
                                 </div>
-                                <p className="text-xs text-slate-400 italic">
+                                <p className="text-xs text-slate-500 dark:text-slate-400 italic">
                                     When a manager starts an AGM process, the "Financials Needed By" date will default to FYE + {localFinancialLeadWeeks} week{localFinancialLeadWeeks !== 1 ? 's' : ''}.
                                 </p>
                             </div>
@@ -1952,18 +1954,18 @@ const AdminPanel: React.FC = () => {
                             {/* Post-Meeting Update Fields */}
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-4">
                                 <div className="border-b dark:border-slate-800 pb-4">
-                                    <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                        <CheckCircle2 size={18} className="text-pink-600" /> Post-Meeting Update Fields
+                                    <h2 className="text-sm font-bold flex items-center gap-2">
+                                        <CheckCircle2 size={18} className="text-pink-600 dark:text-pink-400" /> Post-Meeting Update Fields
                                     </h2>
-                                    <p className="text-xs text-slate-400 mt-1.5">Fields staff fill in once all checklist items are ticked. Each value is saved directly to the complex record.</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Fields staff fill in once all checklist items are ticked. Each value is saved directly to the complex record.</p>
                                 </div>
                                 <div className="space-y-2">
                                     {localPostMeetingFields.map((field, idx) => (
                                         <div key={field.id} className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/50 border dark:border-slate-700 rounded-xl">
                                             <span className="flex-1 text-sm font-medium dark:text-white">{field.label}</span>
-                                            <span className="text-[10px] font-mono text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded hidden sm:block">{field.fieldKey}</span>
+                                            <span className="text-[12px] font-mono text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded hidden sm:block">{field.fieldKey}</span>
                                             {field.required && (
-                                                <span className="text-[10px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 px-2 py-0.5 rounded">Required</span>
+                                                <span className="text-[12px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 px-2 py-0.5 rounded">Required</span>
                                             )}
                                             <button
                                                 onClick={() => {
@@ -1971,20 +1973,20 @@ const AdminPanel: React.FC = () => {
                                                     updated[idx] = { ...field, required: !field.required };
                                                     setLocalPostMeetingFields(updated);
                                                 }}
-                                                className="text-[10px] text-slate-400 hover:text-pink-600 underline transition-colors whitespace-nowrap"
+                                                className="text-[12px] text-slate-500 dark:text-slate-400 hover:text-pink-600 underline transition-colors whitespace-nowrap"
                                             >
                                                 {field.required ? 'Make optional' : 'Make required'}
                                             </button>
                                             <button
                                                 onClick={() => setLocalPostMeetingFields(localPostMeetingFields.filter((_, i) => i !== idx))}
-                                                className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                                                className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                                             >
                                                 <Trash2 size={14} />
                                             </button>
                                         </div>
                                     ))}
                                     {localPostMeetingFields.length === 0 && (
-                                        <p className="text-xs text-slate-400 italic py-2">No fields configured. Add one below.</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 italic py-2">No fields configured. Add one below.</p>
                                     )}
                                 </div>
                                 <div className="flex gap-2 pt-2 border-t dark:border-slate-800">
@@ -2015,8 +2017,8 @@ const AdminPanel: React.FC = () => {
 
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-8">
                                 <div className="flex items-center justify-between border-b dark:border-slate-800 pb-4">
-                                    <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                        <ClipboardCheck size={18} className="text-pink-600" /> Master Meeting Checklists
+                                    <h2 className="text-sm font-bold flex items-center gap-2">
+                                        <ClipboardCheck size={18} className="text-pink-600 dark:text-pink-400" /> Master Meeting Checklists
                                     </h2>
                                     <div className="flex rounded-lg overflow-hidden border dark:border-slate-700 text-xs font-bold">
                                         <button onClick={() => setChecklistType('bc')} className={`px-4 py-1.5 transition-colors ${checklistType === 'bc' ? 'bg-pink-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>Body Corporate</button>
@@ -2028,14 +2030,14 @@ const AdminPanel: React.FC = () => {
                                     const stageLabel = { NOI: 'NOI', NOM: 'NOM', PRIOR_TO_MEETING: 'Prior to Meeting', AFTER_MEETING: 'After Meeting' }[stage];
                                     return (
                                     <div key={stage} className="space-y-4">
-                                        <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400 flex items-center justify-between">
+                                        <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center justify-between">
                                             <span>Stage: {stageLabel}</span>
                                         </h3>
                                         <div className="space-y-2">
                                             <div className="flex items-center gap-3 px-3 pb-1">
                                                 <span className="w-4 shrink-0" />
-                                                <span className="flex-1 text-[9px] font-bold text-slate-400 uppercase tracking-widest">Task Label</span>
-                                                <span className="w-20 text-[9px] font-bold text-slate-400 uppercase tracking-widest text-center shrink-0">{stage === 'AFTER_MEETING' ? 'Days After Mtg' : 'Days Before Mtg'}</span>
+                                                <span className="flex-1 text-[12px] font-bold text-slate-500 dark:text-slate-400">Task Label</span>
+                                                <span className="w-20 text-[12px] font-bold text-slate-500 dark:text-slate-400 text-center shrink-0">{stage === 'AFTER_MEETING' ? 'Days After Mtg' : 'Days Before Mtg'}</span>
                                                 <span className="w-8 shrink-0" />
                                             </div>
                                             {localChecklists[checklistType][stage].map((item, idx) => {
@@ -2064,7 +2066,7 @@ const AdminPanel: React.FC = () => {
                                                         ${isDragging ? 'opacity-40' : ''}
                                                         ${isDragOver ? 'border-pink-400 dark:border-pink-500 ring-1 ring-pink-300' : ''}`}
                                                 >
-                                                    <span className="cursor-grab text-slate-300 dark:text-slate-600 hover:text-slate-400 shrink-0 active:cursor-grabbing">
+                                                    <span className="cursor-grab text-slate-500 dark:text-slate-400 hover:text-slate-400 shrink-0 active:cursor-grabbing">
                                                         <GripVertical size={16} />
                                                     </span>
                                                     <input
@@ -2100,7 +2102,7 @@ const AdminPanel: React.FC = () => {
                                                             next[checklistType] = { ...next[checklistType], [stage]: next[checklistType][stage].filter((_, i) => i !== idx) };
                                                             setLocalChecklists(next);
                                                         }}
-                                                        className="p-2 text-slate-400 hover:text-red-500 transition-colors"
+                                                        className="p-2 text-slate-500 dark:text-slate-400 hover:text-red-500 transition-colors"
                                                     >
                                                         <Trash2 size={16} />
                                                     </button>
@@ -2113,7 +2115,7 @@ const AdminPanel: React.FC = () => {
                                                     next[checklistType] = { ...next[checklistType], [stage]: [...next[checklistType][stage], { id: `${checklistType}_${stage.toLowerCase()}_${Date.now()}`, label: 'New Requirement' }] };
                                                     setLocalChecklists(next);
                                                 }}
-                                                className="w-full py-2 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl text-slate-400 hover:text-pink-600 transition-all font-bold uppercase text-[10px]"
+                                                className="w-full py-2 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl text-slate-500 dark:text-slate-400 hover:text-pink-600 transition-all font-bold text-[12px]"
                                             >
                                                 <PlusCircle size={14} className="inline mr-1" /> Add requirement to {stageLabel}
                                             </button>
@@ -2123,7 +2125,7 @@ const AdminPanel: React.FC = () => {
                                 })}
                             </div>
                             <div className="sticky bottom-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-t dark:border-slate-800 py-4 flex justify-end gap-3 -mx-6 px-6 mt-6 rounded-b-xl">
-                                <p className="text-[10px] font-bold text-amber-600 dark:text-amber-500 flex items-center gap-1.5 flex-1"><AlertCircle size={13} /> Remember to save your meeting configuration changes.</p>
+                                <p className="text-[12px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5 flex-1"><AlertCircle size={13} /> Remember to save your meeting configuration changes.</p>
                                 <button onClick={handleSaveSettings} className="bg-pink-600 hover:bg-pink-700 text-white px-6 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg transition-all"><Save size={16} /> Save Meetings Config</button>
                             </div>
                         </div>
@@ -2142,7 +2144,7 @@ const AdminPanel: React.FC = () => {
                                         <div className="flex items-center gap-4">
                                             <div className={`p-2 rounded-lg bg-${stat.color}-50 text-${stat.color}-600 dark:bg-${stat.color}-950/30`}>{stat.icon}</div>
                                             <div>
-                                                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">{stat.label}</p>
+                                                <p className="text-[12px] text-slate-500 dark:text-slate-400 font-bold">{stat.label}</p>
                                                 <p className="text-xl font-bold dark:text-white">{stat.val}</p>
                                             </div>
                                         </div>
@@ -2151,22 +2153,22 @@ const AdminPanel: React.FC = () => {
                             </div>
 
                             <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl border dark:border-slate-800 shadow-sm space-y-6">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2 text-red-600">
+                                <h2 className="text-sm font-bold flex items-center gap-2 text-red-600 dark:text-red-400">
                                     <AlertTriangle size={18} /> Danger Zone
                                 </h2>
-                                <p className="text-sm text-slate-500">System initialization and destructive actions. Use with extreme caution.</p>
+                                <p className="text-sm text-slate-500 dark:text-slate-400">System initialization and destructive actions. Use with extreme caution.</p>
                                 <div className="p-6 bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30 rounded-2xl flex flex-col sm:flex-row justify-between items-center gap-4">
                                     <div>
                                         <h3 className="font-bold text-red-700 dark:text-red-400">Initialize / Reset System Data</h3>
                                         <p className="text-xs text-red-600/70">Wipes current configuration and restores factory default data and templates.</p>
                                     </div>
                                     <button 
-                                        onClick={() => {
-                                            if (window.confirm("CRITICAL WARNING: This will overwrite system settings and add demo data. Are you absolutely sure?")) {
+                                        onClick={async () => {
+                                            if (await confirm({ title: 'Reset the portal settings?', message: 'This overwrites the portal settings and adds demo data. It cannot be undone.', confirmLabel: 'Reset', danger: true })) {
                                                 initializeDummyData();
                                             }
                                         }}
-                                        className="bg-red-600 hover:bg-red-700 text-white px-6 py-2.5 rounded-xl font-bold text-xs uppercase shadow-lg flex items-center gap-2 transition-all"
+                                        className="bg-red-600 hover:bg-red-700 text-white px-6 py-2.5 rounded-xl font-bold text-xs shadow-lg flex items-center gap-2 transition-all"
                                     >
                                         <Database size={16} /> Reset Database
                                     </button>
@@ -2179,24 +2181,24 @@ const AdminPanel: React.FC = () => {
 
                             {/* CSV */}
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-5">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                    <FileText size={18} className="text-pink-600" /> Complex Data — CSV
+                                <h2 className="text-sm font-bold flex items-center gap-2">
+                                    <FileText size={18} className="text-pink-600 dark:text-pink-400" /> Complex Data — CSV
                                 </h2>
-                                <p className="text-xs text-slate-500">Export all complex details to a spreadsheet. Edit values or add new rows, then re-upload. Existing records are matched by ID (or BC Number as fallback). New rows without an ID are created. All fields including BC Number are editable on update.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Export all complex details to a spreadsheet. Edit values or add new rows, then re-upload. Existing records are matched by ID (or BC Number as fallback). New rows without an ID are created. All fields including BC Number are editable on update.</p>
 
                                 <div>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Export</p>
+                                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Export</p>
                                     <button onClick={handleCsvExport} className="flex items-center gap-2 px-4 py-2.5 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-xl transition-colors">
                                         <Download size={14} /> Download Complexes CSV
                                     </button>
-                                    <p className="text-[10px] text-slate-400 mt-1.5">{complexes.length} complexes · {CSV_COLUMNS.length + 1} columns (incl. ID)</p>
+                                    <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1.5">{complexes.length} complexes · {CSV_COLUMNS.length + 1} columns (incl. ID)</p>
                                 </div>
 
                                 <div className="border-t dark:border-slate-800 pt-5 space-y-3">
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Import / Update</p>
+                                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Import / Update</p>
                                     <label className="flex items-center justify-center gap-2 w-full p-3 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer hover:border-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/10 transition-all">
-                                        <Upload size={15} className="text-slate-400" />
-                                        <span className="text-xs font-bold text-slate-500 uppercase">Choose CSV File</span>
+                                        <Upload size={15} className="text-slate-500 dark:text-slate-400" />
+                                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Choose CSV File</span>
                                         <input type="file" accept=".csv" className="hidden" onChange={handleCsvImportFile} />
                                     </label>
 
@@ -2207,11 +2209,11 @@ const AdminPanel: React.FC = () => {
                                     )}
                                     {csvSuccess && (
                                         <div className="p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/30 rounded-xl">
-                                            <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">{csvSuccess}</p>
+                                            <p className="text-xs text-emerald-700 dark:text-emerald-400 font-bold">{csvSuccess}</p>
                                         </div>
                                     )}
                                     {csvPreview !== null && csvPreview.length === 0 && csvNewRows.length === 0 && csvDuplicates.length === 0 && !csvErrors.length && (
-                                        <p className="text-xs text-slate-400 italic">No changes or new complexes detected in uploaded CSV.</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 italic">No changes or new complexes detected in uploaded CSV.</p>
                                     )}
                                     {csvPreview !== null && (csvPreview.length > 0 || csvNewRows.length > 0 || csvDuplicates.length > 0) && (
                                         <div className="space-y-4">
@@ -2220,8 +2222,8 @@ const AdminPanel: React.FC = () => {
                                             {csvPreview.length > 0 && (
                                                 <div className="space-y-2">
                                                     <div className="flex items-center justify-between">
-                                                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Updates ({csvPreview.length})</p>
-                                                        <button onClick={() => setCsvSelectedIds(csvSelectedIds.size === csvPreview.length ? new Set() : new Set(csvPreview.map(r => r.id)))} className="text-[10px] font-bold text-pink-600 hover:underline uppercase">
+                                                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Updates ({csvPreview.length})</p>
+                                                        <button onClick={() => setCsvSelectedIds(csvSelectedIds.size === csvPreview.length ? new Set() : new Set(csvPreview.map(r => r.id)))} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:underline">
                                                             {csvSelectedIds.size === csvPreview.length ? 'Deselect All' : 'Select All'}
                                                         </button>
                                                     </div>
@@ -2233,14 +2235,14 @@ const AdminPanel: React.FC = () => {
                                                                     <label className="flex items-start gap-2.5 cursor-pointer">
                                                                         <input type="checkbox" checked={isSelected} onChange={(e) => { const next = new Set(csvSelectedIds); if (e.target.checked) next.add(row.id); else next.delete(row.id); setCsvSelectedIds(next); }} className="mt-0.5 accent-pink-600 shrink-0" />
                                                                         <div className="flex-1 min-w-0">
-                                                                            <p className="text-xs font-bold text-slate-700 dark:text-slate-300">{row.name} <span className="font-normal text-slate-400">· {row.bcNumber}</span></p>
+                                                                            <p className="text-xs font-bold text-slate-700 dark:text-slate-300">{row.name} <span className="font-normal text-slate-500 dark:text-slate-400">· {row.bcNumber}</span></p>
                                                                             <div className="mt-1.5 space-y-1">
                                                                                 {row.changes.map(ch => (
-                                                                                    <div key={ch.field} className="flex items-baseline gap-1.5 text-[11px]">
-                                                                                        <span className="text-slate-400 shrink-0 w-36 truncate">{ch.field}</span>
-                                                                                        <span className="text-red-500 line-through shrink-0">{ch.oldValue}</span>
-                                                                                        <span className="text-slate-400 shrink-0">→</span>
-                                                                                        <span className="text-emerald-600 dark:text-emerald-400">{ch.newValue}</span>
+                                                                                    <div key={ch.field} className="flex items-baseline gap-1.5 text-[12px]">
+                                                                                        <span className="text-slate-500 dark:text-slate-400 shrink-0 w-36 truncate">{ch.field}</span>
+                                                                                        <span className="text-red-600 dark:text-red-400 line-through shrink-0">{ch.oldValue}</span>
+                                                                                        <span className="text-slate-500 dark:text-slate-400 shrink-0">→</span>
+                                                                                        <span className="text-emerald-700 dark:text-emerald-400">{ch.newValue}</span>
                                                                                     </div>
                                                                                 ))}
                                                                             </div>
@@ -2257,8 +2259,8 @@ const AdminPanel: React.FC = () => {
                                             {csvNewRows.length > 0 && (
                                                 <div className="space-y-2">
                                                     <div className="flex items-center justify-between">
-                                                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">New Complexes ({csvNewRows.length})</p>
-                                                        <button onClick={() => setCsvSelectedNewIds(csvSelectedNewIds.size === csvNewRows.length ? new Set() : new Set(csvNewRows.map(r => r.tempId)))} className="text-[10px] font-bold text-pink-600 hover:underline uppercase">
+                                                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">New Complexes ({csvNewRows.length})</p>
+                                                        <button onClick={() => setCsvSelectedNewIds(csvSelectedNewIds.size === csvNewRows.length ? new Set() : new Set(csvNewRows.map(r => r.tempId)))} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:underline">
                                                             {csvSelectedNewIds.size === csvNewRows.length ? 'Deselect All' : 'Select All'}
                                                         </button>
                                                     </div>
@@ -2271,9 +2273,9 @@ const AdminPanel: React.FC = () => {
                                                                         <input type="checkbox" checked={isSelected} onChange={(e) => { const next = new Set(csvSelectedNewIds); if (e.target.checked) next.add(row.tempId); else next.delete(row.tempId); setCsvSelectedNewIds(next); }} className="mt-0.5 accent-pink-600 shrink-0" />
                                                                         <div className="flex-1 min-w-0">
                                                                             <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400">{row.name || '(no name)'}</p>
-                                                                            <p className="text-[11px] text-slate-500">{row.bcNumber && `BC: ${row.bcNumber}`}{row.address && ` · ${row.address}`}</p>
+                                                                            <p className="text-[12px] text-slate-500 dark:text-slate-400">{row.bcNumber && `BC: ${row.bcNumber}`}{row.address && ` · ${row.address}`}</p>
                                                                         </div>
-                                                                        <span className="text-[9px] font-bold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-1.5 py-0.5 rounded uppercase shrink-0">New</span>
+                                                                        <span className="text-[12px] font-bold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-1.5 py-0.5 rounded shrink-0">New</span>
                                                                     </label>
                                                                 </div>
                                                             );
@@ -2285,12 +2287,12 @@ const AdminPanel: React.FC = () => {
                                             {/* Duplicates section */}
                                             {csvDuplicates.length > 0 && (
                                                 <div className="space-y-2">
-                                                    <p className="text-[10px] font-bold text-amber-600 uppercase tracking-widest">Duplicate Warnings ({csvDuplicates.length}) — Skipped</p>
+                                                    <p className="text-[12px] font-bold text-amber-700 dark:text-amber-400">Duplicate Warnings ({csvDuplicates.length}) — Skipped</p>
                                                     <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                                                         {csvDuplicates.map((d, i) => (
                                                             <div key={i} className="rounded-xl p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/30">
                                                                 <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Row {d.rowNum}: {d.csvName} <span className="font-normal">({d.csvBcNumber})</span></p>
-                                                                <p className="text-[11px] text-amber-600 dark:text-amber-500 mt-0.5">{d.matchField} matches existing: {d.matchedName} ({d.matchedBcNumber})</p>
+                                                                <p className="text-[12px] text-amber-700 dark:text-amber-400 mt-0.5">{d.matchField} matches existing: {d.matchedName} ({d.matchedBcNumber})</p>
                                                             </div>
                                                         ))}
                                                     </div>
@@ -2300,7 +2302,7 @@ const AdminPanel: React.FC = () => {
                                             <button
                                                 onClick={handleApplyCsvChanges}
                                                 disabled={csvImporting || (csvSelectedIds.size === 0 && csvSelectedNewIds.size === 0)}
-                                                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors"
+                                                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors"
                                             >
                                                 {csvImporting ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
                                                 Apply ({csvSelectedIds.size} update{csvSelectedIds.size !== 1 ? 's' : ''}{csvSelectedNewIds.size > 0 ? ` · ${csvSelectedNewIds.size} new` : ''})
@@ -2312,13 +2314,13 @@ const AdminPanel: React.FC = () => {
 
                             {/* One-time migration */}
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-4 lg:col-span-2">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                    <Wrench size={18} className="text-pink-600" /> Data Migrations
+                                <h2 className="text-sm font-bold flex items-center gap-2">
+                                    <Wrench size={18} className="text-pink-600 dark:text-pink-400" /> Data Migrations
                                 </h2>
                                 <div className="flex items-start justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-800 rounded-xl border dark:border-slate-700">
                                     <div>
                                         <p className="text-sm font-bold dark:text-white">Consolidate insurance valuer field</p>
-                                        <p className="text-xs text-slate-400 mt-0.5">Copies any data stored in the old <code className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[10px]">lastInsuranceValuer</code> field into <code className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[10px]">insuranceValuer</code> for all complexes. Safe to run more than once.</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Copies any data stored in the old <code className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[12px]">lastInsuranceValuer</code> field into <code className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[12px]">insuranceValuer</code> for all complexes. Safe to run more than once.</p>
                                     </div>
                                     <button
                                         onClick={async () => {
@@ -2336,28 +2338,28 @@ const AdminPanel: React.FC = () => {
 
                             {/* JSON Backup */}
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-5">
-                                <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
-                                    <Database size={18} className="text-pink-600" /> Full System Backup — JSON
+                                <h2 className="text-sm font-bold flex items-center gap-2">
+                                    <Database size={18} className="text-pink-600 dark:text-pink-400" /> Full System Backup — JSON
                                 </h2>
-                                <p className="text-xs text-slate-500">Download a complete backup of all complexes (including meetings), users, contractors, and system settings. Use for disaster recovery or data migration.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Download a complete backup of all complexes (including meetings), users, contractors, and system settings. Use for disaster recovery or data migration.</p>
 
                                 <div>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Backup</p>
+                                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Backup</p>
                                     <button onClick={handleJsonExport} className="flex items-center gap-2 px-4 py-2.5 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-xl transition-colors">
                                         <Download size={14} /> Download Full Backup
                                     </button>
-                                    <p className="text-[10px] text-slate-400 mt-1.5">{complexes.length} complexes · {users.length} users · {contractors.length} contractors</p>
+                                    <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1.5">{complexes.length} complexes · {users.length} users · {contractors.length} contractors</p>
                                 </div>
 
                                 <div className="border-t dark:border-slate-800 pt-5 space-y-3">
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Restore</p>
+                                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Restore</p>
                                     <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/30 rounded-xl">
                                         <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Warning</p>
-                                        <p className="text-xs text-amber-600 dark:text-amber-500 mt-0.5">Restoring merges backup data into Firestore. Existing records with the same IDs will be overwritten. This cannot be undone.</p>
+                                        <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">Records in the backup replace the matching records in the portal. This cannot be undone.</p>
                                     </div>
                                     <label className="flex items-center justify-center gap-2 w-full p-3 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer hover:border-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/10 transition-all">
-                                        <Upload size={15} className="text-slate-400" />
-                                        <span className="text-xs font-bold text-slate-500 uppercase">Upload Backup JSON</span>
+                                        <Upload size={15} className="text-slate-500 dark:text-slate-400" />
+                                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Upload Backup JSON</span>
                                         <input type="file" accept=".json" className="hidden" onChange={handleJsonRestoreFile} />
                                     </label>
 
@@ -2368,7 +2370,7 @@ const AdminPanel: React.FC = () => {
                                     )}
                                     {jsonSuccess && (
                                         <div className="p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/30 rounded-xl">
-                                            <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">{jsonSuccess}</p>
+                                            <p className="text-xs text-emerald-700 dark:text-emerald-400 font-bold">{jsonSuccess}</p>
                                         </div>
                                     )}
                                     {jsonPreview && (
@@ -2376,16 +2378,16 @@ const AdminPanel: React.FC = () => {
                                             <div className="bg-slate-50 dark:bg-slate-800 rounded-xl p-4 space-y-2">
                                                 <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Backup Contents</p>
                                                 {jsonPreview.exportedAt !== 'Unknown' && (
-                                                    <p className="text-[10px] text-slate-400">Exported {new Date(jsonPreview.exportedAt).toLocaleString('en-NZ')}</p>
+                                                    <p className="text-[12px] text-slate-500 dark:text-slate-400">Exported {new Date(jsonPreview.exportedAt).toLocaleString('en-NZ')}</p>
                                                 )}
                                                 <div className="flex flex-wrap gap-4 mt-1">
-                                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">{jsonPreview.complexes} <span className="text-xs font-normal text-slate-400">complexes</span></span>
-                                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">{jsonPreview.users} <span className="text-xs font-normal text-slate-400">users</span></span>
-                                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">{jsonPreview.contractors} <span className="text-xs font-normal text-slate-400">contractors</span></span>
-                                                    {jsonPreview.hasSettings && <span className="text-xs font-bold text-emerald-600">✓ settings</span>}
+                                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">{jsonPreview.complexes} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">complexes</span></span>
+                                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">{jsonPreview.users} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">users</span></span>
+                                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300">{jsonPreview.contractors} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">contractors</span></span>
+                                                    {jsonPreview.hasSettings && <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">✓ settings</span>}
                                                 </div>
                                             </div>
-                                            <button onClick={handleConfirmJsonRestore} disabled={jsonRestoring} className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors">
+                                            <button onClick={handleConfirmJsonRestore} disabled={jsonRestoring} className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors">
                                                 {jsonRestoring ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
                                                 Restore from Backup
                                             </button>
@@ -2406,7 +2408,7 @@ const AdminPanel: React.FC = () => {
                     <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-slate-800">
                         <div className="p-6">
                             <div className="flex items-start gap-4">
-                                <div className="p-2 bg-red-50 dark:bg-red-900/20 rounded-xl flex-shrink-0"><AlertTriangle size={20} className="text-red-600" /></div>
+                                <div className="p-2 bg-red-50 dark:bg-red-900/20 rounded-xl flex-shrink-0"><AlertTriangle size={20} className="text-red-600 dark:text-red-400" /></div>
                                 <div>
                                     <h3 className="font-bold text-slate-800 dark:text-white">Delete Staff Member?</h3>
                                     <p className="text-sm text-slate-600 dark:text-slate-400 mt-1"><span className="font-semibold">{deletingUser.name}</span> ({deletingUser.email}) will be removed from the portal immediately.</p>

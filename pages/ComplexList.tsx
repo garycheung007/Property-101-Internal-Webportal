@@ -2,7 +2,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { useSearchParams, useNavigate, Navigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Navigate, useBlocker } from 'react-router-dom';
+import { useDialog } from '../contexts/DialogContext';
 import {
     Search, ShieldCheck, ShieldAlert, X, Calendar, RefreshCw, Save,
     CheckCircle2, DollarSign, Clock, MapPin, History, Plus, Trash2,
@@ -72,7 +73,10 @@ const isMeetingPassed = (dateStr?: string) => {
 };
 
 
+const COMPLEX_TABS = ['details', 'levy', 'units', 'insurance', 'meetings', 'compliance', 'disclosure', 'logs'] as const;
+
 const ComplexList: React.FC = () => {
+  const { confirm } = useDialog();
   const { complexes, saveComplexChanges, addComplex, managers, initializeDummyData, loading } = useData();
   const { user, hasPermission } = useAuth();
   const { showToast: showListToast } = useToast();
@@ -84,11 +88,12 @@ const ComplexList: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<'active' | 'archived' | 'all'>('active');
   const hasInitializedFilter = useRef(false);
   const savedScrollY = useRef(0);
-  const [selectedComplexId, setSelectedComplexId] = useState<string | null>(null);
-  const [initialModalTab, setInitialModalTab] = useState<'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'>('details');
+  // The open complex lives in the address, so F5 and the Back button keep it right.
+  const selectedComplexId = searchParams.get('id');
+  const initialModalTab = COMPLEX_TABS.find(t => t === searchParams.get('tab')) || 'details';
+  const openComplex = (id: string) => { savedScrollY.current = window.scrollY; setSearchParams({ id }, { replace: true }); };
   const [showAddModal, setShowAddModal] = useState(false);
   const modalDirtyRef = useRef(false);
-  const [pendingComplexId, setPendingComplexId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
 
   const selectedComplex = complexes.find(c => c.id === selectedComplexId) || null;
@@ -106,16 +111,20 @@ const ComplexList: React.FC = () => {
     }
   }, [complexes, user]);
 
+  // Any way of leaving a complex with unsaved typing (menu, search, Back) asks first.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    modalDirtyRef.current && (currentLocation.pathname !== nextLocation.pathname
+      || new URLSearchParams(currentLocation.search).get('id') !== new URLSearchParams(nextLocation.search).get('id')));
   useEffect(() => {
-    const idParam = searchParams.get('id');
-    const tabParam = searchParams.get('tab');
-    if (idParam) {
-        // Search can open another complex while this one still has unsaved typing.
-        if (selectedComplexId && selectedComplexId !== idParam && modalDirtyRef.current) { setPendingComplexId(idParam); return; }
-        setSelectedComplexId(idParam);
-        if (tabParam && ['details', 'levy', 'units', 'insurance', 'meetings', 'compliance', 'disclosure', 'logs'].includes(tabParam)) setInitialModalTab(tabParam as any);
-    }
-  }, [searchParams]);
+    if (blocker.state !== 'blocked') return;
+    confirm({ title: 'Discard changes?', message: `${selectedComplex?.name || 'This complex'} has unsaved changes. Leaving now will lose them.`, confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true })
+      .then(ok => { if (ok) { modalDirtyRef.current = false; blocker.proceed(); } else blocker.reset(); });
+  }, [blocker.state]);
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (modalDirtyRef.current) e.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
 
   const filteredComplexes = complexes.filter(c => !c.pipelineStage || c.pipelineStage === 'Live').filter(c => {
     if (filterStatus === 'active') return !c.isArchived;
@@ -149,9 +158,8 @@ const ComplexList: React.FC = () => {
   };
 
   const handleCloseModal = () => {
-    setSelectedComplexId(null);
-    setInitialModalTab('details');
-    setSearchParams({});
+    modalDirtyRef.current = false; // saved, or the person chose to discard
+    setSearchParams({}, { replace: true });
     const y = savedScrollY.current;
     requestAnimationFrame(() => window.scrollTo(0, y));
   };
@@ -178,7 +186,7 @@ const ComplexList: React.FC = () => {
   return (
     <div className="space-y-6">
        <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-        <div><h1 className="text-2xl font-bold text-slate-800 dark:text-white">Properties</h1><p className="text-slate-500">View and Update Portfolios</p></div>
+        <div><h1 className="text-2xl font-bold text-slate-800 dark:text-white">Complexes</h1><p className="text-slate-500 dark:text-slate-400">Find and update the complexes we manage</p></div>
         {hasPermission('edit_complex_admin_fields') && (
           <button onClick={() => setShowAddModal(true)} className="flex items-center gap-2 px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg text-sm font-medium transition-colors">
             <Plus size={16} /> Add Complex
@@ -188,7 +196,7 @@ const ComplexList: React.FC = () => {
 
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 overflow-hidden transition-colors">
         <div className="p-4 border-b dark:border-slate-800 flex flex-col md:flex-row gap-4 items-center">
-            <div className="relative flex-1 w-full md:max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} /><input type="text" placeholder="Search..." className="w-full pl-10 pr-4 py-2 rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white text-sm outline-none transition-all" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}/></div>
+            <div className="relative flex-1 w-full md:max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={18} /><input type="text" placeholder="Search..." className="w-full pl-10 pr-4 py-2 rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white text-sm outline-none transition-all" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}/></div>
             <div className="flex gap-2 w-full md:w-auto">
                  <select className="flex-1 md:flex-none py-2 px-3 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm outline-none transition-all" value={filterManager} onChange={(e) => setFilterManager(e.target.value)}><option value="all">All Managers</option>{managers.map(m => <option key={m.id} value={m.name}>{m.name}</option>)}</select>
                  <select className="flex-1 md:flex-none py-2 px-3 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm outline-none transition-all" value={filterType} onChange={(e) => setFilterType(e.target.value)}><option value="all">All Types</option><option value="Body Corporate">Body Corporate</option><option value="Incorporated Society">Incorporated Society</option></select>
@@ -197,7 +205,7 @@ const ComplexList: React.FC = () => {
         </div>
         <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-slate-600 dark:text-slate-400">
-                <thead className="bg-slate-50 dark:bg-slate-800 text-xs uppercase font-semibold">
+                <thead className="bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
                     <tr><th className="px-6 py-4">Number</th><th className="px-6 py-4">Name</th><th className="px-6 py-4">Manager</th><th className="px-6 py-4">Insurance Expiry</th><th className="px-6 py-4 text-right">Actions</th></tr>
                 </thead>
                 <tbody className="divide-y dark:divide-slate-800">
@@ -206,9 +214,9 @@ const ComplexList: React.FC = () => {
                             key={bc.id}
                             tabIndex={0}
                             className="hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer group transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-pink-500"
-                            onClick={() => { savedScrollY.current = window.scrollY; setSelectedComplexId(bc.id); }}
+                            onClick={() => openComplex(bc.id)}
                             onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); savedScrollY.current = window.scrollY; setSelectedComplexId(bc.id); }
+                                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openComplex(bc.id); }
                                 if (e.key === 'ArrowDown') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLElement)?.focus(); }
                                 if (e.key === 'ArrowUp') { e.preventDefault(); (e.currentTarget.previousElementSibling as HTMLElement)?.focus(); }
                             }}
@@ -216,9 +224,9 @@ const ComplexList: React.FC = () => {
                         >
                             <td className="px-6 py-4 font-mono">{bc.bcNumber}</td>
                             <td className="px-6 py-4 font-medium text-slate-800 dark:text-white">{bc.name}</td>
-                            <td className="px-6 py-4"><div className="flex items-center gap-2"><div className="w-7 h-7 rounded-full bg-pink-100 dark:bg-pink-900/40 text-pink-600 dark:text-pink-400 flex items-center justify-center text-[10px] font-bold border border-pink-200 dark:border-pink-800">{bc.managerName?.charAt(0) || '?'}</div><span className="text-xs font-medium">{bc.managerName || 'Unassigned'}</span></div></td>
-                            <td className="px-6 py-4"><div className="flex items-center gap-2">{isInsuranceValid(bc.insuranceExpiry) ? <ShieldCheck size={16} className="text-emerald-500" /> : <ShieldAlert size={16} className="text-red-500" />}<span className="text-xs">{formatDateNZ(bc.insuranceExpiry)}</span></div></td>
-                            <td className="px-6 py-4 text-right"><ChevronRight size={18} className="text-slate-300 group-hover:text-pink-600 transition-colors inline-block" /></td>
+                            <td className="px-6 py-4"><div className="flex items-center gap-2"><div className="w-7 h-7 rounded-full bg-pink-100 dark:bg-pink-900/40 text-pink-700 dark:text-pink-400 flex items-center justify-center text-[12px] font-bold border border-pink-200 dark:border-pink-800">{bc.managerName?.charAt(0) || '?'}</div><span className="text-xs font-medium">{bc.managerName || 'Unassigned'}</span></div></td>
+                            <td className="px-6 py-4"><div className="flex items-center gap-2">{isInsuranceValid(bc.insuranceExpiry) ? <ShieldCheck size={16} className="text-emerald-700 dark:text-emerald-400" /> : <ShieldAlert size={16} className="text-red-600 dark:text-red-400" />}<span className="text-xs">{formatDateNZ(bc.insuranceExpiry)}</span></div></td>
+                            <td className="px-6 py-4 text-right"><ChevronRight size={18} className="text-slate-500 dark:text-slate-400 group-hover:text-pink-600 transition-colors inline-block" /></td>
                         </tr>
                     ))}
                 </tbody>
@@ -235,18 +243,6 @@ const ComplexList: React.FC = () => {
         )}
       </div>
       {selectedComplex && <EditComplexModal key={selectedComplex.id} complex={selectedComplex} onClose={handleCloseModal} onSave={handleUpdate} initialTab={initialModalTab} dirtyRef={modalDirtyRef} />}
-      {pendingComplexId && selectedComplex && (
-        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl max-w-sm border dark:border-slate-800">
-            <h3 className="text-base font-bold text-slate-800 dark:text-white mb-2">Discard changes?</h3>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">{selectedComplex.name} has unsaved changes. Opening {complexes.find(c => c.id === pendingComplexId)?.name || 'another complex'} will discard them.</p>
-            <div className="flex gap-3 justify-end">
-              <button onClick={() => { setPendingComplexId(null); setSearchParams({ id: selectedComplex.id }, { replace: true }); }} className="px-4 py-2 text-sm border dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Keep editing</button>
-              <button onClick={() => { const tab = searchParams.get('tab'); setInitialModalTab((tab as typeof initialModalTab) || 'details'); setSelectedComplexId(pendingComplexId); setPendingComplexId(null); }} className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold transition-colors">Discard</button>
-            </div>
-          </div>
-        </div>
-      )}
       {showAddModal && <AddComplexModal managers={managers} onClose={() => setShowAddModal(false)} onSave={async (bc) => { await addComplex(bc); setShowAddModal(false); }} />}
     </div>
   );
@@ -272,7 +268,7 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
 
   const input = (label: string, key: keyof typeof form, type = 'text', placeholder = '', required = false) => (
     <div>
-      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">{label}{required && ' *'}</label>
+      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">{label}{required && ' *'}</label>
       <input type={type} value={form[key] as string} onChange={e => { setForm(f => ({ ...f, [key]: e.target.value })); setError(''); }}
         className="w-full px-3 py-2.5 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl text-sm outline-none focus:ring-2 focus:ring-pink-500"
         placeholder={placeholder} />
@@ -319,26 +315,26 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
         <div className="flex items-center justify-between p-6 border-b dark:border-slate-700 flex-shrink-0">
           <div>
             <h2 className="text-lg font-bold text-slate-800 dark:text-white">Add New Complex</h2>
-            <p className="text-xs text-slate-400 mt-0.5">Step {step + 1} of {WIZARD_STEPS.length} — {WIZARD_STEPS[step]}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Step {step + 1} of {WIZARD_STEPS.length} — {WIZARD_STEPS[step]}</p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X size={20} /></button>
+          <button onClick={onClose} aria-label="Close" className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X size={20} /></button>
         </div>
 
         {/* Step indicator */}
         <div className="flex px-6 pt-4 gap-2 flex-shrink-0">
           {WIZARD_STEPS.map((s, i) => (
             <div key={i} className="flex-1 flex flex-col items-center gap-1">
-              <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-pink-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'}`}>
+              <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${i < step ? 'bg-emerald-700 text-white' : i === step ? 'bg-pink-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>
                 {i < step ? '✓' : i + 1}
               </div>
-              <span className={`text-[9px] font-bold uppercase tracking-wider ${i === step ? 'text-pink-600' : 'text-slate-400'}`}>{s}</span>
+              <span className={`text-[12px] font-bold ${i === step ? 'text-pink-600 dark:text-pink-400' : 'text-slate-500 dark:text-slate-400'}`}>{s}</span>
             </div>
           ))}
         </div>
 
         {/* Body */}
         <div className="p-6 space-y-4 overflow-y-auto flex-1">
-          {error && <p className="text-sm text-red-600 bg-red-50 dark:bg-red-900/20 rounded-xl px-3 py-2">{error}</p>}
+          {error && <p className="text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-xl px-3 py-2">{error}</p>}
 
           {step === 0 && (
             <>
@@ -346,7 +342,7 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
               <div className="grid grid-cols-2 gap-4">
                 {input('BC / IS Number', 'bcNumber', 'text', 'e.g. BC12345', true)}
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Type</label>
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">Type</label>
                   <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value as any }))} className="w-full px-3 py-2.5 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl text-sm outline-none">
                     <option value="Body Corporate">Body Corporate</option>
                     <option value="Incorporated Society">Incorporated Society</option>
@@ -360,7 +356,7 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
           {step === 1 && (
             <>
               <div>
-                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Account Manager</label>
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">Account Manager</label>
                 <select value={form.managerName} onChange={e => setForm(f => ({ ...f, managerName: e.target.value }))} className="w-full px-3 py-2.5 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl text-sm outline-none">
                   {managers.map(m => <option key={m.id} value={m.name}>{m.name}</option>)}
                 </select>
@@ -369,7 +365,7 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
               {input('Management Start Date', 'managementStartDate', 'date')}
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">FY Start</label>
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">FY Start</label>
                   <div className="flex gap-1.5">
                     <input type="number" min="1" max="31" placeholder="D" value={parseFyField(form.financialYearStart).day} onChange={e => setForm(f => ({ ...f, financialYearStart: `${e.target.value} ${parseFyField(f.financialYearStart).month || 'April'}` }))} className="w-14 px-2 py-2.5 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl text-sm outline-none text-center" />
                     <select value={parseFyField(form.financialYearStart).month} onChange={e => setForm(f => ({ ...f, financialYearStart: `${parseFyField(f.financialYearStart).day || '1'} ${e.target.value}` }))} className="flex-1 px-3 py-2.5 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl text-sm outline-none">
@@ -378,7 +374,7 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">FY End</label>
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">FY End</label>
                   <div className="flex gap-1.5">
                     <input type="number" min="1" max="31" placeholder="D" value={parseFyField(form.financialYearEnd).day} onChange={e => setForm(f => ({ ...f, financialYearEnd: `${e.target.value} ${parseFyField(f.financialYearEnd).month || 'March'}` }))} className="w-14 px-2 py-2.5 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl text-sm outline-none text-center" />
                     <select value={parseFyField(form.financialYearEnd).month} onChange={e => setForm(f => ({ ...f, financialYearEnd: `${parseFyField(f.financialYearEnd).day || '31'} ${e.target.value}` }))} className="flex-1 px-3 py-2.5 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl text-sm outline-none">
@@ -394,7 +390,7 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
             <>
               {input('Insurance Expiry *', 'insuranceExpiry', 'date', '', true)}
               {input('Insurance Broker', 'insuranceBroker', 'text', 'e.g. Crombie Lockwood')}
-              <p className="text-xs text-slate-400">Other insurance details (underwriter, valuer, workflow) can be filled in after creation.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Other insurance details (underwriter, valuer, workflow) can be filled in after creation.</p>
             </>
           )}
 
@@ -411,7 +407,7 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
                 <>
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Meeting Type</label>
+                      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">Meeting Type</label>
                       <select value={form.meetingType} onChange={e => setForm(f => ({ ...f, meetingType: e.target.value as any }))} className="w-full px-3 py-2.5 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl text-sm outline-none">
                         {['AGM','EGM','SGM','Committee'].map(t => <option key={t}>{t}</option>)}
                       </select>
@@ -424,7 +420,7 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
                   </div>
                 </>
               )}
-              {form.skipMeeting && <p className="text-xs text-slate-400">You can schedule meetings from the complex's Meetings tab after creation.</p>}
+              {form.skipMeeting && <p className="text-xs text-slate-500 dark:text-slate-400">You can schedule meetings from the complex's Meetings tab after creation.</p>}
             </>
           )}
         </div>
@@ -464,6 +460,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const canEditUnits = hasPermission('edit_complex_units');
     useEffect(() => { loadMeetings(); }, [loadMeetings]);
     const { showToast } = useToast();
+    const navigate = useNavigate();
     const [form, setForm] = useState<BodyCorporate>(complex);
     const [baseline, setBaseline] = useState<BodyCorporate>(complex);
     const [hasBuildingManager, setHasBuildingManager] = useState<boolean>(!!complex.buildingManagerName);
@@ -1045,25 +1042,25 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                 <div className="p-5 border-b dark:border-slate-800 flex justify-between bg-slate-50 dark:bg-slate-950 flex-shrink-0">
                     <div>
                         <h2 className="text-xl font-bold dark:text-white">{form.name}</h2>
-                        <p className="text-slate-500 text-xs font-mono">{form.bcNumber} • {form.address}</p>
+                        <p className="text-slate-500 dark:text-slate-400 text-xs font-mono">{form.bcNumber} • {form.address}</p>
                     </div>
                     <button onClick={isDirty ? () => setShowDiscardConfirm(true) : onClose} aria-label="Close" className="p-2 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full transition-colors"><X size={20} /></button>
                 </div>
 
                 {/* Status strip */}
                 <div className="flex gap-2 flex-wrap items-center px-6 py-2.5 border-b dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0">
-                    <button onClick={() => setActiveTab('insurance')} className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-colors ${insuranceExpired ? 'bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/30 hover:bg-red-100' : 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/30'}`}>
+                    <button onClick={() => setActiveTab('insurance')} className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-colors ${insuranceExpired ? 'bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/30 hover:bg-red-100' : 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/30'}`}>
                         {insuranceExpired ? <ShieldAlert size={11} /> : <ShieldCheck size={11} />}
                         {insuranceExpired ? `Insurance expired ${formatDateNZ(form.insuranceExpiry)}` : `Insurance valid to ${formatDateNZ(form.insuranceExpiry)}`}
                     </button>
                     {(form.hasBwof || form.bwofExpiry) && (
-                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${bwofState === 'expired' ? 'bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/30' : bwofState === 'ok' ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/30' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40'}`}>
+                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${bwofState === 'expired' ? 'bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/30' : bwofState === 'ok' ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/30' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40'}`}>
                             <ShieldCheck size={11} />
                             BWOF {{ ok: 'valid to', due: 'due', expired: 'expired', none: '' }[bwofState]} {bwofState === 'none' ? 'date not recorded' : formatDateNZ(form.bwofExpiry)}
                         </div>
                     )}
                     {nextMeeting && (
-                        <button onClick={() => setActiveTab('meetings')} className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-950/40 transition-colors">
+                        <button onClick={() => setActiveTab('meetings')} className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-950/40 transition-colors">
                             <Calendar size={11} />
                             Next {nextMeeting.type}: {formatDateNZ(nextMeeting.date)}
                         </button>
@@ -1083,10 +1080,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     ] as Array<{ id: string; label: string; icon: React.ElementType; alert?: boolean; count?: number }>).map(tab => {
                         const Icon = tab.icon;
                         return (
-                            <button key={tab.id} onClick={() => setActiveTab(tab.id as any)} className={`py-3.5 mr-3 text-xs font-bold uppercase tracking-wider border-b-[3px] transition-colors whitespace-nowrap flex items-center gap-1.5 ${activeTab === tab.id ? 'border-pink-600 text-pink-600' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}>
+                            <button key={tab.id} onClick={() => setActiveTab(tab.id as any)} className={`py-3.5 mr-3 text-xs font-bold border-b-[3px] transition-colors whitespace-nowrap flex items-center gap-1.5 ${activeTab === tab.id ? 'border-pink-600 text-pink-600 dark:text-pink-400' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}>
                                 <Icon size={14} /><span>{tab.label}</span>
                                 {tab.alert && <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />}
-                                {!tab.alert && tab.count !== undefined && tab.count > 0 && <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold leading-none bg-pink-100 dark:bg-pink-900/30 text-pink-600 dark:text-pink-400">{tab.count}</span>}
+                                {!tab.alert && tab.count !== undefined && tab.count > 0 && <span className="px-1.5 py-0.5 rounded-full text-[12px] font-bold leading-none bg-pink-100 dark:bg-pink-900/30 text-pink-700 dark:text-pink-400">{tab.count}</span>}
                             </button>
                         );
                     })}
@@ -1099,9 +1096,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     const upcomingRems = bcReminders.filter(r => new Date(r.dueDate + 'T00:00:00') >= bannerToday).length;
                     if (!overdueRems && !upcomingRems) return null;
                     return (
-                        <div className="flex items-center gap-4 px-6 py-1.5 bg-slate-50 dark:bg-slate-900/60 border-b dark:border-slate-800 text-[10px] flex-shrink-0">
+                        <div className="flex items-center gap-4 px-6 py-1.5 bg-slate-50 dark:bg-slate-900/60 border-b dark:border-slate-800 text-[12px] flex-shrink-0">
                             {overdueRems > 0 && <span className="flex items-center gap-1 text-red-600 dark:text-red-400 font-bold"><AlertTriangle size={10} /> {overdueRems} overdue</span>}
-                            {upcomingRems > 0 && <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400"><Clock size={10} /> {upcomingRems} upcoming</span>}
+                            {upcomingRems > 0 && <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400"><Clock size={10} /> {upcomingRems} upcoming</span>}
                         </div>
                     );
                 })()}
@@ -1111,7 +1108,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         <div className="space-y-5">
                         {/* Zone 1: At a Glance */}
                         <div>
-                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-[.14em] mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">At a Glance</p>
+                            <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">At a Glance</p>
                             <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
                                 {/* Insurance card */}
                                 <button
@@ -1119,13 +1116,13 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     onClick={() => setActiveTab('insurance')}
                                     className={`flex flex-col items-start gap-1 p-4 rounded-2xl border text-left transition-opacity hover:opacity-75 ${insuranceExpired ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900/40' : insuranceDaysFromNow !== null && insuranceDaysFromNow <= 30 ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/40' : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/40'}`}
                                 >
-                                    <div className={`flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest ${insuranceExpired ? 'text-red-500' : insuranceDaysFromNow !== null && insuranceDaysFromNow <= 30 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                                    <div className={`flex items-center gap-1.5 text-[12px] font-bold ${insuranceExpired ? 'text-red-600 dark:text-red-400' : insuranceDaysFromNow !== null && insuranceDaysFromNow <= 30 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
                                         <Shield size={11} /> Insurance
                                     </div>
                                     <p className={`text-xs font-bold leading-tight ${insuranceExpired ? 'text-red-600 dark:text-red-400' : insuranceDaysFromNow !== null && insuranceDaysFromNow <= 30 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
                                         {form.insuranceExpiry ? formatDateNZ(form.insuranceExpiry) : 'Not set'}
                                     </p>
-                                    <p className={`text-[9px] leading-tight ${insuranceExpired ? 'text-red-500' : insuranceDaysFromNow !== null && insuranceDaysFromNow <= 30 ? 'text-amber-600' : 'text-emerald-500'}`}>
+                                    <p className={`text-[12px] leading-tight ${insuranceExpired ? 'text-red-600 dark:text-red-400' : insuranceDaysFromNow !== null && insuranceDaysFromNow <= 30 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
                                         {insuranceExpired ? 'Expired' : insuranceDaysFromNow !== null ? `${insuranceDaysFromNow}d left` : 'View details →'}
                                     </p>
                                 </button>
@@ -1135,37 +1132,37 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     onClick={() => setActiveTab('meetings')}
                                     className="flex flex-col items-start gap-1 p-4 rounded-2xl border text-left transition-opacity hover:opacity-75 bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-900/40"
                                 >
-                                    <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest text-blue-500">
+                                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-blue-600 dark:text-blue-400">
                                         <Calendar size={11} /> Next Meeting
                                     </div>
                                     <p className="text-xs font-bold text-blue-700 dark:text-blue-400 leading-tight">
                                         {nextMeeting ? formatDateNZ(nextMeeting.date) : 'None scheduled'}
                                     </p>
-                                    <p className="text-[9px] text-blue-500 leading-tight">
+                                    <p className="text-[12px] text-blue-600 dark:text-blue-400 leading-tight">
                                         {nextMeeting ? (nextMeeting.type || 'Meeting') : 'View calendar →'}
                                     </p>
                                 </button>
                                 {/* BWOF card */}
                                 <div className={`flex flex-col items-start gap-1 p-4 rounded-2xl border ${bwofState === 'expired' ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40' : bwofState === 'due' ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40' : form.bwofExpiry ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/40' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'}`}>
-                                    <div className={`flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest ${bwofState === 'expired' ? 'text-red-600 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-600' : 'text-slate-400'}`}>
+                                    <div className={`flex items-center gap-1.5 text-[12px] font-bold ${bwofState === 'expired' ? 'text-red-600 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
                                         <ClipboardCheck size={11} /> BWOF
                                     </div>
-                                    <p className={`text-xs font-bold leading-tight ${bwofState === 'expired' ? 'text-red-700 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                                    <p className={`text-xs font-bold leading-tight ${bwofState === 'expired' ? 'text-red-700 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
                                         {form.bwofExpiry ? formatDateNZ(form.bwofExpiry) : form.hasBwof ? 'Not recorded' : 'Not applicable'}
                                     </p>
-                                    <p className={`text-[9px] leading-tight ${bwofState === 'expired' ? 'text-red-600 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-500' : 'text-slate-400'}`}>
+                                    <p className={`text-[12px] leading-tight ${bwofState === 'expired' ? 'text-red-600 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
                                         {{ ok: 'Current', due: 'Due soon', expired: 'Expired', none: '—' }[bwofState]}
                                     </p>
                                 </div>
                                 {/* Last AGM card */}
                                 <div className="flex flex-col items-start gap-1 p-4 rounded-2xl border bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700">
-                                    <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-slate-500 dark:text-slate-400">
                                         <History size={11} /> Last AGM
                                     </div>
                                     <p className="text-xs font-bold text-slate-700 dark:text-slate-300 leading-tight">
                                         {form.previousAgmDate ? formatDateNZ(form.previousAgmDate) : 'Not recorded'}
                                     </p>
-                                    <p className="text-[9px] text-slate-400 leading-tight">
+                                    <p className="text-[12px] text-slate-500 dark:text-slate-400 leading-tight">
                                         {form.previousAgmDate ? (() => {
                                             const d = parseDate(form.previousAgmDate);
                                             if (!d) return '—';
@@ -1177,16 +1174,17 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 {/* Open Alerts card */}
                                 <button
                                     type="button"
-                                    onClick={onClose}
+                                    onClick={() => navigate('/')}
+                                    disabled={alertCount === 0}
                                     className={`flex flex-col items-start gap-1 p-4 rounded-2xl border text-left transition-opacity hover:opacity-75 ${alertCount > 0 ? 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-900/40' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'}`}
                                 >
-                                    <div className={`flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest ${alertCount > 0 ? 'text-orange-500' : 'text-slate-400'}`}>
+                                    <div className={`flex items-center gap-1.5 text-[12px] font-bold ${alertCount > 0 ? 'text-orange-700 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`}>
                                         <AlertCircle size={11} /> Open Alerts
                                     </div>
-                                    <p className={`text-2xl font-black leading-none ${alertCount > 0 ? 'text-orange-600 dark:text-orange-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                                    <p className={`text-2xl font-black leading-none ${alertCount > 0 ? 'text-orange-700 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`}>
                                         {alertCount}
                                     </p>
-                                    <p className={`text-[9px] leading-tight ${alertCount > 0 ? 'text-orange-500' : 'text-slate-400'}`}>
+                                    <p className={`text-[12px] leading-tight ${alertCount > 0 ? 'text-orange-700 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`}>
                                         {alertCount > 0 ? 'View on Dashboard →' : 'All clear'}
                                     </p>
                                 </button>
@@ -1204,25 +1202,25 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         if (days > worstDays) worstDays = days;
                                     });
                                     const stage = worstDays > 60 ? { label: 'Legal', cls: 'text-red-600 dark:text-red-400' }
-                                        : worstDays > 30 ? { label: 'Final Notice', cls: 'text-orange-600 dark:text-orange-400' }
-                                        : worstDays > 14 ? { label: 'Follow Up', cls: 'text-amber-600 dark:text-amber-400' }
+                                        : worstDays > 30 ? { label: 'Final Notice', cls: 'text-orange-700 dark:text-orange-400' }
+                                        : worstDays > 14 ? { label: 'Follow Up', cls: 'text-amber-700 dark:text-amber-400' }
                                         : overdueCount > 0 ? { label: 'Initial Notice', cls: 'text-blue-600 dark:text-blue-400' }
                                         : null;
                                     const hasDebt = overdueCount > 0;
                                     return (
                                         <div className={`flex flex-col items-start gap-1 p-4 rounded-2xl border ${hasDebt ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'}`}>
-                                            <div className={`flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest ${hasDebt ? 'text-red-500 dark:text-red-400' : 'text-slate-400'}`}>
+                                            <div className={`flex items-center gap-1.5 text-[12px] font-bold ${hasDebt ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>
                                                 <DollarSign size={11} /> Debt Collection
                                             </div>
                                             {hasDebt && stage ? (
                                                 <>
-                                                    <p className={`text-[11px] font-bold leading-none mt-1 ${stage.cls}`}>● {stage.label}</p>
-                                                    <p className="text-[9px] leading-tight text-red-500 dark:text-red-400">{overdueCount} instalment{overdueCount !== 1 ? 's' : ''} overdue</p>
+                                                    <p className={`text-[12px] font-bold leading-none mt-1 ${stage.cls}`}>● {stage.label}</p>
+                                                    <p className="text-[12px] leading-tight text-red-600 dark:text-red-400">{overdueCount} instalment{overdueCount !== 1 ? 's' : ''} overdue</p>
                                                 </>
                                             ) : (
                                                 <>
-                                                    <p className="text-sm font-bold text-slate-400 dark:text-slate-500 leading-none mt-1">Clear</p>
-                                                    <p className="text-[9px] leading-tight text-slate-400">No overdue instalments</p>
+                                                    <p className="text-sm font-bold text-slate-500 dark:text-slate-400 leading-none mt-1">Clear</p>
+                                                    <p className="text-[12px] leading-tight text-slate-500 dark:text-slate-400">No overdue instalments</p>
                                                 </>
                                             )}
                                         </div>
@@ -1232,35 +1230,35 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         </div>
                         {/* Zone 2: Details */}
                         <div>
-                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-[.14em] mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">Details</p>
+                            <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">Details</p>
                             <div className="space-y-4">
                                 {canEditAdminFields && (
                                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
-                                        <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
-                                            <Pencil size={16} className="text-pink-600" /> Property Information
+                                        <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                            <Pencil size={16} className="text-pink-600 dark:text-pink-400" /> Property Information
                                         </h3>
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <div className="md:col-span-2">
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Complex Name</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Complex Name</label>
                                                 <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.name || ''} onChange={e => setForm({...form, name: e.target.value})} />
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">BC / IS Number</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">BC / IS Number</label>
                                                 <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.bcNumber || ''} onChange={e => setForm({...form, bcNumber: e.target.value})} />
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Type</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Type</label>
                                                 <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.type || 'Body Corporate'} onChange={e => setForm({...form, type: e.target.value as import('../types').ComplexType})}>
                                                     <option value="Body Corporate">Body Corporate</option>
                                                     <option value="Incorporated Society">Incorporated Society</option>
                                                 </select>
                                             </div>
                                             <div className="md:col-span-2">
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Address</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Address</label>
                                                 <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.address || ''} onChange={e => setForm({...form, address: e.target.value})} />
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Number of Units</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Number of Units</label>
                                                 <input type="number" min={0} className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.units || 0} onChange={e => setForm({...form, units: parseInt(e.target.value) || 0})} />
                                             </div>
                                         </div>
@@ -1269,17 +1267,17 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 <div>
                                     {/* Portfolio */}
                                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
-                                        <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
-                                            <Building size={16} className="text-pink-600" /> Portfolio
+                                        <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                            <Building size={16} className="text-pink-600 dark:text-pink-400" /> Portfolio
                                             {portfolioEditing ? (
-                                                <button onClick={() => setPortfolioEditing(false)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 uppercase tracking-wider transition-colors"><Check size={12} /> Done</button>
+                                                <button onClick={() => setPortfolioEditing(false)} className="ml-auto flex items-center gap-1 text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"><Check size={12} /> Done</button>
                                             ) : (
-                                                <button onClick={() => setPortfolioEditing(true)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors"><Pencil size={12} /> Edit</button>
+                                                <button onClick={() => setPortfolioEditing(true)} className="ml-auto flex items-center gap-1 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors"><Pencil size={12} /> Edit</button>
                                             )}
                                         </h3>
                                         <div className="space-y-4">
                                             <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Account Manager</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Account Manager</label>
                                                 {portfolioEditing && canEditAdminFields ? (
                                                     <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.managerName || ''} onChange={e => setForm({...form, managerName: e.target.value})}>
                                                         <option value="">-- Choose Manager --</option>
@@ -1291,7 +1289,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             </div>
                                             <div className="grid grid-cols-2 gap-4">
                                                 <div>
-                                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">FY Start</label>
+                                                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">FY Start</label>
                                                     {portfolioEditing && canEditAdminFields ? (
                                                         <div className="flex gap-1.5">
                                                             <input type="number" min="1" max="31" placeholder="D" value={parseFyField(form.financialYearStart || '').day} onChange={e => setForm(f => ({ ...f, financialYearStart: `${e.target.value} ${parseFyField(f.financialYearStart || '').month || 'April'}` }))} className="w-14 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm text-center outline-none" />
@@ -1304,7 +1302,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     )}
                                                 </div>
                                                 <div>
-                                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">FY End</label>
+                                                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">FY End</label>
                                                     {portfolioEditing && canEditAdminFields ? (
                                                         <div className="flex gap-1.5">
                                                             <input type="number" min="1" max="31" placeholder="D" value={parseFyField(form.financialYearEnd || '').day} onChange={e => setForm(f => ({ ...f, financialYearEnd: `${e.target.value} ${parseFyField(f.financialYearEnd || '').month || 'March'}` }))} className="w-14 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm text-center outline-none" />
@@ -1323,18 +1321,18 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             >
                                                 <div className="flex flex-col">
                                                     <span className="text-xs font-medium text-slate-700 dark:text-slate-300">GST Registered</span>
-                                                    <span className="text-[9px] text-slate-400">Used in S146 disclosure</span>
+                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400">Used in S146 disclosure</span>
                                                 </div>
                                                 <div className={`w-12 h-6 rounded-full p-1 transition-colors ${form.isGstRegistered ? 'bg-pink-600' : 'bg-slate-300 dark:bg-slate-700'}`}>
                                                     <div className={`w-4 h-4 bg-white rounded-full transition-transform ${form.isGstRegistered ? 'translate-x-6' : 'translate-x-0'}`}></div>
                                                 </div>
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Management Fee (Annual)</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Management Fee (Annual)</label>
                                                 {feeEditing ? (
                                                     <div className="flex gap-2 items-center">
                                                         <div className="relative flex-1">
-                                                            <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                            <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={16} />
                                                             <input autoFocus type="number" className="w-full pl-10 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.managementFee || 0} onChange={e => setForm({...form, managementFee: parseFloat(e.target.value) || 0})} placeholder="0.00" />
                                                         </div>
                                                         <button onClick={() => setFeeEditing(false)} className="px-3 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-xl text-xs font-bold transition-colors">Done</button>
@@ -1343,31 +1341,31 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 ) : (
                                                     <div className="flex items-center justify-between px-3 py-2.5 border dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800">
                                                         <div className="flex items-center gap-2">
-                                                            <DollarSign size={16} className="text-slate-400" />
+                                                            <DollarSign size={16} className="text-slate-500 dark:text-slate-400" />
                                                             <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{(form.managementFee || 0).toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                                         </div>
-                                                        <button onClick={() => setFeeEditing(true)} className="flex items-center gap-1.5 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors">
+                                                        <button onClick={() => setFeeEditing(true)} className="flex items-center gap-1.5 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors">
                                                             <Pencil size={12} /> Edit
                                                         </button>
                                                     </div>
                                                 )}
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Contracted Committee Meetings</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Contracted Committee Meetings</label>
                                                 {portfolioEditing && canEditAdminFields ? (
                                                     <div className="relative">
-                                                        <Clock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                        <Clock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={16} />
                                                         <input type="number" className="w-full pl-10 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.numberOfCommitteeMeetings || 0} onChange={e => setForm({...form, numberOfCommitteeMeetings: parseInt(e.target.value) || 0})} placeholder="0" />
                                                     </div>
                                                 ) : (
                                                     <div className="flex items-center gap-2 px-1 py-1">
-                                                        <Clock size={16} className="text-slate-400" />
+                                                        <Clock size={16} className="text-slate-500 dark:text-slate-400" />
                                                         <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{form.numberOfCommitteeMeetings || 0}</p>
                                                     </div>
                                                 )}
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Management Start Date</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Management Start Date</label>
                                                 {portfolioEditing && canEditAdminFields ? (
                                                     <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.managementStartDate || ''} onChange={e => setForm({...form, managementStartDate: e.target.value})} />
                                                 ) : (
@@ -1375,7 +1373,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 )}
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Onboarding Type</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Onboarding Type</label>
                                                 {portfolioEditing && canEditAdminFields ? (
                                                     <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.onboardingType || ''} onChange={e => setForm({...form, onboardingType: e.target.value as import('../types').OnboardingType || undefined})}>
                                                         <option value="">— Not set —</option>
@@ -1388,30 +1386,30 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             </div>
                                             <div>
                                                 <div className="flex justify-between items-center mb-1">
-                                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest">Last AGM Date</label>
+                                                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">Last AGM Date</label>
                                                     {form.previousAgmDate === calculatedAgmDate && calculatedAgmDate && (
-                                                        <span className="flex items-center gap-1 text-[8px] font-bold text-pink-600 dark:text-pink-400 bg-pink-50 dark:bg-pink-900/30 px-1.5 py-0.5 rounded-full animate-pulse uppercase">
+                                                        <span className="flex items-center gap-1 text-[12px] font-bold text-pink-700 dark:text-pink-400 bg-pink-50 dark:bg-pink-900/30 px-1.5 py-0.5 rounded-full animate-pulse">
                                                             <Sparkles size={8} /> Smart Value
                                                         </span>
                                                     )}
                                                 </div>
                                                 {portfolioEditing ? (
                                                     <div className="relative">
-                                                        <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                                        <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={16} />
                                                         <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={form.previousAgmDate || ''} onChange={e => setForm({...form, previousAgmDate: e.target.value})} />
                                                     </div>
                                                 ) : (
                                                     <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.previousAgmDate ? formatDateNZ(form.previousAgmDate) : 'N/A'}</p>
                                                 )}
-                                                <p className="text-[9px] text-slate-400 mt-1 italic leading-tight">Auto-fills from the most recent past AGM in scheduled meetings. Manual entry allowed.</p>
+                                                <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1 italic leading-tight">Auto-fills from the most recent past AGM in scheduled meetings. Manual entry allowed.</p>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
                                 {/* Building Manager */}
                                 <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
-                                    <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
-                                        <UserCircle size={16} className="text-pink-600" /> Building Manager
+                                    <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                        <UserCircle size={16} className="text-pink-600 dark:text-pink-400" /> Building Manager
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -1422,7 +1420,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     setHasBuildingManager(true);
                                                 }
                                             }}
-                                            className="ml-auto text-[10px] font-bold text-pink-500 hover:text-pink-700 dark:hover:text-pink-300 transition-colors"
+                                            className="ml-auto text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 dark:hover:text-pink-300 transition-colors"
                                         >
                                             {hasBuildingManager ? 'Remove' : '+ Add'}
                                         </button>
@@ -1430,18 +1428,18 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     {hasBuildingManager ? (
                                         <div className="space-y-4">
                                             <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Name</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Name</label>
                                                 <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm" value={form.buildingManagerName || ''} onChange={e => setForm({...form, buildingManagerName: e.target.value})} />
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Contact Details</label>
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Contact Details</label>
                                                 <div className="space-y-2">
                                                     <div className="relative">
-                                                        <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+                                                        <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={14} />
                                                         <input type="text" className="w-full pl-10 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-xs" placeholder="Phone" value={form.buildingManagerPhone || ''} onChange={e => setForm({...form, buildingManagerPhone: e.target.value})} />
                                                     </div>
                                                     <div className="relative">
-                                                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+                                                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={14} />
                                                         <input type="email" className="w-full pl-10 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-xs" placeholder="Email" value={form.buildingManagerEmail || ''} onChange={e => setForm({...form, buildingManagerEmail: e.target.value})} />
                                                     </div>
                                                 </div>
@@ -1450,14 +1448,14 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     ) : (
                                         <div className="flex flex-col items-center justify-center py-8 gap-2 text-center">
                                             <UserCircle size={28} className="text-slate-200 dark:text-slate-700" />
-                                            <p className="text-xs text-slate-400 italic">No building manager assigned</p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 italic">No building manager assigned</p>
                                         </div>
                                     )}
                                 </div>
                                 {/* Notes */}
                                 <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-3">
-                                    <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
-                                        <MessageSquareMore size={16} className="text-pink-600" /> Notes
+                                    <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                        <MessageSquareMore size={16} className="text-pink-600 dark:text-pink-400" /> Notes
                                     </h3>
                                     <textarea
                                         className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm resize-none outline-none focus:ring-1 focus:ring-pink-500 min-h-[120px]"
@@ -1474,13 +1472,13 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     {activeTab === 'levy' && (
                         <div className="space-y-6">
                         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
-                            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
-                                <DollarSign size={16} className="text-pink-600" /> Body Corporate Bank Account &amp; Levy
-                                {!canEditAdminFields && <Lock size={12} className="text-slate-400 ml-auto" />}
+                            <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                <DollarSign size={16} className="text-pink-600 dark:text-pink-400" /> Body Corporate Bank Account &amp; Levy
+                                {!canEditAdminFields && <Lock size={12} className="text-slate-500 dark:text-slate-400 ml-auto" />}
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Account Name</label>
+                                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Account Name</label>
                                     {canEditAdminFields ? (
                                         <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.bcAccountName || ''} onChange={e => setForm({...form, bcAccountName: e.target.value})} placeholder="e.g. BC 12345 Sunset Apartments" />
                                     ) : (
@@ -1488,7 +1486,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     )}
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Account Number</label>
+                                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Account Number</label>
                                     {canEditAdminFields ? (
                                         <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.bcAccountNumber || ''} onChange={e => setForm({...form, bcAccountNumber: e.target.value})} placeholder="e.g. 02-0108-0123456-000" />
                                     ) : (
@@ -1498,7 +1496,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t dark:border-slate-800">
                                 <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Levy Instalments (per year)</label>
+                                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Levy Instalments (per year)</label>
                                     <select
                                         className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500"
                                         value={form.levyInstalments || ''}
@@ -1520,7 +1518,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Debt Collection Reminder (days after due date)<FieldHint text="Number of days after a levy due date before a debt collection reminder alert appears on the Dashboard. E.g. 14 = alert fires 14 days after the levy was due." /></label>
+                                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Debt Collection Reminder (days after due date)<FieldHint text="Number of days after a levy due date before a debt collection reminder alert appears on the Dashboard. E.g. 14 = alert fires 14 days after the levy was due." /></label>
                                     <input
                                         type="number"
                                         min={1}
@@ -1532,24 +1530,24 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 </div>
                                 {(form.levyDueDateSchedule || []).length > 0 && (
                                     <div className="col-span-full space-y-3">
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest">Levy Due Dates</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">Levy Due Dates</label>
                                         <div className="flex items-end gap-2 flex-wrap bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5">
-                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest self-center">Quick fill:</span>
+                                            <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400 self-center">Quick fill:</span>
                                             <div>
-                                                <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Day</label>
+                                                <label className="block text-[12px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Day</label>
                                                 <input type="number" min={1} max={31} value={settingsQf.day} onChange={e => setSettingsQf(q => ({ ...q, day: parseInt(e.target.value) || 1 }))} className="w-12 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 text-center" />
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Start month</label>
+                                                <label className="block text-[12px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Start month</label>
                                                 <select value={settingsQf.month} onChange={e => setSettingsQf(q => ({ ...q, month: parseInt(e.target.value) }))} className="border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500">
                                                     {['January','February','March','April','May','June','July','August','September','October','November','December'].map((m, mi) => <option key={mi + 1} value={mi + 1}>{m}</option>)}
                                                 </select>
                                             </div>
                                             <div>
-                                                <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Year</label>
+                                                <label className="block text-[12px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Year</label>
                                                 <input type="number" min={2024} max={2099} value={settingsQf.year} onChange={e => setSettingsQf(q => ({ ...q, year: parseInt(e.target.value) || new Date().getFullYear() + 1 }))} className="w-20 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 text-center" />
                                             </div>
-                                            <button type="button" onClick={() => { const n = parseInt(form.levyInstalments || '0') || 0; if (n > 0) setForm({ ...form, levyDueDateSchedule: buildMonthlySchedule(n, settingsQf.month, settingsQf.day, settingsQf.year) }); }} className="px-3 py-1.5 bg-pink-500 hover:bg-pink-600 text-white text-xs font-bold rounded-lg whitespace-nowrap">Fill Monthly →</button>
+                                            <button type="button" onClick={() => { const n = parseInt(form.levyInstalments || '0') || 0; if (n > 0) setForm({ ...form, levyDueDateSchedule: buildMonthlySchedule(n, settingsQf.month, settingsQf.day, settingsQf.year) }); }} className="px-3 py-1.5 bg-pink-600 hover:bg-pink-600 text-white text-xs font-bold rounded-lg whitespace-nowrap">Fill Monthly →</button>
                                             {(() => {
                                                 const sched = form.levyDueDateSchedule || [];
                                                 const hasYears = sched.some(e => e.year != null);
@@ -1576,7 +1574,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             {(form.levyDueDateSchedule || []).map((entry, idx) => (
                                                 <div key={idx} className="border dark:border-slate-700 rounded-xl px-3 py-2 space-y-2">
                                                     <div className="flex items-center gap-2">
-                                                        <span className="text-[11px] font-bold text-slate-400 w-16 shrink-0">Instal. {idx + 1}</span>
+                                                        <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400 w-16 shrink-0">Instal. {idx + 1}</span>
                                                         <input
                                                             type="number"
                                                             min={1}
@@ -1629,7 +1627,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                             }}
                                                         />
                                                         <div className="flex items-center gap-1 shrink-0">
-                                                            <span className="text-[10px] text-slate-400">$</span>
+                                                            <span className="text-[12px] text-slate-500 dark:text-slate-400">$</span>
                                                             <input
                                                                 type="number"
                                                                 min={0}
@@ -1658,13 +1656,13 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         {/* Insurance Levy Configuration — IS complexes only */}
                         {form.type === 'Incorporated Society' && (
                         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
-                            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
-                                <ShieldCheck size={16} className="text-pink-600" /> Insurance Levy Configuration
+                            <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                <ShieldCheck size={16} className="text-pink-600 dark:text-pink-400" /> Insurance Levy Configuration
                             </h3>
                             <div className="flex items-center justify-between">
                                 <div>
                                     <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Insurance levied separately?</p>
-                                    <p className="text-xs text-slate-400 mt-0.5">Enable if the insurance portion of the annual levy is split differently from the operating levy</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Enable if the insurance portion of the annual levy is split differently from the operating levy</p>
                                 </div>
                                 <button
                                     type="button"
@@ -1678,7 +1676,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 <div className="space-y-4 pt-2 border-t dark:border-slate-800">
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div>
-                                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Insurance Budget ($)</label>
+                                            <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Insurance Budget ($)</label>
                                             <input
                                                 type="number"
                                                 min={0}
@@ -1691,10 +1689,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     setForm(f => ({ ...f, levyInsuranceBudget: isNaN(v) ? undefined : v }));
                                                 }}
                                             />
-                                            <p className="text-[10px] text-slate-400 mt-1">The portion of the total annual budget that covers insurance</p>
+                                            <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">The portion of the total annual budget that covers insurance</p>
                                         </div>
                                         <div>
-                                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Insurance Split Method</label>
+                                            <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Insurance Split Method</label>
                                             <select
                                                 className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500"
                                                 value={form.levyInsuranceSplitMethod || 'equal'}
@@ -1703,7 +1701,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <option value="equal">Equal per unit</option>
                                                 <option value="utility_interest">By utility interest (Unit Register)</option>
                                             </select>
-                                            <p className="text-[10px] text-slate-400 mt-1">
+                                            <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">
                                                 {form.levyInsuranceSplitMethod === 'utility_interest'
                                                     ? 'Requires Unit Register to be populated with utility interest values'
                                                     : 'Insurance budget divided equally across all units'}
@@ -1725,30 +1723,30 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         {/* Debt Collection History */}
                         {(form.levyDueDateSchedule || []).length > 0 && (
                         <div>
-                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-[.14em] mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">Debt Collection History</p>
+                            <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">Debt Collection History</p>
                             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border dark:border-slate-800 overflow-hidden">
                                 <div className="flex items-center justify-between px-5 py-3 border-b dark:border-slate-800 bg-red-50/50 dark:bg-red-950/10">
-                                    <h3 className="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase tracking-widest flex items-center gap-2">
+                                    <h3 className="text-[12px] font-bold text-red-600 dark:text-red-400 flex items-center gap-2">
                                         <DollarSign size={13} /> Levy Debt Collection History
                                     </h3>
-                                    <span className="text-[10px] text-slate-400">{form.levyInstalments || '?'} instalments/yr · Reminder: {form.debtCollectionReminderDays ?? 7}d after due</span>
+                                    <span className="text-[12px] text-slate-500 dark:text-slate-400">{form.levyInstalments || '?'} instalments/yr · Reminder: {form.debtCollectionReminderDays ?? 7}d after due</span>
                                 </div>
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-xs border-collapse">
                                         <thead>
                                             <tr className="border-b dark:border-slate-800">
-                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">#</th>
-                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Due Date</th>
-                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Status</th>
-                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Last Updated By</th>
-                                                <th className="px-4 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400">Note</th>
+                                                <th className="px-4 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">#</th>
+                                                <th className="px-4 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">Due Date</th>
+                                                <th className="px-4 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">Status</th>
+                                                <th className="px-4 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">Last Updated By</th>
+                                                <th className="px-4 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400">Note</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {getLevyInstalments(form).map(({ index: idx, dueDate, dueDateStr, status: instStatus }) => {
                                                 const daysOverdue = daysBetween(dueDate, new Date());
                                                 const statusCfg: Record<string, { label: string; cls: string }> = {
-                                                    new: { label: 'New', cls: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' },
+                                                    new: { label: 'New', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
                                                     contacted: { label: 'Contacted', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400' },
                                                     letter_sent: { label: 'Letter Sent', cls: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400' },
                                                     resolved: { label: 'Resolved', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' },
@@ -1761,11 +1759,11 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                         <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">{dueDate.toLocaleDateString('en-NZ')}</td>
                                                         <td className="px-4 py-2.5">
                                                             {sc ? (
-                                                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${sc.cls}`}>{sc.label}</span>
+                                                                <span className={`inline-block px-2 py-0.5 rounded-full text-[12px] font-bold ${sc.cls}`}>{sc.label}</span>
                                                             ) : daysOverdue > 0 ? (
-                                                                <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400">{daysOverdue}d overdue</span>
+                                                                <span className="inline-block px-2 py-0.5 rounded-full text-[12px] font-bold bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400">{daysOverdue}d overdue</span>
                                                             ) : (
-                                                                <span className="text-slate-400 text-[10px]">Not yet due</span>
+                                                                <span className="text-slate-500 dark:text-slate-400 text-[12px]">Not yet due</span>
                                                             )}
                                                         </td>
                                                         <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400 whitespace-nowrap">{instStatus?.updatedBy || '—'}</td>
@@ -1800,7 +1798,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             {/* Equal-default warning banner */}
                             {form.unitRegisterEqualDefault && register.length > 0 && (
                                 <div className="flex items-start gap-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 rounded-xl px-4 py-3">
-                                    <AlertTriangle size={16} className="text-amber-500 mt-0.5 flex-shrink-0" />
+                                    <AlertTriangle size={16} className="text-amber-700 dark:text-amber-400 mt-0.5 flex-shrink-0" />
                                     <div className="flex-1">
                                         <p className="text-xs font-bold text-amber-800 dark:text-amber-300">Equal-share defaults — not yet verified</p>
                                         <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">These utility interests were auto-generated as equal shares. They may not match the actual ownership interests in the BC rules or title documents. <strong>Do not rely on these levy splits</strong> until interests have been confirmed and updated.</p>
@@ -1823,18 +1821,18 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             {/* Read-only notice for non-admins */}
                             {!isAdmin && (
                                 <div className="flex items-start gap-3 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3">
-                                    <Info size={16} className="text-slate-400 mt-0.5 flex-shrink-0" />
+                                    <Info size={16} className="text-slate-500 dark:text-slate-400 mt-0.5 flex-shrink-0" />
                                     <p className="text-xs text-slate-500 dark:text-slate-400">Unit register is <strong>read-only</strong> for your role. Contact an Admin to add, edit, or import units.</p>
                                 </div>
                             )}
 
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
-                                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
-                                    <Hash size={16} className="text-pink-600" /> Annual Levy Budget
+                                <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                    <Hash size={16} className="text-pink-600 dark:text-pink-400" /> Annual Levy Budget
                                 </h3>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Annual Levy Budget ($)</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Annual Levy Budget ($)</label>
                                         <input
                                             type="text"
                                             disabled={!isAdmin}
@@ -1845,11 +1843,11 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         />
                                     </div>
                                     <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-center">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Units</p>
+                                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">Units</p>
                                         <p className="text-2xl font-bold text-slate-800 dark:text-white">{register.length}</p>
                                     </div>
                                     <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-center">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Total Utility Interest</p>
+                                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">Total Utility Interest</p>
                                         <p className="text-2xl font-bold text-slate-800 dark:text-white">{totalUI > 0 ? totalUI.toLocaleString('en-NZ') : '—'}</p>
                                     </div>
                                 </div>
@@ -1857,7 +1855,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border dark:border-slate-800 overflow-hidden">
                                 <div className="flex items-center justify-between px-6 py-4 border-b dark:border-slate-800">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Unit List</span>
+                                    <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Unit List</span>
                                     {isAdmin && (
                                     <div className="flex items-center gap-2">
                                         <input ref={unitCsvRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleUnitCsvImport} />
@@ -1871,19 +1869,19 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 a.click();
                                                 URL.revokeObjectURL(a.href);
                                             }}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest border dark:border-slate-700 rounded-lg text-slate-500 hover:text-pink-600 hover:border-pink-400 transition-colors"
+                                            className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold border dark:border-slate-700 rounded-lg text-slate-500 dark:text-slate-400 hover:text-pink-600 hover:border-pink-400 transition-colors"
                                         >
                                             <Download size={12} /> Template
                                         </button>
                                         <button
                                             onClick={() => unitCsvRef.current?.click()}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest border dark:border-slate-700 rounded-lg text-slate-500 hover:text-pink-600 hover:border-pink-400 transition-colors"
+                                            className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold border dark:border-slate-700 rounded-lg text-slate-500 dark:text-slate-400 hover:text-pink-600 hover:border-pink-400 transition-colors"
                                         >
                                             <Upload size={12} /> Import CSV
                                         </button>
                                         <button
                                             onClick={() => setForm(prev => ({ ...prev, unitRegister: [...(prev.unitRegister || []), { unitNumber: '', utilityInterest: 0 }] }))}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest bg-pink-600 text-white rounded-lg hover:bg-pink-700 transition-colors"
+                                            className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold bg-pink-600 text-white rounded-lg hover:bg-pink-700 transition-colors"
                                         >
                                             <Plus size={12} /> Add Unit
                                         </button>
@@ -1891,21 +1889,21 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     )}
                                 </div>
                                 {register.length === 0 ? (
-                                    <div className="p-12 text-center text-slate-400 text-sm space-y-3">
+                                    <div className="p-12 text-center text-slate-500 dark:text-slate-400 text-sm space-y-3">
                                         {isAdmin ? (
                                             <>
                                                 <p className="italic">No unit register yet.</p>
                                                 {unitCount > 0 ? (
                                                     <button
                                                         onClick={initEqualShares}
-                                                        className="inline-flex items-center gap-2 px-4 py-2 bg-pink-600 text-white text-xs font-bold uppercase tracking-widest rounded-lg hover:bg-pink-700 transition-colors"
+                                                        className="inline-flex items-center gap-2 px-4 py-2 bg-pink-600 text-white text-xs font-bold rounded-lg hover:bg-pink-700 transition-colors"
                                                     >
                                                         <Plus size={12} /> Initialize with equal shares ({unitCount} units)
                                                     </button>
                                                 ) : (
-                                                    <p className="text-[11px]">Set the Number of Units in the Property tab first, then return here to initialize.</p>
+                                                    <p className="text-[12px]">Set the Number of Units in the Property tab first, then return here to initialize.</p>
                                                 )}
-                                                <p className="text-[11px]">Or use "Add Unit" / "Import CSV" above to enter interests manually.</p>
+                                                <p className="text-[12px]">Or use "Add Unit" / "Import CSV" above to enter interests manually.</p>
                                             </>
                                         ) : (
                                             <p className="italic">No unit register set up yet.</p>
@@ -1916,10 +1914,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <table className="w-full text-sm">
                                             <thead>
                                                 <tr className="bg-slate-50 dark:bg-slate-800/50">
-                                                    <th className="text-left px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest w-40">Unit</th>
-                                                    <th className="text-right px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest w-40">Utility Interest</th>
-                                                    {totalUI > 0 && <th className="text-right px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Share %</th>}
-                                                    {totalUI > 0 && hasBudget && <th className="text-right px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Annual Levy</th>}
+                                                    <th className="text-left px-4 py-2.5 text-[12px] font-bold text-slate-500 dark:text-slate-400 w-40">Unit</th>
+                                                    <th className="text-right px-4 py-2.5 text-[12px] font-bold text-slate-500 dark:text-slate-400 w-40">Utility Interest</th>
+                                                    {totalUI > 0 && <th className="text-right px-4 py-2.5 text-[12px] font-bold text-slate-500 dark:text-slate-400">Share %</th>}
+                                                    {totalUI > 0 && hasBudget && <th className="text-right px-4 py-2.5 text-[12px] font-bold text-slate-500 dark:text-slate-400">Annual Levy</th>}
                                                     {isAdmin && <th className="w-10" />}
                                                 </tr>
                                             </thead>
@@ -1978,7 +1976,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                             <td className="px-4 py-2 text-right">
                                                                 <button
                                                                     onClick={() => setForm(prev => ({ ...prev, unitRegister: register.filter((_, i) => i !== idx) }))}
-                                                                    className="p-1 text-slate-300 hover:text-red-500 transition-colors"
+                                                                    className="p-1 text-slate-500 dark:text-slate-400 hover:text-red-500 transition-colors"
                                                                 >
                                                                     <Trash2 size={14} />
                                                                 </button>
@@ -1992,7 +1990,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     </div>
                                 )}
                             </div>
-                            <p className="text-[11px] text-slate-400 -mt-2">CSV format: column 1 = unit number, column 2 = utility interest. No header row required. Importing replaces the entire register.</p>
+                            <p className="text-[12px] text-slate-500 dark:text-slate-400 -mt-2">CSV format: column 1 = unit number, column 2 = utility interest. No header row required. Importing replaces the entire register.</p>
 
                             {unitImportPreview && (
                                 <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
@@ -2000,15 +1998,15 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <h3 className="font-bold text-slate-800 dark:text-white">Confirm CSV Import</h3>
                                         <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4 space-y-2 text-sm">
                                             <div className="flex justify-between">
-                                                <span className="text-slate-500">Units to import</span>
+                                                <span className="text-slate-500 dark:text-slate-400">Units to import</span>
                                                 <span className="font-bold dark:text-white">{unitImportPreview.length}</span>
                                             </div>
                                             <div className="flex justify-between">
-                                                <span className="text-slate-500">Total utility interest</span>
+                                                <span className="text-slate-500 dark:text-slate-400">Total utility interest</span>
                                                 <span className="font-bold dark:text-white">{unitImportPreview.reduce((s, u) => s + u.utilityInterest, 0).toLocaleString('en-NZ')}</span>
                                             </div>
                                         </div>
-                                        <p className="text-xs text-slate-400">This will replace the existing unit register for this complex.</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400">This will replace the existing unit register for this complex.</p>
                                         <div className="flex gap-3">
                                             <button
                                                 onClick={() => setUnitImportPreview(null)}
@@ -2043,23 +2041,23 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             let subText = '';
                             if (!form.insuranceExpiry) {
                                 barClass = 'bg-amber-50 border-amber-200 dark:bg-amber-900/10 dark:border-amber-900/30';
-                                icon = <AlertCircle size={16} className="text-amber-500" />;
+                                icon = <AlertCircle size={16} className="text-amber-700 dark:text-amber-400" />;
                                 primaryText = 'Insurance expiry date not set';
                                 subText = 'Add an expiry date below to track renewal status';
                             } else if (insuranceExpired) {
                                 const days = insuranceDaysFromNow !== null ? Math.abs(insuranceDaysFromNow) : 0;
                                 barClass = 'bg-red-50 border-red-200 dark:bg-red-900/10 dark:border-red-900/30';
-                                icon = <ShieldAlert size={16} className="text-red-500" />;
+                                icon = <ShieldAlert size={16} className="text-red-600 dark:text-red-400" />;
                                 primaryText = `Policy Expired — ${formatDateNZ(form.insuranceExpiry)}`;
                                 subText = `${days} day${days !== 1 ? 's' : ''} overdue · Renewal required`;
                             } else if (insuranceDaysFromNow !== null && insuranceDaysFromNow <= 60) {
                                 barClass = 'bg-amber-50 border-amber-200 dark:bg-amber-900/10 dark:border-amber-900/30';
-                                icon = <AlertCircle size={16} className="text-amber-500" />;
+                                icon = <AlertCircle size={16} className="text-amber-700 dark:text-amber-400" />;
                                 primaryText = `Expiring Soon — ${formatDateNZ(form.insuranceExpiry)}`;
                                 subText = `${insuranceDaysFromNow} day${insuranceDaysFromNow !== 1 ? 's' : ''} remaining · Start renewal process`;
                             } else {
                                 barClass = 'bg-emerald-50 border-emerald-200 dark:bg-emerald-900/10 dark:border-emerald-900/30';
-                                icon = <ShieldCheck size={16} className="text-emerald-500" />;
+                                icon = <ShieldCheck size={16} className="text-emerald-700 dark:text-emerald-400" />;
                                 primaryText = `Policy Valid — expires ${formatDateNZ(form.insuranceExpiry)}`;
                                 subText = `${insuranceDaysFromNow} days remaining`;
                             }
@@ -2076,87 +2074,87 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <div className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                                             <div className="h-full rounded-full bg-pink-500 transition-all" style={{ width: `${pct}%` }} />
                                         </div>
-                                        <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">{completedSteps}/{totalSteps} workflow steps</span>
+                                        <span className="text-[12px] font-bold text-slate-600 dark:text-slate-300">{completedSteps}/{totalSteps} workflow steps</span>
                                     </div>
                                 </div>
                             );
                         })()}
                         <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
                             <div className="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
-                                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-4">
-                                    <ShieldCheck size={16} className="text-pink-600" /> Policy Configuration
+                                <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-4">
+                                    <ShieldCheck size={16} className="text-pink-600 dark:text-pink-400" /> Policy Configuration
                                     {insurancePolicyEditing ? (
-                                        <button onClick={() => setInsurancePolicyEditing(false)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-emerald-600 hover:text-emerald-700 uppercase tracking-wider transition-colors"><Check size={12} /> Done</button>
+                                        <button onClick={() => setInsurancePolicyEditing(false)} className="ml-auto flex items-center gap-1 text-[12px] font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-700 transition-colors"><Check size={12} /> Done</button>
                                     ) : (
-                                        <button onClick={() => setInsurancePolicyEditing(true)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors"><Pencil size={12} /> Edit</button>
+                                        <button onClick={() => setInsurancePolicyEditing(true)} className="ml-auto flex items-center gap-1 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors"><Pencil size={12} /> Edit</button>
                                     )}
                                 </h3>
                                 <div className="grid grid-cols-1 gap-4">
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Insurance Expiry Date</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Insurance Expiry Date</label>
                                         {insurancePolicyEditing ? (
                                             <div className="relative">
-                                                <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+                                                <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 pointer-events-none" size={16} />
                                                 <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={form.insuranceExpiry || ''} onChange={e => setForm({...form, insuranceExpiry: e.target.value})} />
                                             </div>
                                         ) : (
                                             <div className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border ${!form.insuranceExpiry ? 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800' : insuranceExpired ? 'border-red-200 bg-red-50 dark:bg-red-950/20 dark:border-red-900/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'}`}>
                                                 {!form.insuranceExpiry ? (
-                                                    <span className="text-sm text-slate-400 dark:text-slate-500 italic">Not set</span>
+                                                    <span className="text-sm text-slate-500 dark:text-slate-400 italic">Not set</span>
                                                 ) : insuranceExpired ? (
-                                                    <><AlertCircle size={15} className="text-red-500 flex-shrink-0" /><span className="text-sm font-bold text-red-600 dark:text-red-400">{formatDateNZ(form.insuranceExpiry)}</span></>
+                                                    <><AlertCircle size={15} className="text-red-600 dark:text-red-400 flex-shrink-0" /><span className="text-sm font-bold text-red-600 dark:text-red-400">{formatDateNZ(form.insuranceExpiry)}</span></>
                                                 ) : (
-                                                    <><ShieldCheck size={15} className="text-emerald-500 flex-shrink-0" /><span className="text-sm font-bold text-slate-700 dark:text-slate-200">{formatDateNZ(form.insuranceExpiry)}</span></>
+                                                    <><ShieldCheck size={15} className="text-emerald-700 dark:text-emerald-400 flex-shrink-0" /><span className="text-sm font-bold text-slate-700 dark:text-slate-200">{formatDateNZ(form.insuranceExpiry)}</span></>
                                                 )}
                                             </div>
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Underwriter</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Underwriter</label>
                                         {insurancePolicyEditing ? (
                                             <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={form.insuranceUnderwriter || ''} onChange={e => setForm({...form, insuranceUnderwriter: e.target.value})}>
                                                 <option value="">-- Choose --</option>
                                                 {underwriters.map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
                                             </select>
                                         ) : (
-                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.insuranceUnderwriter || <span className="text-slate-400 dark:text-slate-500 italic">Not set</span>}</p>
+                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.insuranceUnderwriter || <span className="text-slate-500 dark:text-slate-400 italic">Not set</span>}</p>
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Broker</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Broker</label>
                                         {insurancePolicyEditing ? (
                                             <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={form.insuranceBroker || ''} onChange={e => setForm({...form, insuranceBroker: e.target.value})}>
                                                 <option value="">-- Choose --</option>
                                                 {brokers.map(b => <option key={b.id} value={b.name}>{b.name}</option>)}
                                             </select>
                                         ) : (
-                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.insuranceBroker || <span className="text-slate-400 dark:text-slate-500 italic">Not set</span>}</p>
+                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.insuranceBroker || <span className="text-slate-500 dark:text-slate-400 italic">Not set</span>}</p>
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Insurance Valuer</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Insurance Valuer</label>
                                         {insurancePolicyEditing ? (
                                             <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={form.insuranceValuer || ''} onChange={e => setForm({...form, insuranceValuer: e.target.value})}>
                                                 <option value="">-- Choose --</option>
                                                 {valuers.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
                                             </select>
                                         ) : (
-                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.insuranceValuer || <span className="text-slate-400 dark:text-slate-500 italic">Not set</span>}</p>
+                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.insuranceValuer || <span className="text-slate-500 dark:text-slate-400 italic">Not set</span>}</p>
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Valuation Date</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Valuation Date</label>
                                         {insurancePolicyEditing ? (
                                             <div className="relative">
-                                                <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+                                                <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 pointer-events-none" size={16} />
                                                 <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={form.lastInsuranceValuationDate || ''} onChange={e => setForm({...form, lastInsuranceValuationDate: e.target.value})} />
                                             </div>
                                         ) : (
-                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.lastInsuranceValuationDate ? formatDateNZ(form.lastInsuranceValuationDate) : <span className="text-slate-400 dark:text-slate-500 italic">Not set</span>}</p>
+                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.lastInsuranceValuationDate ? formatDateNZ(form.lastInsuranceValuationDate) : <span className="text-slate-500 dark:text-slate-400 italic">Not set</span>}</p>
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Insurance Notes</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Insurance Notes</label>
                                         {insurancePolicyEditing ? (
                                             <textarea
                                                 className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm resize-none"
@@ -2166,7 +2164,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 onChange={e => setForm({...form, insuranceNote: e.target.value})}
                                             />
                                         ) : (
-                                            <p className="text-sm text-slate-700 dark:text-slate-200 px-1 py-1 whitespace-pre-wrap">{form.insuranceNote || <span className="text-slate-400 dark:text-slate-500 italic">No notes added</span>}</p>
+                                            <p className="text-sm text-slate-700 dark:text-slate-200 px-1 py-1 whitespace-pre-wrap">{form.insuranceNote || <span className="text-slate-500 dark:text-slate-400 italic">No notes added</span>}</p>
                                         )}
                                     </div>
                                 </div>
@@ -2174,10 +2172,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                             <div className="lg:col-span-3 bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col transition-colors relative overflow-hidden">
                                 <div className="flex justify-between items-center border-b dark:border-slate-800 pb-4 mb-4">
-                                    <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                                        <RefreshCw size={16} className="text-pink-600" /> Renewal Workflow
+                                    <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                                        <RefreshCw size={16} className="text-pink-600 dark:text-pink-400" /> Renewal Workflow
                                     </h3>
-                                    <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full">
+                                    <span className="text-[12px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full">
                                         {Object.values(insuranceProgress).filter(p => p.completed).length}/{workflowSteps.filter(s => !s.isBcOnly || form.type === 'Body Corporate').length} Steps
                                     </span>
                                 </div>
@@ -2191,7 +2189,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <div className="flex items-center gap-4">
                                                     <input 
                                                         type="checkbox" 
-                                                        className="w-5 h-5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                                                        className="w-5 h-5 rounded text-emerald-700 dark:text-emerald-400 focus:ring-emerald-500 cursor-pointer"
                                                         checked={!!isCompleted}
                                                         onChange={() => toggleInsuranceStep(step.id)}
                                                     />
@@ -2200,11 +2198,11 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                             {step.label}
                                                         </span>
                                                         {isCompleted && status.date && (
-                                                            <span className="text-[9px] font-bold text-emerald-600/60 uppercase">Completed: {new Date(status.date).toLocaleDateString()}</span>
+                                                            <span className="text-[12px] font-bold text-emerald-600/60">Completed: {new Date(status.date).toLocaleDateString()}</span>
                                                         )}
                                                     </div>
                                                 </div>
-                                                <div className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase ${step.type === 'prior' ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400' : 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'}`}>
+                                                <div className={`px-2 py-0.5 rounded-lg text-[12px] font-bold ${step.type === 'prior' ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' : 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'}`}>
                                                     {step.offsetDays}d {step.type}
                                                 </div>
                                             </div>
@@ -2220,8 +2218,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         
                                         <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-4">
                                             <div className="text-left">
-                                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
-                                                    <CalendarRange size={14} className="text-pink-600" /> New Expiry Date
+                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 flex items-center gap-1.5">
+                                                    <CalendarRange size={14} className="text-pink-600 dark:text-pink-400" /> New Expiry Date
                                                 </label>
                                                 <input 
                                                     type="date" 
@@ -2229,10 +2227,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     value={renewalPrompt.nextExpiry}
                                                     onChange={e => setRenewalPrompt({ ...renewalPrompt, nextExpiry: e.target.value })}
                                                 />
-                                                <p className="text-[9px] text-slate-400 mt-2 italic">* This will advance the complex and clear the checklist for next year.</p>
+                                                <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-2 italic">* This will advance the complex and clear the checklist for next year.</p>
                                             </div>
                                             <div className="flex gap-2 pt-2">
-                                                <button onClick={() => setRenewalPrompt({ show: false, nextExpiry: '' })} className="flex-1 py-3 text-slate-500 font-bold text-xs uppercase hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors">Cancel</button>
+                                                <button onClick={() => setRenewalPrompt({ show: false, nextExpiry: '' })} className="flex-1 py-3 text-slate-500 dark:text-slate-400 font-bold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors">Cancel</button>
                                                 <button onClick={confirmRenewal} className="flex-1 bg-pink-600 hover:bg-pink-700 text-white py-3 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-2">
                                                     <ShieldCheck size={16} /> Finish Cycle
                                                 </button>
@@ -2246,7 +2244,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     )}
 
                     {activeTab === 'meetings' && !meetingsLoaded && (
-                        <div className="flex-1 flex items-center justify-center text-slate-400 dark:text-slate-500 text-sm gap-2">
+                        <div className="flex-1 flex items-center justify-center text-slate-500 dark:text-slate-400 text-sm gap-2">
                             <RefreshCw size={16} className="animate-spin" />
                             Loading meetings…
                         </div>
@@ -2267,7 +2265,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 doSwitch(meetingSwitchPrompt.target);
                                             }} className="flex-1 bg-pink-600 hover:bg-pink-700 text-white py-2.5 rounded-xl text-sm font-bold transition-colors">Save</button>
                                             <button onClick={() => doSwitch(meetingSwitchPrompt.target)} className="flex-1 border dark:border-slate-700 text-slate-600 dark:text-slate-300 py-2.5 rounded-xl text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Discard</button>
-                                            <button onClick={() => setMeetingSwitchPrompt(null)} className="px-4 py-2.5 text-slate-400 hover:text-slate-600 text-sm font-bold transition-colors">Cancel</button>
+                                            <button onClick={() => setMeetingSwitchPrompt(null)} className="px-4 py-2.5 text-slate-500 dark:text-slate-400 hover:text-slate-600 text-sm font-bold transition-colors">Cancel</button>
                                         </div>
                                     </div>
                                 </div>
@@ -2276,8 +2274,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             {/* ── LEFT SIDEBAR ── */}
                             <div className="w-52 flex-shrink-0 border-r dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden">
                                 <div className="px-4 py-3 border-b dark:border-slate-800 flex justify-between items-center flex-shrink-0">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Meetings</span>
-                                    <button onClick={() => guardedSwitch('new')} className="flex items-center gap-1 px-2.5 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg text-[10px] font-bold transition-colors">
+                                    <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Meetings</span>
+                                    <button onClick={() => guardedSwitch('new')} className="flex items-center gap-1 px-2.5 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg text-[12px] font-bold transition-colors">
                                         <Plus size={11} /> New
                                     </button>
                                 </div>
@@ -2285,21 +2283,21 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     {selectedMeetingId === 'new' && (
                                         <div className="p-3">
                                             <div className="p-2.5 rounded-xl border-2 border-pink-500 bg-pink-50 dark:bg-pink-950/20">
-                                                <div className="text-[9px] font-bold text-pink-500 uppercase">New Meeting</div>
+                                                <div className="text-[12px] font-bold text-pink-600 dark:text-pink-400">New Meeting</div>
                                                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">Unsaved</div>
                                             </div>
                                         </div>
                                     )}
                                     {sortedMeetings.filter(m => !isMeetingPassed(m.date)).length > 0 && (
                                         <>
-                                            <div className="px-3 py-2 text-[9px] font-bold text-slate-400 uppercase tracking-widest bg-slate-50 dark:bg-slate-800/50">Upcoming</div>
+                                            <div className="px-3 py-2 text-[12px] font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50">Upcoming</div>
                                             {sortedMeetings.filter(m => !isMeetingPassed(m.date)).map(m => {
                                                 const isSelected = selectedMeetingId === m.id;
                                                 return (
                                                     <div key={m.id} onClick={() => guardedSwitch(m.id)} className={`px-3 py-2.5 cursor-pointer transition-colors border-l-2 ${isSelected ? 'bg-pink-50 dark:bg-pink-950/10 border-pink-500' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50'}`}>
-                                                        <div className="text-[9px] font-bold text-pink-500 uppercase">{m.type}</div>
+                                                        <div className="text-[12px] font-bold text-pink-600 dark:text-pink-400">{m.type}</div>
                                                         <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">{m.date ? formatDateNZ(m.date) : 'TBC'}</div>
-                                                        <div className="text-[9px] text-slate-400 truncate mt-0.5">{m.venue || 'No venue set'}</div>
+                                                        <div className="text-[12px] text-slate-500 dark:text-slate-400 truncate mt-0.5">{m.venue || 'No venue set'}</div>
                                                     </div>
                                                 );
                                             })}
@@ -2307,21 +2305,21 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     )}
                                     {sortedMeetings.filter(m => !isMeetingPassed(m.date)).length === 0 && selectedMeetingId !== 'new' && (
                                         <div className="px-3 py-8 text-center flex flex-col items-center gap-2">
-                                            <Calendar size={24} className="text-slate-300 dark:text-slate-600" />
-                                            <p className="text-xs font-medium text-slate-400">No upcoming meetings</p>
-                                            <p className="text-[10px] text-slate-300 dark:text-slate-600">Use the + button above to schedule one</p>
+                                            <Calendar size={24} className="text-slate-500 dark:text-slate-400" />
+                                            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">No upcoming meetings</p>
+                                            <p className="text-[12px] text-slate-500 dark:text-slate-400">Use the + button above to schedule one</p>
                                         </div>
                                     )}
                                     {sortedMeetings.filter(m => isMeetingPassed(m.date)).length > 0 && (
                                         <div className="border-t dark:border-slate-800">
-                                            <div className="px-3 py-2 text-[9px] font-bold text-slate-400 uppercase tracking-widest bg-slate-50 dark:bg-slate-800/50">Past</div>
+                                            <div className="px-3 py-2 text-[12px] font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50">Past</div>
                                             {sortedMeetings.filter(m => isMeetingPassed(m.date)).map(m => {
                                                 const isSelected = selectedMeetingId === m.id;
                                                 return (
                                                     <div key={m.id} onClick={() => guardedSwitch(m.id)} className={`px-3 py-2.5 cursor-pointer transition-colors border-l-2 ${isSelected ? 'bg-pink-50 dark:bg-pink-950/10 border-pink-500' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50 opacity-60'}`}>
-                                                        <div className="text-[9px] font-bold text-slate-400 uppercase">{m.type}</div>
+                                                        <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400">{m.type}</div>
                                                         <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">{m.date ? formatDateNZ(m.date) : 'TBC'}</div>
-                                                        <div className="text-[9px] text-slate-400 mt-0.5">{m.minutesIssued ? '✓ Minutes sent' : 'Minutes pending'}</div>
+                                                        <div className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">{m.minutesIssued ? '✓ Minutes sent' : 'Minutes pending'}</div>
                                                     </div>
                                                 );
                                             })}
@@ -2336,24 +2334,24 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     <div className="p-6 space-y-6">
                                         <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
                                             <div className="w-14 h-14 rounded-2xl bg-pink-50 dark:bg-pink-900/20 flex items-center justify-center">
-                                                <Calendar size={28} className="text-pink-400" />
+                                                <Calendar size={28} className="text-pink-600 dark:text-pink-400" />
                                             </div>
                                             <div>
                                                 <h4 className="font-bold text-slate-600 dark:text-slate-300 mb-1">Select a meeting</h4>
-                                                <p className="text-xs text-slate-400 max-w-xs">Choose a meeting from the list, or schedule a new one.</p>
+                                                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs">Choose a meeting from the list, or schedule a new one.</p>
                                             </div>
                                         </div>
                                         {canEditAdminFields && (
                                         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
                                             <div className="flex items-center justify-between border-b dark:border-slate-800 pb-3">
-                                                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                                                    <Calendar size={16} className="text-pink-600" /> Meeting Date Settings
+                                                <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                                                    <Calendar size={16} className="text-pink-600 dark:text-pink-400" /> Meeting Date Settings
                                                 </h3>
                                                 {form.meetingDateSettings && Object.values(form.meetingDateSettings).some(v => v !== undefined) && (
-                                                    <button onClick={() => setForm(prev => ({ ...prev, meetingDateSettings: undefined }))} className="text-[10px] font-bold text-slate-400 hover:text-red-500 transition-colors uppercase tracking-widest">Reset to defaults</button>
+                                                    <button onClick={() => setForm(prev => ({ ...prev, meetingDateSettings: undefined }))} className="text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-red-500 transition-colors">Reset to defaults</button>
                                                 )}
                                             </div>
-                                            <p className="text-xs text-slate-400">Override system defaults for this complex. Leave blank to use system defaults.</p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">Override system defaults for this complex. Leave blank to use system defaults.</p>
                                             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                                                 {([
                                                     { key: 'noiPreferDays', label: 'NOI Preferred (days before)', hint: 'Notice of Intention — how many days before the meeting you aim to send the NOI. This sets your preferred send date.' },
@@ -2367,7 +2365,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     const sysDefault = systemSettings.meetingDateSettings?.[typeKey]?.[key] ?? DEFAULT_MEETING_DATE_SETTINGS[typeKey][key];
                                                     return (
                                                         <div key={key}>
-                                                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">{label}<FieldHint text={hint} /></label>
+                                                            <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">{label}<FieldHint text={hint} /></label>
                                                             <input
                                                                 type="number"
                                                                 min={1}
@@ -2396,10 +2394,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 shadow-sm">
                                             <div className="flex items-center justify-between mb-4">
                                                 <div className="flex items-center gap-3">
-                                                    <h3 className="font-bold text-xs uppercase tracking-widest text-slate-400 dark:text-white">{selectedMeetingId === 'new' ? 'Schedule New Meeting' : 'Meeting Details'}</h3>
-                                                    {effectiveLocked && <span className="text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded uppercase flex items-center gap-1"><Lock size={10} /> Locked</span>}
+                                                    <h3 className="font-bold text-xs text-slate-500 dark:text-white">{selectedMeetingId === 'new' ? 'Schedule New Meeting' : 'Meeting Details'}</h3>
+                                                    {effectiveLocked && <span className="text-[12px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded flex items-center gap-1"><Lock size={10} /> Locked</span>}
                                                     {isMeetingLocked && !adminUnlocked && hasPermission('unlock_meeting_agenda') && (
-                                                        <button onClick={() => setAdminUnlocked(true)} className="text-[9px] font-bold text-pink-600 hover:text-pink-700 px-2 py-0.5 rounded border border-pink-200 hover:border-pink-300 uppercase transition-colors">Unlock</button>
+                                                        <button onClick={() => setAdminUnlocked(true)} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 px-2 py-0.5 rounded border border-pink-200 hover:border-pink-300 transition-colors">Unlock</button>
                                                     )}
                                                 </div>
                                                 {hasPermission('create_edit_meetings') && (
@@ -2411,17 +2409,17 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                                             {/* Type / Date / Time / Venue */}
                                             <fieldset className="grid grid-cols-2 md:grid-cols-4 gap-4" disabled={effectiveLocked}>
-                                                <div><label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Type</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.type || 'AGM'} onChange={e => setMeetingForm({...meetingForm, type: e.target.value as any})}><option value="AGM">AGM</option><option value="EGM">EGM</option><option value="SGM">SGM</option><option value="Committee">Committee</option></select></div>
-                                                <div><label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Date</label><input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.date || ''} onChange={e => {
+                                                <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Type</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.type || 'AGM'} onChange={e => setMeetingForm({...meetingForm, type: e.target.value as any})}><option value="AGM">AGM</option><option value="EGM">EGM</option><option value="SGM">SGM</option><option value="Committee">Committee</option></select></div>
+                                                <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Date</label><input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.date || ''} onChange={e => {
                                                         const newDate = e.target.value;
                                                         const tk = form.type === 'Incorporated Society' ? 'rs' : 'bc';
                                                         const days = form.meetingDateSettings?.noiDeadlineDays ?? systemSettings.meetingDateSettings?.[tk]?.noiDeadlineDays ?? DEFAULT_MEETING_DATE_SETTINGS[tk].noiDeadlineDays;
                                                         const responseDue = parseDate(newDate) ? toLocalISO(addDays(parseDate(newDate)!, -days)) : '';
                                                         setMeetingForm({ ...meetingForm, date: newDate, noiResponseDueDate: responseDue });
                                                     }} /></div>
-                                                <div><label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Time</label><input type="time" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.time || ''} onChange={e => setMeetingForm({...meetingForm, time: e.target.value})} /></div>
+                                                <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Time</label><input type="time" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.time || ''} onChange={e => setMeetingForm({...meetingForm, time: e.target.value})} /></div>
                                                 <div>
-                                                    <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Venue</label>
+                                                    <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Venue</label>
                                                     {(systemSettings.meetingVenues?.length ?? 0) > 0 ? (
                                                         <>
                                                             <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={venueOther ? '__other__' : (meetingForm.venue || '')} onChange={e => { if (e.target.value === '__other__') { setVenueOther(true); setMeetingForm({...meetingForm, venue: ''}); } else { setVenueOther(false); setMeetingForm({...meetingForm, venue: e.target.value}); } }}>
@@ -2466,7 +2464,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                             setAgmEmailCopied(false);
                                                             setAgmEmailModal(true);
                                                         }}
-                                                        className="flex items-center gap-1.5 px-3 py-2 bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-600 hover:text-white border border-pink-200 dark:border-pink-800 text-pink-600 text-[10px] font-bold rounded-lg transition-colors"
+                                                        className="flex items-center gap-1.5 px-3 py-2 bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-600 hover:text-white border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-400 text-[12px] font-bold rounded-lg transition-colors"
                                                     >
                                                         <Mail size={11} /> Draft Meeting Email
                                                     </button>
@@ -2485,15 +2483,15 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
                                                     {/* NOI Preferred */}
                                                     <div className={`p-3 rounded-xl border ${meetingForm.noiIssued ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : isPast(dates.noiPref) ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
-                                                        <div className={`text-[9px] font-bold uppercase tracking-widest mb-1 ${meetingForm.noiIssued ? 'text-emerald-600' : isPast(dates.noiPref) ? 'text-red-500' : 'text-slate-400'}`}>NOI Preferred</div>
-                                                        <div className={`text-sm font-bold font-mono ${meetingForm.noiIssued ? 'text-emerald-600' : isPast(dates.noiPref) ? 'text-red-500' : 'text-slate-700 dark:text-slate-200'}`}>{fmt(dates.noiPref)}</div>
-                                                        <div className="text-[10px] mt-0.5">{meetingForm.noiIssued ? <span className="text-emerald-600">✓ Issued {meetingForm.noiIssuedDate ? fmt(meetingForm.noiIssuedDate) : ''}</span> : isPast(dates.noiPref) ? <span className="text-red-400">Passed</span> : <span className="text-slate-400">{daysUntil(dates.noiPref)}d away</span>}</div>
+                                                        <div className={`text-[12px] font-bold mb-1 ${meetingForm.noiIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.noiPref) ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>NOI Preferred</div>
+                                                        <div className={`text-sm font-bold font-mono ${meetingForm.noiIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.noiPref) ? 'text-red-600 dark:text-red-400' : 'text-slate-700 dark:text-slate-200'}`}>{fmt(dates.noiPref)}</div>
+                                                        <div className="text-[12px] mt-0.5">{meetingForm.noiIssued ? <span className="text-emerald-700 dark:text-emerald-400">✓ Issued {meetingForm.noiIssuedDate ? fmt(meetingForm.noiIssuedDate) : ''}</span> : isPast(dates.noiPref) ? <span className="text-red-600 dark:text-red-400">Passed</span> : <span className="text-slate-500 dark:text-slate-400">{daysUntil(dates.noiPref)}d away</span>}</div>
                                                     </div>
                                                     {/* NOI Statutory */}
                                                     <div className={`p-3 rounded-xl border ${meetingForm.noiIssued ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : isPast(dates.noiDead) ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/50'}`}>
-                                                        <div className={`text-[9px] font-bold uppercase tracking-widest mb-1 ${meetingForm.noiIssued ? 'text-emerald-600' : isPast(dates.noiDead) ? 'text-red-500' : 'text-amber-600'}`}>NOI Statutory</div>
-                                                        <div className={`text-sm font-bold font-mono ${meetingForm.noiIssued ? 'text-emerald-600' : isPast(dates.noiDead) ? 'text-red-500' : 'text-amber-600'}`}>{fmt(dates.noiDead)}</div>
-                                                        <div className="text-[10px] mt-0.5">{meetingForm.noiIssued ? <span className="text-emerald-600">✓ Met</span> : isPast(dates.noiDead) ? <span className="text-red-400">Passed</span> : <span className="text-amber-500">{daysUntil(dates.noiDead)}d remaining</span>}</div>
+                                                        <div className={`text-[12px] font-bold mb-1 ${meetingForm.noiIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.noiDead) ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>NOI Statutory</div>
+                                                        <div className={`text-sm font-bold font-mono ${meetingForm.noiIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.noiDead) ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>{fmt(dates.noiDead)}</div>
+                                                        <div className="text-[12px] mt-0.5">{meetingForm.noiIssued ? <span className="text-emerald-700 dark:text-emerald-400">✓ Met</span> : isPast(dates.noiDead) ? <span className="text-red-600 dark:text-red-400">Passed</span> : <span className="text-amber-700 dark:text-amber-400">{daysUntil(dates.noiDead)}d remaining</span>}</div>
                                                     </div>
                                                     {/* NOI Response Due — editable */}
                                                     {(() => {
@@ -2501,29 +2499,29 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                         const responseOverdue = !meetingPast && !meetingForm.nominationsChecked && !!meetingForm.noiResponseDueDate && isPast(meetingForm.noiResponseDueDate);
                                                         return (
                                                             <div className={`p-3 rounded-xl border ${meetingForm.nominationsChecked ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : responseOverdue ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
-                                                                <div className={`text-[9px] font-bold uppercase tracking-widest mb-1.5 ${meetingForm.nominationsChecked ? 'text-emerald-600' : responseOverdue ? 'text-red-500' : 'text-slate-400'}`}>NOI Response Due</div>
+                                                                <div className={`text-[12px] font-bold mb-1.5 ${meetingForm.nominationsChecked ? 'text-emerald-700 dark:text-emerald-400' : responseOverdue ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>NOI Response Due</div>
                                                                 <div className="flex flex-col gap-1 mb-1.5">
                                                                     <div>
-                                                                        <div className={`text-[8px] font-bold uppercase tracking-widest mb-0.5 ${meetingForm.nominationsChecked ? 'text-emerald-500' : responseOverdue ? 'text-red-400' : 'text-slate-400'}`}>Date</div>
-                                                                        <input type="date" className={`w-full border dark:border-slate-700 dark:bg-slate-800 rounded-lg px-1.5 py-1 text-xs font-mono ${meetingForm.nominationsChecked ? 'text-emerald-600 border-emerald-300 dark:border-emerald-800' : responseOverdue ? 'text-red-500 border-red-300 dark:border-red-800' : 'dark:text-white'}`} value={meetingForm.noiResponseDueDate || ''} onChange={e => setMeetingForm({...meetingForm, noiResponseDueDate: e.target.value})} />
+                                                                        <div className={`text-[12px] font-bold mb-0.5 ${meetingForm.nominationsChecked ? 'text-emerald-700 dark:text-emerald-400' : responseOverdue ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>Date</div>
+                                                                        <input type="date" className={`w-full border dark:border-slate-700 dark:bg-slate-800 rounded-lg px-1.5 py-1 text-xs font-mono ${meetingForm.nominationsChecked ? 'text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800' : responseOverdue ? 'text-red-600 dark:text-red-400 border-red-300 dark:border-red-800' : 'dark:text-white'}`} value={meetingForm.noiResponseDueDate || ''} onChange={e => setMeetingForm({...meetingForm, noiResponseDueDate: e.target.value})} />
                                                                     </div>
                                                                     <div>
-                                                                        <div className="text-[8px] font-bold uppercase tracking-widest mb-0.5 text-slate-400">Time</div>
+                                                                        <div className="text-[12px] font-bold mb-0.5 text-slate-500 dark:text-slate-400">Time</div>
                                                                         <input type="time" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-1.5 py-1 text-xs font-mono" value={meetingForm.noiResponseDueTime || ''} onChange={e => setMeetingForm({...meetingForm, noiResponseDueTime: e.target.value})} />
                                                                     </div>
                                                                 </div>
                                                                 <div className="flex items-center gap-1 mb-1.5">
-                                                                    <span className="text-[9px] text-slate-400 whitespace-nowrap">Remind</span>
-                                                                    <input type="number" min={0} max={30} className="w-10 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded px-1 py-0.5 text-[10px] font-mono text-center" value={meetingForm.noiResponseReminderDays ?? 2} onChange={e => setMeetingForm({...meetingForm, noiResponseReminderDays: parseInt(e.target.value) || 0})} />
-                                                                    <span className="text-[9px] text-slate-400 whitespace-nowrap">days before</span>
+                                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">Remind</span>
+                                                                    <input type="number" min={0} max={30} className="w-10 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded px-1 py-0.5 text-[12px] font-mono text-center" value={meetingForm.noiResponseReminderDays ?? 2} onChange={e => setMeetingForm({...meetingForm, noiResponseReminderDays: parseInt(e.target.value) || 0})} />
+                                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">days before</span>
                                                                 </div>
                                                                 {meetingForm.nominationsChecked ? (
                                                                     <div className="flex items-center justify-between">
-                                                                        <span className="text-[9px] text-emerald-600 font-semibold">✓ Nominations checked {meetingForm.nominationsCheckedDate ? fmt(meetingForm.nominationsCheckedDate) : ''}</span>
-                                                                        <button onClick={() => setMeetingForm({...meetingForm, nominationsChecked: false, nominationsCheckedDate: undefined})} className="text-[9px] text-slate-400 hover:text-red-500 underline">Undo</button>
+                                                                        <span className="text-[12px] text-emerald-700 dark:text-emerald-400 font-semibold">✓ Nominations checked {meetingForm.nominationsCheckedDate ? fmt(meetingForm.nominationsCheckedDate) : ''}</span>
+                                                                        <button onClick={() => setMeetingForm({...meetingForm, nominationsChecked: false, nominationsCheckedDate: undefined})} className="text-[12px] text-slate-500 dark:text-slate-400 hover:text-red-500 underline">Undo</button>
                                                                     </div>
                                                                 ) : (
-                                                                    <button onClick={() => setMeetingForm({...meetingForm, nominationsChecked: true, nominationsCheckedDate: localToday()})} className="w-full text-[9px] font-semibold py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-400 transition-colors">
+                                                                    <button onClick={() => setMeetingForm({...meetingForm, nominationsChecked: true, nominationsCheckedDate: localToday()})} className="w-full text-[12px] font-semibold py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-400 transition-colors">
                                                                         Mark nominations as checked
                                                                     </button>
                                                                 )}
@@ -2532,26 +2530,26 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     })()}
                                                     {/* NOM Preferred */}
                                                     <div className={`p-3 rounded-xl border ${meetingForm.nomIssued ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : isPast(dates.nomPref) ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
-                                                        <div className={`text-[9px] font-bold uppercase tracking-widest mb-1 ${meetingForm.nomIssued ? 'text-emerald-600' : isPast(dates.nomPref) ? 'text-red-500' : 'text-slate-400'}`}>NOM Preferred</div>
-                                                        <div className={`text-sm font-bold font-mono ${meetingForm.nomIssued ? 'text-emerald-600' : isPast(dates.nomPref) ? 'text-red-500' : 'text-slate-700 dark:text-slate-200'}`}>{fmt(dates.nomPref)}</div>
-                                                        <div className="text-[10px] mt-0.5">{meetingForm.nomIssued ? <span className="text-emerald-600">✓ Issued {meetingForm.nomIssuedDate ? fmt(meetingForm.nomIssuedDate) : ''}</span> : isPast(dates.nomPref) ? <span className="text-red-400">Passed</span> : <span className="text-slate-400">{daysUntil(dates.nomPref)}d away</span>}</div>
+                                                        <div className={`text-[12px] font-bold mb-1 ${meetingForm.nomIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.nomPref) ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>NOM Preferred</div>
+                                                        <div className={`text-sm font-bold font-mono ${meetingForm.nomIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.nomPref) ? 'text-red-600 dark:text-red-400' : 'text-slate-700 dark:text-slate-200'}`}>{fmt(dates.nomPref)}</div>
+                                                        <div className="text-[12px] mt-0.5">{meetingForm.nomIssued ? <span className="text-emerald-700 dark:text-emerald-400">✓ Issued {meetingForm.nomIssuedDate ? fmt(meetingForm.nomIssuedDate) : ''}</span> : isPast(dates.nomPref) ? <span className="text-red-600 dark:text-red-400">Passed</span> : <span className="text-slate-500 dark:text-slate-400">{daysUntil(dates.nomPref)}d away</span>}</div>
                                                     </div>
                                                     {/* NOM Statutory */}
                                                     <div className={`p-3 rounded-xl border ${meetingForm.nomIssued ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : isPast(dates.nomDead) ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/50'}`}>
-                                                        <div className={`text-[9px] font-bold uppercase tracking-widest mb-1 ${meetingForm.nomIssued ? 'text-emerald-600' : isPast(dates.nomDead) ? 'text-red-500' : 'text-amber-600'}`}>NOM Statutory</div>
-                                                        <div className={`text-sm font-bold font-mono ${meetingForm.nomIssued ? 'text-emerald-600' : isPast(dates.nomDead) ? 'text-red-500' : 'text-amber-600'}`}>{fmt(dates.nomDead)}</div>
-                                                        <div className="text-[10px] mt-0.5">{meetingForm.nomIssued ? <span className="text-emerald-600">✓ Met</span> : isPast(dates.nomDead) ? <span className="text-red-400">Passed</span> : <span className="text-amber-500">{daysUntil(dates.nomDead)}d remaining</span>}</div>
+                                                        <div className={`text-[12px] font-bold mb-1 ${meetingForm.nomIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.nomDead) ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>NOM Statutory</div>
+                                                        <div className={`text-sm font-bold font-mono ${meetingForm.nomIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.nomDead) ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>{fmt(dates.nomDead)}</div>
+                                                        <div className="text-[12px] mt-0.5">{meetingForm.nomIssued ? <span className="text-emerald-700 dark:text-emerald-400">✓ Met</span> : isPast(dates.nomDead) ? <span className="text-red-600 dark:text-red-400">Passed</span> : <span className="text-amber-700 dark:text-amber-400">{daysUntil(dates.nomDead)}d remaining</span>}</div>
                                                     </div>
                                                     {/* Meeting Date */}
                                                     <div className="p-3 rounded-xl border bg-pink-50 dark:bg-pink-900/10 border-pink-200 dark:border-pink-900/30">
-                                                        <div className="text-[9px] font-bold uppercase tracking-widest mb-1 text-pink-400">Meeting Date</div>
+                                                        <div className="text-[12px] font-bold mb-1 text-pink-600 dark:text-pink-400">Meeting Date</div>
                                                         <div className="text-sm font-bold font-mono text-pink-700 dark:text-pink-400">{fmt(meetingForm.date)}</div>
-                                                        <div className="text-[10px] mt-0.5">
+                                                        <div className="text-[12px] mt-0.5">
                                                             {isPast(meetingForm.date)
                                                                 ? meetingForm.minutesIssued
-                                                                    ? <span className="text-emerald-600">✓ Minutes issued</span>
-                                                                    : <span className="text-amber-500">Minutes due {fmt(dates.minutesDead)}</span>
-                                                                : <span className="text-pink-400">{daysUntil(meetingForm.date)}d away</span>}
+                                                                    ? <span className="text-emerald-700 dark:text-emerald-400">✓ Minutes issued</span>
+                                                                    : <span className="text-amber-700 dark:text-amber-400">Minutes due {fmt(dates.minutesDead)}</span>
+                                                                : <span className="text-pink-600 dark:text-pink-400">{daysUntil(meetingForm.date)}d away</span>}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -2561,17 +2559,17 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         {/* Full-width checklist */}
                                         <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm overflow-hidden">
                                             <div className="flex items-center gap-2 px-5 pt-5 pb-4">
-                                                <ClipboardCheck size={16} className="text-pink-600" />
-                                                <h3 className="text-xs font-bold uppercase tracking-widest dark:text-white">Meeting Checklist</h3>
+                                                <ClipboardCheck size={16} className="text-pink-600 dark:text-pink-400" />
+                                                <h3 className="text-xs font-bold dark:text-white">Meeting Checklist</h3>
                                                 {allChecklistItems.length > 0 && (
-                                                    <span className={`text-[10px] font-bold ${checkedCount === allChecklistItems.length ? 'text-emerald-600' : 'text-slate-400'}`}>
+                                                    <span className={`text-[12px] font-bold ${checkedCount === allChecklistItems.length ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
                                                         {checkedCount}/{allChecklistItems.length}
                                                     </span>
                                                 )}
                                                 {showPostMeetingBadge && (
                                                     <button
                                                         onClick={() => setMeetingForm({ ...meetingForm, postMeetingUpdateDismissed: false })}
-                                                        className="ml-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 hover:bg-amber-100 transition-colors"
+                                                        className="ml-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[12px] font-bold bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 hover:bg-amber-100 transition-colors"
                                                     >
                                                         <AlertCircle size={11} /> Complex details not yet updated — click to update
                                                     </button>
@@ -2604,20 +2602,20 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 ] as const;
                                                 const colorMap = {
                                                     emerald: 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40 text-emerald-700 dark:text-emerald-400',
-                                                    red:     'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/40 text-red-600 dark:text-red-400',
+                                                    red:     'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/40 text-red-700 dark:text-red-400',
                                                     amber:   'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700/40 text-amber-700 dark:text-amber-400',
                                                     pink:    'bg-pink-50 dark:bg-pink-900/10 border-pink-200 dark:border-pink-900/30 text-pink-700 dark:text-pink-400',
                                                     slate:   'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400',
                                                 };
                                                 return (
                                                     <div className="mx-5 mb-4 border dark:border-slate-700 rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800/30">
-                                                        <div className="px-3 pt-2.5 pb-1 text-[8px] font-bold uppercase tracking-widest text-slate-400">Key Dates</div>
+                                                        <div className="px-3 pt-2.5 pb-1 text-[12px] font-bold text-slate-500 dark:text-slate-400">Key Dates</div>
                                                         <div className="flex overflow-x-auto px-3 pb-3 gap-2 scrollbar-thin">
                                                             {chips.map(chip => (
                                                                 <div key={chip.label} className={`flex flex-col gap-0.5 px-2.5 py-2 rounded-lg border shrink-0 min-w-[96px] ${colorMap[chip.color]}`}>
-                                                                    <span className="text-[8px] font-bold uppercase tracking-wide opacity-80 whitespace-nowrap">{chip.label}</span>
-                                                                    <span className="text-[11px] font-bold font-mono whitespace-nowrap">{chip.date === '—' ? '—' : fmt(chip.date)}</span>
-                                                                    <span className="text-[8px] font-semibold whitespace-nowrap opacity-90">{chip.status}</span>
+                                                                    <span className="text-[12px] font-bold opacity-80 whitespace-nowrap">{chip.label}</span>
+                                                                    <span className="text-[12px] font-bold font-mono whitespace-nowrap">{chip.date === '—' ? '—' : fmt(chip.date)}</span>
+                                                                    <span className="text-[12px] font-semibold whitespace-nowrap opacity-90">{chip.status}</span>
                                                                 </div>
                                                             ))}
                                                         </div>
@@ -2638,16 +2636,16 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                         <div key={stage} className="border dark:border-slate-700 rounded-xl overflow-hidden">
                                                             <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b dark:border-slate-700">
                                                                 <div className="flex items-center gap-2">
-                                                                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{stageLabel}</span>
+                                                                    <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">{stageLabel}</span>
                                                                     {items.length > 0 && (
-                                                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${doneCount === items.length ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/30 text-emerald-600' : doneCount === 0 ? 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500' : 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/50 text-amber-600'}`}>
+                                                                        <span className={`text-[12px] font-bold px-2 py-0.5 rounded-full border ${doneCount === items.length ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/30 text-emerald-700 dark:text-emerald-400' : doneCount === 0 ? 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400' : 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/50 text-amber-700 dark:text-amber-400'}`}>
                                                                             {doneCount}/{items.length}
                                                                         </span>
                                                                     )}
                                                                     {stage === 'AFTER_MEETING' && canEditAdminFields && !effectiveLocked && doneCount < items.length && (
                                                                         <button
                                                                             onClick={handleMarkAllAfterMeeting}
-                                                                            className="text-[9px] font-bold text-slate-400 hover:text-pink-600 border border-slate-200 dark:border-slate-700 hover:border-pink-200 dark:hover:border-pink-700 px-2 py-0.5 rounded transition-colors"
+                                                                            className="text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-pink-600 border border-slate-200 dark:border-slate-700 hover:border-pink-200 dark:hover:border-pink-700 px-2 py-0.5 rounded transition-colors"
                                                                         >
                                                                             Mark all complete
                                                                         </button>
@@ -2656,12 +2654,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                 {(stage === 'NOI' || stage === 'NOM' || stage === 'AFTER_MEETING') && (
                                                                     isIssued ? (
                                                                         <div className="flex items-center gap-1">
-                                                                            <CheckCircle2 size={10} className="text-emerald-500" />
-                                                                            <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">Issued {issuedDate ? new Date(issuedDate).toLocaleDateString('en-NZ') : ''}</span>
-                                                                            {!effectiveLocked && <button onClick={() => handleMarkIssued(stage as 'NOI' | 'NOM' | 'AFTER_MEETING', false)} className="ml-1 text-[8px] text-slate-400 hover:text-red-500 underline">Undo</button>}
+                                                                            <CheckCircle2 size={10} className="text-emerald-700 dark:text-emerald-400" />
+                                                                            <span className="text-[12px] font-bold text-emerald-700 dark:text-emerald-400">Issued {issuedDate ? new Date(issuedDate).toLocaleDateString('en-NZ') : ''}</span>
+                                                                            {!effectiveLocked && <button onClick={() => handleMarkIssued(stage as 'NOI' | 'NOM' | 'AFTER_MEETING', false)} className="ml-1 text-[12px] text-slate-500 dark:text-slate-400 hover:text-red-500 underline">Undo</button>}
                                                                         </div>
                                                                     ) : (
-                                                                        <button onClick={() => handleMarkIssued(stage as 'NOI' | 'NOM' | 'AFTER_MEETING', true)} disabled={effectiveLocked} className="text-[9px] font-bold text-pink-600 hover:text-pink-700 border border-pink-200 hover:border-pink-300 px-2 py-0.5 rounded transition-colors disabled:opacity-40">{stage === 'AFTER_MEETING' ? 'Mark Minutes Issued' : 'Mark as Issued'}</button>
+                                                                        <button onClick={() => handleMarkIssued(stage as 'NOI' | 'NOM' | 'AFTER_MEETING', true)} disabled={effectiveLocked} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 border border-pink-200 hover:border-pink-300 px-2 py-0.5 rounded transition-colors disabled:opacity-40">{stage === 'AFTER_MEETING' ? 'Mark Minutes Issued' : 'Mark as Issued'}</button>
                                                                     )
                                                                 )}
                                                             </div>
@@ -2674,7 +2672,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                         d.setDate(d.getDate() + (stage === 'AFTER_MEETING' ? item.dueDaysBeforeMeeting : -item.dueDaysBeforeMeeting));
                                                                         const daysLeft = daysBetween(new Date(), d);
                                                                         const dueLabel = daysLeft < 0 ? `Overdue (${d.toLocaleDateString('en-NZ')})` : daysLeft === 0 ? 'Due today' : `Due ${d.toLocaleDateString('en-NZ')}`;
-                                                                        dueBadge = <span className={`ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${daysLeft <= 1 ? 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400' : daysLeft <= 7 ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400'}`}>{dueLabel}</span>;
+                                                                        dueBadge = <span className={`ml-auto text-[12px] font-bold px-1.5 py-0.5 rounded shrink-0 ${daysLeft <= 1 ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' : daysLeft <= 7 ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400'}`}>{dueLabel}</span>;
                                                                     }
                                                                     const completedOn = completedDates[item.id];
                                                                     const isOverdue = !isDone && !!(item.dueDaysBeforeMeeting && meetingForm.date && (() => {
@@ -2684,17 +2682,17 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                     })());
                                                                     return (
                                                                         <label key={item.id} className={`flex items-center gap-3 py-3 px-3 border-b dark:border-slate-800 last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors border-l-4 ${isDone ? 'opacity-60 border-l-emerald-300 dark:border-l-emerald-700' : isOverdue ? 'border-l-red-400 dark:border-l-red-600 bg-red-50/30 dark:bg-red-950/10' : 'border-l-transparent'}`}>
-                                                                            <input type="checkbox" className="rounded text-pink-600 focus:ring-pink-500 w-4 h-4 shrink-0" checked={isDone} onChange={() => handleToggleChecklistItem(item.id, stage)} disabled={effectiveLocked} />
-                                                                            <span className={`text-xs flex-1 ${isDone ? 'text-slate-400 line-through' : 'text-slate-700 dark:text-slate-300'}`}>{item.label}</span>
+                                                                            <input type="checkbox" className="rounded text-pink-600 dark:text-pink-400 focus:ring-pink-500 w-4 h-4 shrink-0" checked={isDone} onChange={() => handleToggleChecklistItem(item.id, stage)} disabled={effectiveLocked} />
+                                                                            <span className={`text-xs flex-1 ${isDone ? 'text-slate-500 dark:text-slate-400 line-through' : 'text-slate-700 dark:text-slate-300'}`}>{item.label}</span>
                                                                             {isDone && completedOn ? (
-                                                                                <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 whitespace-nowrap">
+                                                                                <span className="ml-auto text-[12px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 whitespace-nowrap">
                                                                                     ✓ Completed {new Date(completedOn).toLocaleDateString('en-NZ')}
                                                                                 </span>
                                                                             ) : dueBadge}
                                                                         </label>
                                                                     );
                                                                 })}
-                                                                {items.length === 0 && <div className="px-4 py-3 text-xs text-slate-400 italic">No items configured for this stage.</div>}
+                                                                {items.length === 0 && <div className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 italic">No items configured for this stage.</div>}
                                                             </div>
                                                         </div>
                                                     );
@@ -2707,8 +2705,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             <div ref={postMeetingCardRef} className="border-2 border-blue-500 dark:border-blue-600 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 shadow-sm">
                                                 <div className="flex items-center gap-2.5 px-5 py-3.5 bg-blue-50 dark:bg-blue-950/30 border-b border-blue-100 dark:border-blue-900/40">
                                                     <div className="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0" />
-                                                    <h3 className="text-xs font-bold text-blue-700 dark:text-blue-400 uppercase tracking-widest flex-1">Post-Meeting Update</h3>
-                                                    <span className="text-[10px] text-slate-400">Updates the complex record</span>
+                                                    <h3 className="text-xs font-bold text-blue-700 dark:text-blue-400 flex-1">Post-Meeting Update</h3>
+                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400">Updates the complex record</span>
                                                 </div>
                                                 <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
                                                     {postMeetingFields.map(field => {
@@ -2716,9 +2714,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                         if (field.fieldKey === 'levyInstalments') return (
                                                             <div key={field.id} className="col-span-full flex flex-col gap-3">
                                                                 <div className="flex flex-col gap-1">
-                                                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                                                                    <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                                                                         {field.label}
-                                                                        {field.required && <span className="text-amber-600 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 px-1.5 py-0.5 rounded text-[9px] font-bold normal-case tracking-normal">Required</span>}
+                                                                        {field.required && <span className="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 px-1.5 py-0.5 rounded text-[12px] font-bold normal-case tracking-normal">Required</span>}
                                                                     </label>
                                                                     <select
                                                                         className="w-40 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"
@@ -2743,21 +2741,21 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                 </div>
                                                                 {postMeetingSchedule.length > 0 && (
                                                                     <div className="space-y-3">
-                                                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest">Levy Due Dates</label>
+                                                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">Levy Due Dates</label>
                                                                         <div className="flex items-end gap-2 flex-wrap bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5">
-                                                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest self-center">Quick fill:</span>
+                                                                            <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400 self-center">Quick fill:</span>
                                                                             <div>
-                                                                                <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Day</label>
+                                                                                <label className="block text-[12px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Day</label>
                                                                                 <input type="number" min={1} max={31} value={pmQf.day} onChange={e => setPmQf(q => ({ ...q, day: parseInt(e.target.value) || 1 }))} className="w-12 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-blue-500 text-center" />
                                                                             </div>
                                                                             <div>
-                                                                                <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Start month</label>
+                                                                                <label className="block text-[12px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Start month</label>
                                                                                 <select value={pmQf.month} onChange={e => setPmQf(q => ({ ...q, month: parseInt(e.target.value) }))} className="border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-blue-500">
                                                                                     {['January','February','March','April','May','June','July','August','September','October','November','December'].map((m, mi) => <option key={mi + 1} value={mi + 1}>{m}</option>)}
                                                                                 </select>
                                                                             </div>
                                                                             <div>
-                                                                                <label className="block text-[10px] font-semibold text-slate-400 mb-0.5">Year</label>
+                                                                                <label className="block text-[12px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Year</label>
                                                                                 <input type="number" min={2024} max={2099} value={pmQf.year} onChange={e => setPmQf(q => ({ ...q, year: parseInt(e.target.value) || new Date().getFullYear() + 1 }))} className="w-20 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-1.5 text-sm outline-none focus:ring-1 focus:ring-blue-500 text-center" />
                                                                             </div>
                                                                             <button type="button" onClick={() => { const n = postMeetingSchedule.length; if (n > 0) setPostMeetingSchedule(buildMonthlySchedule(n, pmQf.month, pmQf.day, pmQf.year)); }} className="px-3 py-1.5 bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold rounded-lg whitespace-nowrap">Fill Monthly →</button>
@@ -2765,7 +2763,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                                             {postMeetingSchedule.map((entry, idx) => (
                                                                                 <div key={idx} className="flex items-center gap-2 border dark:border-slate-700 rounded-xl px-3 py-2">
-                                                                                    <span className="text-[11px] font-bold text-slate-400 w-16 shrink-0">Instal. {idx + 1}</span>
+                                                                                    <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400 w-16 shrink-0">Instal. {idx + 1}</span>
                                                                                     <input
                                                                                         type="number"
                                                                                         min={1}
@@ -2813,9 +2811,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                         );
                                                         return (
                                                             <div key={field.id} className="flex flex-col gap-1">
-                                                                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                                                                <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                                                                     {field.label}
-                                                                    {field.required && <span className="text-amber-600 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 px-1.5 py-0.5 rounded text-[9px] font-bold normal-case tracking-normal">Required</span>}
+                                                                    {field.required && <span className="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 px-1.5 py-0.5 rounded text-[12px] font-bold normal-case tracking-normal">Required</span>}
                                                                 </label>
                                                                 <input
                                                                     type="text"
@@ -2829,7 +2827,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     })}
                                                 </div>
                                                 <div className="flex items-center justify-between px-5 py-3.5 border-t dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
-                                                    <span className="text-[10px] text-slate-400">Required fields must be filled before saving</span>
+                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400">Required fields must be filled before saving</span>
                                                     <div className="flex gap-2">
                                                         <button
                                                             onClick={() => setMeetingForm({ ...meetingForm, postMeetingUpdateDismissed: true })}
@@ -2859,7 +2857,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                         <button onClick={() => setMeetingDeleteConfirm(null)} className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Cancel</button>
                                                     </div>
                                                 )}
-                                                <button onClick={(e) => handleDeleteMeeting(e, selectedMeetingId!)} className="flex items-center gap-2 px-4 py-2.5 bg-red-50 dark:bg-red-950/20 text-red-600 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/30 border border-red-100 dark:border-red-900/30 transition-colors text-xs font-bold"><Trash2 size={14} /> Delete Meeting</button>
+                                                <button onClick={(e) => handleDeleteMeeting(e, selectedMeetingId!)} className="flex items-center gap-2 px-4 py-2.5 bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/30 border border-red-100 dark:border-red-900/30 transition-colors text-xs font-bold"><Trash2 size={14} /> Delete Meeting</button>
                                             </div>
                                         )}
                                     </div>
@@ -2878,36 +2876,36 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 <div className="flex items-center justify-between p-5 border-b dark:border-slate-700">
                                     <div className="flex items-center gap-3">
                                         <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-900/30 flex items-center justify-center">
-                                            <Mail size={16} className="text-pink-600" />
+                                            <Mail size={16} className="text-pink-600 dark:text-pink-400" />
                                         </div>
                                         <div>
                                             <p className="font-bold text-slate-800 dark:text-white text-sm">Draft Email</p>
-                                            <p className="text-xs text-slate-500">{meetingForm.type} Notification — {form.name}</p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">{meetingForm.type} Notification — {form.name}</p>
                                         </div>
                                     </div>
-                                    <button onClick={() => { setAgmEmailModal(false); setAgmEmailCopied(false); }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
+                                    <button onClick={() => { setAgmEmailModal(false); setAgmEmailCopied(false); }} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
                                         <X size={18} />
                                     </button>
                                 </div>
                                 <div className="p-5 space-y-4">
                                     <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Subject</p>
+                                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Subject</p>
                                         <div className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 select-all">
                                             {meetingForm.type} Notice — BC {form.bcNumber} / {form.name}
                                         </div>
                                     </div>
                                     <div>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Body — edit before copying</p>
+                                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Body — edit before copying</p>
                                         <textarea
                                             className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 resize-y min-h-[220px] outline-none focus:ring-2 focus:ring-pink-500 leading-relaxed"
                                             value={agmEmailBody}
                                             onChange={e => setAgmEmailBody(e.target.value)}
                                         />
                                     </div>
-                                    <p className="text-[10px] text-slate-400">Text is fully editable — adjust wording before copying.</p>
+                                    <p className="text-[12px] text-slate-500 dark:text-slate-400">Text is fully editable — adjust wording before copying.</p>
                                 </div>
                                 <div className="flex items-center justify-between px-5 pb-5">
-                                    <p className="text-[10px] text-slate-400">BC: <span className="font-semibold text-slate-500">{form.bcNumber} — {form.name}</span></p>
+                                    <p className="text-[12px] text-slate-500 dark:text-slate-400">BC: <span className="font-semibold text-slate-500 dark:text-slate-400">{form.bcNumber} — {form.name}</span></p>
                                     <button
                                         onClick={() => {
                                             navigator.clipboard.writeText(`Subject: ${agmEmailSubject}\n\n${agmEmailBody}`).then(() => {
@@ -2915,7 +2913,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 setTimeout(() => setAgmEmailCopied(false), 2200);
                                             });
                                         }}
-                                        className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-colors ${agmEmailCopied ? 'bg-emerald-500 text-white' : 'bg-pink-600 hover:bg-pink-700 text-white'}`}
+                                        className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-colors ${agmEmailCopied ? 'bg-emerald-700 text-white' : 'bg-pink-600 hover:bg-pink-700 text-white'}`}
                                     >
                                         {agmEmailCopied ? <><Check size={13} /> Copied!</> : <><Copy size={13} /> Copy to Clipboard</>}
                                     </button>
@@ -2928,12 +2926,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
                         {/* H&S Plan */}
                         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
-                            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
-                                <Shield size={16} className="text-pink-600" /> Health &amp; Safety Plan
+                            <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                <Shield size={16} className="text-pink-600 dark:text-pink-400" /> Health &amp; Safety Plan
                                 {hsEditing ? (
-                                    <button onClick={() => setHsEditing(false)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 uppercase tracking-wider transition-colors"><Check size={12} /> Done</button>
+                                    <button onClick={() => setHsEditing(false)} className="ml-auto flex items-center gap-1 text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"><Check size={12} /> Done</button>
                                 ) : (
-                                    <button onClick={() => setHsEditing(true)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors"><Pencil size={12} /> Edit</button>
+                                    <button onClick={() => setHsEditing(true)} className="ml-auto flex items-center gap-1 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors"><Pencil size={12} /> Edit</button>
                                 )}
                             </h3>
                             <div
@@ -2948,7 +2946,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             {form.hasHsReport && (
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Plan Date</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Plan Date</label>
                                         {hsEditing ? (
                                             <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.hsReportDate || ''} onChange={e => setForm({ ...form, hsReportDate: e.target.value })} />
                                         ) : (
@@ -2956,7 +2954,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Prepared By</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Prepared By</label>
                                         {hsEditing ? (
                                             <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.hsReportBy || ''} onChange={e => setForm({ ...form, hsReportBy: e.target.value })} placeholder="Name or company" />
                                         ) : (
@@ -2968,17 +2966,17 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         </div>
                         {/* BWOF & Compliance */}
                         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-5">
-                            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3">
-                                <Shield size={16} className="text-pink-600" /> BWOF &amp; Compliance
+                            <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-3">
+                                <Shield size={16} className="text-pink-600 dark:text-pink-400" /> BWOF &amp; Compliance
                                 {complianceEditing ? (
-                                    <button onClick={() => setComplianceEditing(false)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 uppercase tracking-wider transition-colors"><Check size={12} /> Done</button>
+                                    <button onClick={() => setComplianceEditing(false)} className="ml-auto flex items-center gap-1 text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"><Check size={12} /> Done</button>
                                 ) : (
-                                    <button onClick={() => setComplianceEditing(true)} className="ml-auto flex items-center gap-1 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors"><Pencil size={12} /> Edit</button>
+                                    <button onClick={() => setComplianceEditing(true)} className="ml-auto flex items-center gap-1 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors"><Pencil size={12} /> Edit</button>
                                 )}
                             </h3>
                             <div className="space-y-4">
                                 <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Has BWOF</label>
+                                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Has BWOF</label>
                                     {complianceEditing ? (
                                         <>
                                             <div className="flex gap-2">
@@ -2997,14 +2995,14 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 </div>
                                 <div>
                                     <div className="flex items-center justify-between mb-1">
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest">BWOF Expiry Date</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">BWOF Expiry Date</label>
                                         {complianceEditing && canEditAdminFields && form.bwofExpiry && (
-                                            <button type="button" onClick={handleBwofRemove} className="text-[10px] font-bold text-pink-500 hover:text-pink-700 dark:hover:text-pink-300 transition-colors">Remove</button>
+                                            <button type="button" onClick={handleBwofRemove} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 dark:hover:text-pink-300 transition-colors">Remove</button>
                                         )}
                                     </div>
                                     {complianceEditing ? (
                                         <div className="relative">
-                                            <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                                            <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={16} />
                                             <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm cursor-pointer" value={bwofDraft} onChange={e => { setBwofDraft(e.target.value); bwofDraftRef.current = e.target.value; }} onBlur={() => handleBwofDateChange(bwofDraftRef.current)} />
                                         </div>
                                     ) : (
@@ -3012,7 +3010,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     )}
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Compliance Company</label>
+                                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Compliance Company</label>
                                     {complianceEditing ? (
                                         <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.complianceCompany || ''} onChange={e => setForm({...form, complianceCompany: e.target.value})}>
                                             <option value="">-- Choose Contractor --</option>
@@ -3030,7 +3028,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 {selectedConflictId ? (
                                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-xl space-y-5">
                                         <div className="flex justify-between items-center border-b dark:border-slate-800 pb-3">
-                                            <h3 className="font-bold text-xs uppercase dark:text-white tracking-widest text-slate-400">
+                                            <h3 className="font-bold text-xs dark:text-white text-slate-500">
                                                 {selectedConflictId === 'new' ? 'New Entry' : 'Edit Entry'}
                                             </h3>
                                             <button onClick={() => { setSelectedConflictId(null); setConflictForm({}); }} aria-label="Close" className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"><X size={18}/></button>
@@ -3038,24 +3036,24 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                                         <div className="space-y-4">
                                             <div>
-                                                <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Col 1 — Name of Committee Member</label>
+                                                <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Col 1 — Name of Committee Member</label>
                                                 <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={conflictForm.memberName || ''} onChange={e => setConflictForm({...conflictForm, memberName: e.target.value})} placeholder="Full name" />
                                             </div>
                                             <div>
-                                                <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Col 2 — Body Corporate Matter</label>
+                                                <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Col 2 — Body Corporate Matter</label>
                                                 <textarea rows={2} className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 resize-none" value={conflictForm.matter || ''} onChange={e => setConflictForm({...conflictForm, matter: e.target.value})} placeholder="Matter being considered by the Committee" />
                                             </div>
                                             <div>
-                                                <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Col 3 — Nature & Extent of Financial Conflict</label>
+                                                <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Col 3 — Nature & Extent of Financial Conflict</label>
                                                 <textarea rows={3} className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500 resize-none" value={conflictForm.conflictNature || ''} onChange={e => setConflictForm({...conflictForm, conflictNature: e.target.value})} placeholder="Nature and extent of the conflict of interest" />
                                             </div>
                                             <div className="grid grid-cols-2 gap-4">
                                                 <div>
-                                                    <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Col 4 — Date Disclosed</label>
+                                                    <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Col 4 — Date Disclosed</label>
                                                     <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={conflictForm.dateDisclosed || ''} onChange={e => setConflictForm({...conflictForm, dateDisclosed: e.target.value})} />
                                                 </div>
                                                 <div>
-                                                    <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Col 5 — Breach? (s114C / s114D)</label>
+                                                    <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Col 5 — Breach? (s114C / s114D)</label>
                                                     <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={conflictForm.breachOccurred || ''} onChange={e => setConflictForm({...conflictForm, breachOccurred: e.target.value as any})}>
                                                         <option value="">-- Select --</option>
                                                         <option value="NO">NO</option>
@@ -3065,7 +3063,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             </div>
                                             {conflictForm.breachOccurred === 'YES' && (
                                                 <div>
-                                                    <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Col 6 — Date Committee Notified Body Corporate (s114E)</label>
+                                                    <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Col 6 — Date Committee Notified Body Corporate (s114E)</label>
                                                     <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={conflictForm.breachNotifiedDate || ''} onChange={e => setConflictForm({...conflictForm, breachNotifiedDate: e.target.value})} />
                                                 </div>
                                             )}
@@ -3073,15 +3071,15 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                                         <div className="flex gap-3 pt-2 border-t dark:border-slate-800">
                                             {selectedConflictId !== 'new' && (
-                                                <button onClick={() => handleDeleteConflictEntry(selectedConflictId!)} className="p-4 bg-red-50 dark:bg-red-950/20 text-red-600 rounded-2xl hover:bg-red-100 dark:hover:bg-red-900/30 border border-red-100 dark:border-red-900/30 transition-colors"><Trash2 size={18}/></button>
+                                                <button onClick={() => handleDeleteConflictEntry(selectedConflictId!)} className="p-4 bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 rounded-2xl hover:bg-red-100 dark:hover:bg-red-900/30 border border-red-100 dark:border-red-900/30 transition-colors"><Trash2 size={18}/></button>
                                             )}
-                                            <button onClick={handleSaveConflictEntry} className="flex-1 bg-pink-600 hover:bg-pink-700 text-white py-4 rounded-2xl font-bold uppercase tracking-widest shadow-lg flex items-center justify-center gap-2"><Save size={18} /> Save Entry</button>
+                                            <button onClick={handleSaveConflictEntry} className="flex-1 bg-pink-600 hover:bg-pink-700 text-white py-4 rounded-2xl font-bold shadow-lg flex items-center justify-center gap-2"><Save size={18} /> Save Entry</button>
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="flex flex-col items-center justify-center h-full text-slate-400 border-2 border-dashed dark:border-slate-800 rounded-3xl p-10 bg-white/40 dark:bg-slate-900/40">
-                                        <ClipboardCheck size={48} className="opacity-20 mb-4 text-pink-500"/>
-                                        <h4 className="font-bold text-slate-500 mb-1">Conflict of Interest Register</h4>
+                                    <div className="flex flex-col items-center justify-center h-full text-slate-500 dark:text-slate-400 border-2 border-dashed dark:border-slate-800 rounded-3xl p-10 bg-white/40 dark:bg-slate-900/40">
+                                        <ClipboardCheck size={48} className="opacity-20 mb-4 text-pink-600 dark:text-pink-400"/>
+                                        <h4 className="font-bold text-slate-500 dark:text-slate-400 mb-1">Conflict of Interest Register</h4>
                                         <p className="text-xs italic text-center max-w-[240px]">Select an entry to edit, or add a new committee member conflict disclosure.</p>
                                     </div>
                                 )}
@@ -3089,7 +3087,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                             <div className="lg:col-span-1 bg-slate-100 dark:bg-slate-800/40 rounded-3xl p-5 border dark:border-slate-700/50 flex flex-col shadow-inner overflow-hidden">
                                 <div className="flex justify-between items-center mb-4">
-                                    <h3 className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Entries</h3>
+                                    <h3 className="text-[12px] font-bold text-slate-600 dark:text-slate-400">Entries</h3>
                                     <button onClick={() => { setConflictForm({}); setSelectedConflictId('new'); }} className="flex items-center gap-1.5 px-3 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm">
                                         <Plus size={13} /> Add
                                     </button>
@@ -3097,18 +3095,18 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 <div className="flex-1 space-y-2 overflow-y-auto pr-1 custom-scrollbar mb-4">
                                     {(form.conflictRegister || []).length === 0 ? (
                                         <div className="py-8 text-center flex flex-col items-center gap-2">
-                                            <UserCircle size={24} className="text-slate-300 dark:text-slate-600" />
-                                            <p className="text-xs font-medium text-slate-400">No entries yet</p>
-                                            <p className="text-[10px] text-slate-300 dark:text-slate-600">Add an entry using the button below</p>
+                                            <UserCircle size={24} className="text-slate-500 dark:text-slate-400" />
+                                            <p className="text-xs font-medium text-slate-600 dark:text-slate-400">No entries yet</p>
+                                            <p className="text-[12px] text-slate-500 dark:text-slate-400">Add an entry using the button below</p>
                                         </div>
                                     ) : (form.conflictRegister || []).map(entry => (
                                         <div key={entry.id} onClick={() => { setConflictForm({...entry}); setSelectedConflictId(entry.id); }} className={`p-3 bg-white dark:bg-slate-900 rounded-xl border-2 transition-all cursor-pointer hover:shadow-md ${selectedConflictId === entry.id ? 'border-pink-500' : 'border-transparent dark:border-slate-800 hover:border-pink-200'}`}>
                                             <p className="text-xs font-bold dark:text-white truncate">{entry.memberName || 'Unnamed'}</p>
-                                            <p className="text-[10px] text-slate-400 truncate mt-0.5">{entry.matter || '—'}</p>
+                                            <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate mt-0.5">{entry.matter || '—'}</p>
                                             <div className="flex items-center justify-between mt-1.5">
-                                                <span className="text-[8px] font-mono text-slate-400">{entry.dateDisclosed ? formatDateNZ(entry.dateDisclosed) : 'No date'}</span>
+                                                <span className="text-[12px] font-mono text-slate-500 dark:text-slate-400">{entry.dateDisclosed ? formatDateNZ(entry.dateDisclosed) : 'No date'}</span>
                                                 {entry.breachOccurred && (
-                                                    <span className={`text-[8px] font-bold uppercase px-1.5 py-0.5 rounded ${entry.breachOccurred === 'YES' ? 'bg-red-100 dark:bg-red-900/30 text-red-600' : 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600'}`}>{entry.breachOccurred}</span>
+                                                    <span className={`text-[12px] font-bold px-1.5 py-0.5 rounded ${entry.breachOccurred === 'YES' ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400' : 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'}`}>{entry.breachOccurred}</span>
                                                 )}
                                             </div>
                                         </div>
@@ -3132,8 +3130,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                             {/* Generation Readiness */}
                             <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border dark:border-slate-800">
-                                <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                    <CheckCircle2 size={14} className="text-pink-600" /> Generation Readiness
+                                <h4 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2">
+                                    <CheckCircle2 size={14} className="text-pink-600 dark:text-pink-400" /> Generation Readiness
                                 </h4>
                                 <div className="flex flex-wrap gap-3">
                                     {[
@@ -3153,28 +3151,28 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
                                 <div className="flex items-center justify-between mb-6 border-b dark:border-slate-800 pb-5">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-600">
+                                        <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
                                             <DollarSign size={24} />
                                         </div>
                                         <div>
                                             <h3 className="font-bold text-lg dark:text-white">Financial Balances</h3>
-                                            <p className="text-xs text-slate-500">Fund balances as at the last financial statement date.</p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">Fund balances as at the last financial statement date.</p>
                                         </div>
                                     </div>
                                     {!balanceEditing && (
-                                        <button onClick={() => setBalanceEditing(true)} className="flex items-center gap-1.5 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors">
+                                        <button onClick={() => setBalanceEditing(true)} className="flex items-center gap-1.5 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors">
                                             <Pencil size={12} /> Edit
                                         </button>
                                     )}
                                     {balanceEditing && (
-                                        <button onClick={() => setBalanceEditing(false)} className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 hover:text-slate-700 uppercase tracking-wider transition-colors">
+                                        <button onClick={() => setBalanceEditing(false)} className="flex items-center gap-1.5 text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 transition-colors">
                                             <Check size={12} /> Done
                                         </button>
                                     )}
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Operating Fund Balance</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Operating Fund Balance</label>
                                         {balanceEditing ? (
                                             <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.operatingFundBalance || ''} onChange={e => setForm(f => ({ ...f, operatingFundBalance: e.target.value }))} placeholder="e.g. $12,345.67" />
                                         ) : (
@@ -3182,7 +3180,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Reserve Fund Balance</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Reserve Fund Balance</label>
                                         {balanceEditing ? (
                                             <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.reserveFundBalance || ''} onChange={e => setForm(f => ({ ...f, reserveFundBalance: e.target.value }))} placeholder="e.g. $45,678.90" />
                                         ) : (
@@ -3196,28 +3194,28 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
                                 <div className="flex items-center justify-between mb-6 border-b dark:border-slate-800 pb-5">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-600">
+                                        <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
                                             <Briefcase size={24} />
                                         </div>
                                         <div>
                                             <h3 className="font-bold text-lg dark:text-white">AIG Association Liability</h3>
-                                            <p className="text-xs text-slate-500">Used to pre-fill the AIG Association Liability proposal form.</p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">Used to pre-fill the AIG Association Liability proposal form.</p>
                                         </div>
                                     </div>
                                     {!aigEditing && (
-                                        <button onClick={() => setAigEditing(true)} className="flex items-center gap-1.5 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors">
+                                        <button onClick={() => setAigEditing(true)} className="flex items-center gap-1.5 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors">
                                             <Pencil size={12} /> Edit
                                         </button>
                                     )}
                                     {aigEditing && (
-                                        <button onClick={() => setAigEditing(false)} className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 hover:text-slate-700 uppercase tracking-wider transition-colors">
+                                        <button onClick={() => setAigEditing(false)} className="flex items-center gap-1.5 text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 transition-colors">
                                             <Check size={12} /> Done
                                         </button>
                                     )}
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Approved Budget</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Approved Budget</label>
                                         {aigEditing ? (
                                             <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.approvedBudget || ''} onChange={e => setForm(f => ({ ...f, approvedBudget: e.target.value }))} placeholder="e.g. $120,000" />
                                         ) : (
@@ -3225,7 +3223,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Number of Committee Members</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Number of Committee Members</label>
                                         {aigEditing ? (
                                             <input type="number" min={0} className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.numberOfCommitteeMembers ?? ''} onChange={e => setForm(f => ({ ...f, numberOfCommitteeMembers: parseInt(e.target.value) || 0 }))} placeholder="e.g. 5" />
                                         ) : (
@@ -3239,28 +3237,28 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
                                 <div className="flex items-center justify-between mb-6 border-b dark:border-slate-800 pb-5">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-600">
+                                        <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
                                             <ClipboardCheck size={24} />
                                         </div>
                                         <div>
                                             <h3 className="font-bold text-lg dark:text-white">Long Term Maintenance Plan</h3>
-                                            <p className="text-xs text-slate-500">LTMP dates used in disclosure documents. Next review is auto-calculated.</p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">LTMP dates used in disclosure documents. Next review is auto-calculated.</p>
                                         </div>
                                     </div>
                                     {!ltmpEditing && (
-                                        <button onClick={() => setLtmpEditing(true)} className="flex items-center gap-1.5 text-[10px] font-bold text-pink-600 hover:text-pink-700 uppercase tracking-wider transition-colors">
+                                        <button onClick={() => setLtmpEditing(true)} className="flex items-center gap-1.5 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors">
                                             <Pencil size={12} /> Edit
                                         </button>
                                     )}
                                     {ltmpEditing && (
-                                        <button onClick={() => setLtmpEditing(false)} className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 hover:text-slate-700 uppercase tracking-wider transition-colors">
+                                        <button onClick={() => setLtmpEditing(false)} className="flex items-center gap-1.5 text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 transition-colors">
                                             <Check size={12} /> Done
                                         </button>
                                     )}
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Last Renewal Date</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Last Renewal Date</label>
                                         {ltmpEditing ? (
                                             <input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.ltmpLastRenewalDate || ''} onChange={e => setForm(f => ({ ...f, ltmpLastRenewalDate: e.target.value }))} />
                                         ) : (
@@ -3268,7 +3266,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Prepared By</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Prepared By</label>
                                         {ltmpEditing ? (
                                             <select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-1 focus:ring-pink-500" value={form.ltmpCompletedBy || ''} onChange={e => setForm(f => ({ ...f, ltmpCompletedBy: e.target.value }))}>
                                                 <option value="">— Select consultant —</option>
@@ -3281,7 +3279,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         )}
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Next Review Date <span className="text-pink-500 normal-case font-normal">(auto)</span></label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Next Review Date <span className="text-pink-600 dark:text-pink-400 normal-case font-normal">(auto)</span></label>
                                         <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">
                                             {form.ltmpLastRenewalDate ? (() => {
                                                 const d = parseDate(form.ltmpLastRenewalDate);
@@ -3297,12 +3295,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             {/* Water Rate */}
                             <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
                                 <div className="flex items-center gap-3 mb-6 border-b dark:border-slate-800 pb-5">
-                                    <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-600">
+                                    <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
                                         <Droplets size={24} />
                                     </div>
                                     <div>
                                         <h3 className="font-bold text-lg dark:text-white">Water Rate</h3>
-                                        <p className="text-xs text-slate-500">How water is charged for this complex. Used in the S146 and S147 disclosures.</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400">How water is charged for this complex. Used in the S146 and S147 disclosures.</p>
                                     </div>
                                 </div>
                                 <select
@@ -3320,11 +3318,11 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     })()}
                                 </select>
                                 {!form.waterRateDescription && (
-                                    <p className="mt-2 text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1.5"><AlertCircle size={12} /> Not set. An S147 can't be downloaded for this complex until an option is chosen and saved.</p>
+                                    <p className="mt-2 text-xs text-amber-700 dark:text-amber-400 flex items-center gap-1.5"><AlertCircle size={12} /> Not set. An S147 can't be downloaded for this complex until an option is chosen and saved.</p>
                                 )}
                                 {isWaterOnCharged(form.waterRateDescription) && (
                                     <div className="mt-4 max-w-xs">
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Last Water Reading Date</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Last Water Reading Date</label>
                                         <input
                                             type="date"
                                             max={localToday()}
@@ -3332,12 +3330,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             value={form.waterLastReadingDate || ''}
                                             onChange={e => setForm(f => ({ ...f, waterLastReadingDate: e.target.value }))}
                                         />
-                                        <p className="text-xs text-slate-500 mt-1">Update after each reading. The S147 fills this date in for you.</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Update after each reading. The S147 fills this date in for you.</p>
                                     </div>
                                 )}
                                 {(['third party', 'utility agent'].some(kw => (form.waterRateDescription || '').toLowerCase().includes(kw))) && (
                                     <div className="mt-3 space-y-2">
-                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Utility Agent</label>
+                                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Utility Agent</label>
                                         <select
                                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500"
                                             value={form.waterRateContractorId || ''}
@@ -3364,20 +3362,20 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             {/* Statutory Disclosure Settings */}
                             <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
                                 <div className="flex items-center gap-3 mb-8 border-b dark:border-slate-800 pb-5">
-                                    <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-600">
+                                    <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
                                         <FileSignature size={24} />
                                     </div>
                                     <div>
                                         <h3 className="font-bold text-lg dark:text-white">Statutory Disclosure Settings</h3>
-                                        <p className="text-xs text-slate-500">Configure property-wide legal status for automated disclosure statements.</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400">Configure property-wide legal status for automated disclosure statements.</p>
                                     </div>
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-10">
                                     {/* Weathertightness Section */}
                                     <div className="space-y-6">
-                                        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                                            <Activity size={14} className="text-pink-600" /> Weathertightness Status
+                                        <h4 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                                            <Activity size={14} className="text-pink-600 dark:text-pink-400" /> Weathertightness Status
                                         </h4>
                                         <div className="space-y-6">
                                             {[
@@ -3409,8 +3407,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                                     {/* Other Defects Section */}
                                     <div className="space-y-6">
-                                        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                                            <AlertOctagon size={14} className="text-amber-500" /> Defects & Legal
+                                        <h4 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                                            <AlertOctagon size={14} className="text-amber-700 dark:text-amber-400" /> Defects & Legal
                                         </h4>
                                         <div className="space-y-6">
                                             {[
@@ -3445,8 +3443,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     </div>
                                 </div>
 
-                                <div className="mt-12 p-4 bg-slate-100 dark:bg-slate-800/50 rounded-2xl text-[10px] text-slate-500 italic leading-relaxed flex gap-3">
-                                    <Info size={16} className="text-blue-500 flex-shrink-0" />
+                                <div className="mt-12 p-4 bg-slate-100 dark:bg-slate-800/50 rounded-2xl text-[12px] text-slate-600 dark:text-slate-400 italic leading-relaxed flex gap-3">
+                                    <Info size={16} className="text-blue-600 dark:text-blue-400 flex-shrink-0" />
                                     <span>These settings provide the default "Yes/No" values for your PCDS/Disclosure packages. Details entered here will be appended to the "Yes" response in generated documents.</span>
                                 </div>
                             </div>
@@ -3454,12 +3452,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             {/* Cover Letter Template */}
                             <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
                                 <div className="flex items-center gap-3 mb-6 border-b dark:border-slate-800 pb-5">
-                                    <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-600">
+                                    <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
                                         <FileSignature size={24} />
                                     </div>
                                     <div>
                                         <h3 className="font-bold text-lg dark:text-white">Cover Letter Template</h3>
-                                        <p className="text-xs text-slate-500">Choose which closing paragraph appears in the generated S146 cover letter.</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400">Choose which closing paragraph appears in the generated S146 cover letter.</p>
                                     </div>
                                 </div>
                                 <div
@@ -3481,27 +3479,27 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                             {/* Generation Log */}
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800">
-                                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 border-b dark:border-slate-800 pb-3 mb-4">
-                                    <FileSignature size={14} className="text-pink-600" /> Generation Log
+                                <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2 border-b dark:border-slate-800 pb-3 mb-4">
+                                    <FileSignature size={14} className="text-pink-600 dark:text-pink-400" /> Generation Log
                                 </h3>
                                 {(form.disclosureLog || []).length === 0 ? (
-                                    <p className="text-xs text-slate-400 italic text-center py-4">No documents generated yet.</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 italic text-center py-4">No documents generated yet.</p>
                                 ) : (
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-xs border-collapse">
                                             <thead>
                                                 <tr className="border-b dark:border-slate-800">
-                                                    <th className="px-3 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Date</th>
-                                                    <th className="px-3 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Document</th>
-                                                    <th className="px-3 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">Unit</th>
-                                                    <th className="px-3 py-2 text-left text-[9px] font-bold uppercase tracking-widest text-slate-400">Generated By</th>
+                                                    <th className="px-3 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">Date</th>
+                                                    <th className="px-3 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">Document</th>
+                                                    <th className="px-3 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">Unit</th>
+                                                    <th className="px-3 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400">Generated By</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 {[...(form.disclosureLog || [])].reverse().map((entry, idx) => (
                                                     <tr key={idx} className="border-b dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40">
                                                         <td className="px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">{new Date(entry.date).toLocaleDateString('en-NZ')}</td>
-                                                        <td className="px-3 py-2"><span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-50 dark:bg-pink-900/20 text-pink-600 dark:text-pink-400">{entry.docType.toUpperCase()}</span></td>
+                                                        <td className="px-3 py-2"><span className="inline-block px-2 py-0.5 rounded-full text-[12px] font-bold bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400">{entry.docType.toUpperCase()}</span></td>
                                                         <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{entry.unit || '—'}</td>
                                                         <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{entry.generatedBy || '—'}</td>
                                                     </tr>
@@ -3516,8 +3514,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                     {activeTab === 'logs' && (
                         <div className="bg-white dark:bg-slate-900 rounded-xl border dark:border-slate-800 shadow-sm divide-y dark:divide-slate-800 transition-colors">
-                             {relevantComments.length === 0 ? <div className="p-12 text-center text-slate-400 italic">No historical logs found.</div> : relevantComments.map(c => (
-                                 <div key={c.id} className="p-4"><div className="flex justify-between text-[10px] mb-1 font-bold"><span>{c.userName}</span><span className="text-slate-400">{new Date(c.timestamp).toLocaleString('en-NZ')}</span></div><p className="text-sm dark:text-slate-300">{c.text}</p></div>
+                             {relevantComments.length === 0 ? <div className="p-12 text-center text-slate-500 dark:text-slate-400 italic">No historical logs found.</div> : relevantComments.map(c => (
+                                 <div key={c.id} className="p-4"><div className="flex justify-between text-[12px] mb-1 font-bold"><span>{c.userName}</span><span className="text-slate-500 dark:text-slate-400">{new Date(c.timestamp).toLocaleString('en-NZ')}</span></div><p className="text-sm dark:text-slate-300">{c.text}</p></div>
                              ))}
                         </div>
                     )}
@@ -3526,7 +3524,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     {bwofRenewalPrompt.show && (
                         <div className="absolute inset-0 z-50 bg-slate-900/80 flex flex-col items-center justify-center p-8 text-center backdrop-blur-sm animate-in fade-in duration-300">
                             <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 w-full max-w-md shadow-2xl border dark:border-slate-800 space-y-6 animate-in zoom-in duration-300">
-                                <div className="w-16 h-16 bg-pink-100 dark:bg-pink-900/30 rounded-full flex items-center justify-center text-pink-600 mx-auto">
+                                <div className="w-16 h-16 bg-pink-100 dark:bg-pink-900/30 rounded-full flex items-center justify-center text-pink-700 dark:text-pink-400 mx-auto">
                                     <ShieldAlert size={32} />
                                 </div>
                                 <h3 className="text-xl font-bold dark:text-white">Confirm BWOF Renewal</h3>
@@ -3534,12 +3532,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     {systemSettings.bwofConfirmationMessage || "Please confirm that the BWOF renewal has been processed correctly."}
                                 </p>
                                 <div className="bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border dark:border-slate-700 text-left">
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">New Expiry Date</p>
-                                    <p className="text-sm font-bold text-pink-600 font-mono">{formatDateNZ(bwofRenewalPrompt.pendingDate)}</p>
+                                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">New Expiry Date</p>
+                                    <p className="text-sm font-bold text-pink-600 dark:text-pink-400 font-mono">{formatDateNZ(bwofRenewalPrompt.pendingDate)}</p>
                                 </div>
                                 <div className="flex gap-3 pt-2">
-                                    <button onClick={() => setBwofRenewalPrompt({ show: false, pendingDate: '' })} className="flex-1 py-3 text-slate-500 font-bold text-xs uppercase hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors">Cancel</button>
-                                    <button onClick={confirmBwofRenewal} className="flex-1 bg-pink-600 hover:bg-pink-700 text-white py-3 rounded-xl font-bold text-xs uppercase shadow-lg transition-all flex items-center justify-center gap-2">
+                                    <button onClick={() => setBwofRenewalPrompt({ show: false, pendingDate: '' })} className="flex-1 py-3 text-slate-500 dark:text-slate-400 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors">Cancel</button>
+                                    <button onClick={confirmBwofRenewal} className="flex-1 bg-pink-600 hover:bg-pink-700 text-white py-3 rounded-xl font-bold text-xs shadow-lg transition-all flex items-center justify-center gap-2">
                                         <Check size={16} /> Confirm Update
                                     </button>
                                 </div>
@@ -3550,13 +3548,13 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                 <div className="p-5 border-t dark:border-slate-800 bg-white dark:bg-slate-900 flex justify-between items-center transition-colors flex-shrink-0">
                     {isDirty ? (
-                        <div className="text-[10px] font-bold text-amber-600 dark:text-amber-500 flex items-center gap-2"><AlertCircle size={14} /> You have unsaved changes.</div>
+                        <div className="text-[12px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-2"><AlertCircle size={14} /> You have unsaved changes.</div>
                     ) : (
-                        <div className="text-[10px] font-bold text-emerald-600 dark:text-emerald-500 flex items-center gap-2"><CheckCircle2 size={14} /> No unsaved changes.</div>
+                        <div className="text-[12px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-2"><CheckCircle2 size={14} /> No unsaved changes.</div>
                     )}
                     <div className="flex gap-3">
                         <button onClick={isDirty ? () => setShowDiscardConfirm(true) : onClose} className="px-6 py-2.5 text-slate-600 dark:text-slate-300 font-bold text-sm border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Discard</button>
-                        <button onClick={handleSaveWithLogs} disabled={saving || (!isDirty && !(showPostMeetingCard && !hasRequiredPostMeetingMissing))} className={`px-8 py-2.5 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 transition-all ${(isDirty || (showPostMeetingCard && !hasRequiredPostMeetingMissing)) ? 'bg-pink-600 hover:bg-pink-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed shadow-none'}`}><Save size={18} /> Save Changes</button>
+                        <button onClick={handleSaveWithLogs} disabled={saving || (!isDirty && !(showPostMeetingCard && !hasRequiredPostMeetingMissing))} className={`px-8 py-2.5 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 transition-all ${(isDirty || (showPostMeetingCard && !hasRequiredPostMeetingMissing)) ? 'bg-pink-600 hover:bg-pink-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-not-allowed shadow-none'}`}><Save size={18} /> Save Changes</button>
                     </div>
                 </div>
 

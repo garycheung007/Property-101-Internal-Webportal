@@ -5,6 +5,7 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Contractor, ContractorCategory, NotingMethod, NotingRequirement } from '../types';
 import { HardHat, Search, Plus, Phone, Mail, Edit2, Trash2, X, Info, PlusCircle, MinusCircle, Loader2, Save, ArrowUpDown, ChevronUp, ChevronDown, Star, Building, AlertCircle } from 'lucide-react';
+import { useDialog } from '../contexts/DialogContext';
 
 const ContractorList: React.FC = () => {
     const navigate = useNavigate();
@@ -118,7 +119,7 @@ const ContractorList: React.FC = () => {
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden transition-colors">
                 <div className="p-4 border-b border-slate-100 dark:border-slate-800 transition-colors flex flex-col sm:flex-row gap-3">
                     <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={18} />
                         <input
                             type="text"
                             placeholder="Search by name or contact..."
@@ -139,14 +140,14 @@ const ContractorList: React.FC = () => {
                         onClick={() => setShowPreferredOnly(p => !p)}
                         className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-sm font-bold transition-all whitespace-nowrap ${showPreferredOnly ? 'bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-900/30 dark:border-amber-700 dark:text-amber-400' : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-amber-300 hover:text-amber-600 dark:hover:text-amber-400'}`}
                     >
-                        <Star size={15} className={showPreferredOnly ? 'fill-amber-500 text-amber-500' : ''} />
+                        <Star size={15} className={showPreferredOnly ? 'fill-amber-500 text-amber-700 dark:text-amber-400' : ''} />
                         Preferred
                     </button>
                 </div>
 
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm text-slate-600 dark:text-slate-400">
-                        <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase font-bold text-slate-500 dark:text-slate-400">
+                        <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs font-bold text-slate-500 dark:text-slate-400">
                             <tr>
                                 <th className="px-6 py-4">
                                     <button onClick={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')} className="flex items-center gap-1.5 hover:text-pink-600 transition-colors">
@@ -169,34 +170,34 @@ const ContractorList: React.FC = () => {
                                             <div className="flex items-center gap-2">
                                                 <div className="font-bold text-slate-800 dark:text-white">{c.name}</div>
                                                 {c.isPreferred && (
-                                                    <span className="flex items-center gap-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-tight">
-                                                        <Star size={10} className="fill-amber-500 text-amber-500" /> Preferred
+                                                    <span className="flex items-center gap-0.5 text-[12px] font-bold text-amber-700 dark:text-amber-400">
+                                                        <Star size={10} className="fill-amber-500 text-amber-700 dark:text-amber-400" /> Preferred
                                                     </span>
                                                 )}
                                             </div>
                                             <div className="flex items-center gap-2 mt-0.5">
                                                 {coverageCount > 0 ? (
-                                                    <span className="flex items-center gap-1 text-[10px] font-bold text-sky-600 dark:text-sky-400">
+                                                    <span className="flex items-center gap-1 text-[12px] font-bold text-sky-700 dark:text-sky-400">
                                                         <Building size={10} /> {coverageCount} complex{coverageCount !== 1 ? 'es' : ''}
                                                     </span>
                                                 ) : (
-                                                    <span className="text-[10px] text-slate-300 dark:text-slate-600">Unused</span>
+                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400">Unused</span>
                                                 )}
                                                 {c.notingRequirements && c.notingRequirements.length > 0 && (
-                                                    <span className="text-[10px] text-pink-600 dark:text-pink-400 font-bold flex items-center gap-1 uppercase tracking-tight">
+                                                    <span className="text-[12px] text-pink-600 dark:text-pink-400 font-bold flex items-center gap-1">
                                                         <Info size={10} /> Noting Required
                                                     </span>
                                                 )}
                                             </div>
                                         </td>
                                         <td className="px-6 py-4">
-                                            <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400`}>
+                                            <span className={`px-2.5 py-1 rounded-lg text-[12px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400`}>
                                                 {c.category}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4">
                                             <div className="font-medium text-slate-700 dark:text-slate-300">{c.contactPerson}</div>
-                                            <div className="text-[11px] text-slate-400 flex flex-col mt-0.5">
+                                            <div className="text-[12px] text-slate-500 dark:text-slate-400 flex flex-col mt-0.5">
                                                 <span>{c.email}</span>
                                                 <span>{c.phone}</span>
                                             </div>
@@ -206,7 +207,7 @@ const ContractorList: React.FC = () => {
                                                 {hasPermission('manage_contractors') && (
                                                     <button
                                                         onClick={() => handleTogglePreferred(c)}
-                                                        className={`p-2 rounded-lg transition-colors ${c.isPreferred ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20' : 'text-slate-300 dark:text-slate-600 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20'}`}
+                                                        className={`p-2 rounded-lg transition-colors ${c.isPreferred ? 'text-amber-700 dark:text-amber-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20' : 'text-slate-500 dark:text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20'}`}
                                                         title={c.isPreferred ? 'Remove preferred status' : 'Mark as preferred'}
                                                     >
                                                         <Star size={16} className={c.isPreferred ? 'fill-amber-500' : ''} />
@@ -215,7 +216,7 @@ const ContractorList: React.FC = () => {
                                                 {hasPermission('manage_contractors') && (
                                                 <button
                                                     onClick={() => handleEdit(c)}
-                                                    className="p-2 text-slate-400 hover:text-pink-600 hover:bg-pink-50 dark:hover:bg-pink-900/20 rounded-lg transition-colors"
+                                                    className="p-2 text-slate-500 dark:text-slate-400 hover:text-pink-600 hover:bg-pink-50 dark:hover:bg-pink-900/20 rounded-lg transition-colors"
                                                     title="Edit"
                                                 >
                                                     <Edit2 size={16} />
@@ -225,10 +226,10 @@ const ContractorList: React.FC = () => {
                                                 <button
                                                     onClick={(e) => handleDelete(e, c)}
                                                     disabled={isDeleting}
-                                                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition-colors disabled:opacity-30"
+                                                    className="p-2 text-slate-500 dark:text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition-colors disabled:opacity-30"
                                                     title="Delete"
                                                 >
-                                                    {isDeleting ? <Loader2 size={16} className="animate-spin text-red-500" /> : <Trash2 size={16} />}
+                                                    {isDeleting ? <Loader2 size={16} className="animate-spin text-red-600 dark:text-red-400" /> : <Trash2 size={16} />}
                                                 </button>
                                                 )}
                                             </div>
@@ -237,7 +238,7 @@ const ContractorList: React.FC = () => {
                                 );
                             })}
                             {filteredContractors.length === 0 && (
-                                <tr><td colSpan={4} className="p-12 text-center text-slate-400 italic">No contractors matched your search.</td></tr>
+                                <tr><td colSpan={4} className="p-12 text-center text-slate-500 dark:text-slate-400 italic">No contractors matched your search.</td></tr>
                             )}
                         </tbody>
                     </table>
@@ -247,19 +248,19 @@ const ContractorList: React.FC = () => {
             {coverageGaps.length > 0 && (
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
                     <div className="px-6 py-4 border-b dark:border-slate-800 flex items-center gap-2">
-                        <AlertCircle size={16} className="text-amber-500" />
+                        <AlertCircle size={16} className="text-amber-700 dark:text-amber-400" />
                         <h2 className="text-sm font-bold text-slate-700 dark:text-white">Coverage Gaps</h2>
-                        <span className="ml-auto text-[10px] text-slate-400">Active complexes missing key contractor assignments</span>
+                        <span className="ml-auto text-[12px] text-slate-500 dark:text-slate-400">Active complexes missing key contractor assignments</span>
                     </div>
                     {coverageGaps.map(g => (
                         <div key={g.label} className="px-6 py-4 border-b dark:border-slate-800 last:border-b-0">
                             <div className="flex items-center gap-2 mb-2">
                                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{g.label}</span>
-                                <span className="text-[10px] font-bold bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 px-1.5 py-0.5 rounded">{g.missing.length} missing</span>
+                                <span className="text-[12px] font-bold bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 px-1.5 py-0.5 rounded">{g.missing.length} missing</span>
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                                 {g.missing.map(bc => (
-                                    <button key={bc.id} onClick={() => navigate(`/complexes?id=${bc.id}`)} className="text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-pink-100 dark:hover:bg-pink-900/30 hover:text-pink-700 dark:hover:text-pink-300 px-2 py-0.5 rounded cursor-pointer transition-colors">{bc.bcNumber} · {bc.name}</button>
+                                    <button key={bc.id} onClick={() => navigate(`/complexes?id=${bc.id}`)} className="text-[12px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-pink-100 dark:hover:bg-pink-900/30 hover:text-pink-700 dark:hover:text-pink-300 px-2 py-0.5 rounded cursor-pointer transition-colors">{bc.bcNumber} · {bc.name}</button>
                                 ))}
                             </div>
                         </div>
@@ -280,12 +281,12 @@ const ContractorList: React.FC = () => {
                 <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setDeleteTarget(null)}>
                     <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-sm overflow-hidden" onClick={e => e.stopPropagation()}>
                         <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
-                            <div className="p-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600"><Trash2 size={16} /></div>
+                            <div className="p-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400"><Trash2 size={16} /></div>
                             <div className="flex-1 min-w-0">
                                 <div className="font-bold text-slate-800 dark:text-white text-sm">Remove Contractor</div>
-                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{deleteTarget.name}</div>
+                                <div className="text-[12px] text-slate-500 dark:text-slate-400 truncate">{deleteTarget.name}</div>
                             </div>
-                            <button onClick={() => setDeleteTarget(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"><X size={16} /></button>
+                            <button onClick={() => setDeleteTarget(null)} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"><X size={16} /></button>
                         </div>
                         <div className="p-5 space-y-3">
                             {getCoverageCount(deleteTarget) > 0 && (
@@ -316,6 +317,7 @@ const ContractorModal: React.FC<{
     onSave: (c: Contractor) => Promise<void>; 
     categories: string[];
 }> = ({ contractor, onClose, onSave, categories }) => {
+    const { notice } = useDialog();
     const [form, setForm] = useState<Partial<Contractor>>(contractor || { category: categories[0] || 'General', notingRequirements: [] });
     const [isSaving, setIsSaving] = useState(false);
 
@@ -336,7 +338,7 @@ const ContractorModal: React.FC<{
                     notingInstructions: form.notingInstructions || ''
                 });
             } catch (err: any) {
-                alert(`Save Error: ${err.message}`);
+                notice({ title: 'Could not save', message: err.message });
                 setIsSaving(false);
             }
         }
@@ -360,18 +362,18 @@ const ContractorModal: React.FC<{
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
             <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh] border dark:border-slate-800">
                 <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950 transition-colors">
-                    <h3 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider text-xs">{contractor ? 'Edit Provider' : 'New Contractor'}</h3>
-                    <button onClick={onClose} disabled={isSaving} className="text-slate-400 hover:text-slate-600 transition-colors p-1"><X size={20} /></button>
+                    <h3 className="font-bold text-slate-800 dark:text-white text-xs">{contractor ? 'Edit Provider' : 'New Contractor'}</h3>
+                    <button onClick={onClose} disabled={isSaving} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 transition-colors p-1"><X size={20} /></button>
                 </div>
                 <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1 custom-scrollbar">
                     <div className="space-y-4">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="md:col-span-2">
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Company Name</label>
+                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Company Name</label>
                                 <input required type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm focus:ring-2 focus:ring-pink-500 outline-none" value={form.name || ''} onChange={e => setForm({...form, name: e.target.value})} />
                             </div>
                             <div>
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Category</label>
+                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Category</label>
                                 <select 
                                     className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white outline-none focus:ring-2 focus:ring-pink-500"
                                     value={form.category}
@@ -386,7 +388,7 @@ const ContractorModal: React.FC<{
                                 </select>
                             </div>
                             <div>
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Contact Person</label>
+                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Contact Person</label>
                                 <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm outline-none focus:ring-2 focus:ring-pink-500" value={form.contactPerson || ''} onChange={e => setForm({...form, contactPerson: e.target.value})} />
                             </div>
                         </div>
@@ -394,11 +396,11 @@ const ContractorModal: React.FC<{
                         {form.category === 'Insurance Broker' && (
                             <div className="bg-pink-50/50 dark:bg-pink-900/10 p-4 rounded-2xl border border-pink-100 dark:border-pink-900/20">
                                  <div className="flex justify-between items-center mb-3">
-                                    <h4 className="text-[10px] font-bold text-pink-700 dark:text-pink-400 uppercase tracking-widest">Noting Requirements</h4>
+                                    <h4 className="text-[12px] font-bold text-pink-700 dark:text-pink-400">Noting Requirements</h4>
                                     <button 
                                         type="button" 
                                         onClick={addNotingRequirement}
-                                        className="text-pink-600 hover:text-pink-800 dark:text-pink-400 text-[10px] font-bold uppercase flex items-center gap-1"
+                                        className="text-pink-600 hover:text-pink-800 dark:text-pink-400 text-[12px] font-bold flex items-center gap-1"
                                     >
                                         <PlusCircle size={14} /> Add Method
                                     </button>
@@ -409,7 +411,7 @@ const ContractorModal: React.FC<{
                                             <button 
                                                 type="button" 
                                                 onClick={() => removeNotingRequirement(index)}
-                                                className="absolute -top-2 -right-2 text-red-500 bg-white dark:bg-slate-900 rounded-full shadow-sm"
+                                                className="absolute -top-2 -right-2 text-red-600 dark:text-red-400 bg-white dark:bg-slate-900 rounded-full shadow-sm"
                                             >
                                                 <MinusCircle size={18} />
                                             </button>
@@ -435,7 +437,7 @@ const ContractorModal: React.FC<{
                                     ))}
                                  </div>
                                 <div className="mt-3">
-                                    <label className="block text-[10px] font-bold text-pink-700 dark:text-pink-400 uppercase tracking-widest mb-1">Insurance Noting Instructions</label>
+                                    <label className="block text-[12px] font-bold text-pink-700 dark:text-pink-400 mb-1">Insurance Noting Instructions</label>
                                     <textarea
                                         className="w-full border border-pink-100 dark:border-pink-900/40 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-xs resize-none outline-none focus:ring-2 focus:ring-pink-500"
                                         rows={2}
@@ -449,11 +451,11 @@ const ContractorModal: React.FC<{
 
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Email</label>
+                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Email</label>
                                 <input type="email" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm outline-none focus:ring-2 focus:ring-pink-500" value={form.email || ''} onChange={e => setForm({...form, email: e.target.value})} />
                             </div>
                             <div>
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Phone</label>
+                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Phone</label>
                                 <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm outline-none focus:ring-2 focus:ring-pink-500" value={form.phone || ''} onChange={e => setForm({...form, phone: e.target.value})} />
                             </div>
                         </div>
@@ -462,7 +464,7 @@ const ContractorModal: React.FC<{
                     <button 
                         type="submit" 
                         disabled={isSaving}
-                        className="w-full bg-pink-600 hover:bg-pink-700 text-white py-4 rounded-2xl font-bold transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50 uppercase tracking-widest text-xs"
+                        className="w-full bg-pink-600 hover:bg-pink-700 text-white py-4 rounded-2xl font-bold transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50 text-xs"
                     >
                         {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
                         {isSaving ? 'Processing...' : (contractor ? 'Update Details' : 'Create Contractor')}

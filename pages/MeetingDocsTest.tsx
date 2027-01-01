@@ -12,6 +12,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { BodyCorporate, Meeting, TemplateFileRecord } from '../types';
 import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplates';
 import { isPortalUpdatedError, PORTAL_UPDATED_MESSAGE } from '../utils/portalUpdated';
+import { useDialog } from '../contexts/DialogContext';
 
 type TemplateKey = 'noiCoverLetter' | 'responseForm' | 'debtCollectionFlowchart' | 'noticeOfDelegation' | 'aigAssociationLiabilityBc' | 'noiCoverLetterIsoc' | 'responseFormIsoc' | 'debtCollectionFlowchartIsoc' | 'declarationFormIsoc' | 'aigAssociationLiabilityIsoc';
 
@@ -138,6 +139,7 @@ const buildIframeSrcDoc = (html: string) =>
 const MeetingDocsTest: React.FC = () => {
   const { complexes, managers, systemSettings } = useData();
   const { user, hasPermission } = useAuth();
+  const { notice } = useDialog();
   const canManageTemplates = hasPermission('manage_templates');
 
   const [templates, setTemplates] = useState<Partial<Record<TemplateKey, TemplateFileRecord>>>({});
@@ -269,7 +271,7 @@ const MeetingDocsTest: React.FC = () => {
       Object.entries(data).forEach(([k, v]) => { html = html.split(`{{${k}}}`).join(v); });
       setPreviewHtml(html);
     } catch (e) {
-      alert(isPortalUpdatedError(e) ? PORTAL_UPDATED_MESSAGE : 'Preview failed. Ensure the uploaded file is a valid .docx.');
+      notice({ title: 'Preview not available', message: isPortalUpdatedError(e) ? PORTAL_UPDATED_MESSAGE : 'The uploaded template could not be read. Check that it is a Word .docx file.' });
     }
     setPreviewing(false);
   };
@@ -347,7 +349,7 @@ const MeetingDocsTest: React.FC = () => {
       html = html.replace(/\{\{[\s\S]*?\}\}/g, m => '{{' + m.slice(2, -2).replace(/<[^>]*>/g, '') + '}}');
       Object.entries(data).forEach(([k, v]) => { html = html.split(`{{${k}}}`).join(v); });
       const win = window.open('', '_blank');
-      if (!win) { alert('Popup blocked — please allow popups for this site.'); return; }
+      if (!win) { notice({ title: 'The PDF window was blocked', message: 'Allow pop-ups for this site in your browser, then try again.' }); return; }
       win.document.write(
         `<!DOCTYPE html><html><head><meta charset="utf-8">` +
         `<style>` +
@@ -369,7 +371,7 @@ const MeetingDocsTest: React.FC = () => {
       win.focus();
       setTimeout(() => win.print(), 400);
     } catch (e) {
-      alert(isPortalUpdatedError(e) ? PORTAL_UPDATED_MESSAGE : 'PDF export failed. Ensure the uploaded file is a valid .docx.');
+      notice({ title: 'The PDF could not be made', message: isPortalUpdatedError(e) ? PORTAL_UPDATED_MESSAGE : 'The uploaded template could not be read. Check that it is a Word .docx file.' });
     }
   };
 
@@ -430,7 +432,7 @@ const MeetingDocsTest: React.FC = () => {
     const hasEmail = key === 'noticeOfDelegation' || key === 'aigAssociationLiabilityBc' || key === 'aigAssociationLiabilityIsoc';
     return (
       <div key={key} className="space-y-1.5">
-        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{LABELS[key]}</p>
+        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">{LABELS[key]}</p>
         <div className="flex gap-2">
           <button
             onClick={() => handlePreview(key)}
@@ -458,7 +460,7 @@ const MeetingDocsTest: React.FC = () => {
             <button
               onClick={() => { const d = buildEmailDraft(key); if (d) { setEmailModal(d); setEmailBody(d.body); setEmailCopied(false); } }}
               disabled={!selectedBcId}
-              className="flex items-center gap-1.5 py-2 px-3 bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-600 hover:text-white border border-pink-200 dark:border-pink-800 text-pink-600 text-xs font-bold rounded-lg transition-colors disabled:opacity-40"
+              className="flex items-center gap-1.5 py-2 px-3 bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-600 hover:text-white border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-400 text-xs font-bold rounded-lg transition-colors disabled:opacity-40"
             >
               <Mail size={12} /> Email
             </button>
@@ -478,16 +480,16 @@ const MeetingDocsTest: React.FC = () => {
         <div className="lg:col-span-1 space-y-5 overflow-y-auto pr-1">
           <div>
             <h1 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-              <FileText className="text-pink-600" size={24} />
+              <FileText className="text-pink-600 dark:text-pink-400" size={24} />
               Meeting Docs
             </h1>
-            <p className="text-slate-500 text-sm mt-1">Select a property and generate merged Word documents.</p>
+            <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Select a complex and create its meeting documents.</p>
           </div>
 
           {/* Merge field reference */}
           {canManageTemplates && (
             <details className="bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
-              <summary className="px-4 py-3 font-bold text-slate-500 cursor-pointer select-none uppercase tracking-widest text-[10px]">
+              <summary className="px-4 py-3 font-bold text-slate-500 dark:text-slate-400 cursor-pointer select-none text-[12px]">
                 Merge Field Reference
               </summary>
               <div className="px-4 pb-3 space-y-0.5 text-slate-600 dark:text-slate-400 font-mono">
@@ -504,10 +506,10 @@ const MeetingDocsTest: React.FC = () => {
 
           {/* Generate section */}
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Generate</p>
+            <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Generate</p>
 
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Select Property</label>
+              <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Select complex</label>
               <div ref={searchRef} className="relative">
                 <input
                   type="text"
@@ -528,7 +530,7 @@ const MeetingDocsTest: React.FC = () => {
                 />
                 {searchQuery && (
                   <button
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                     onClick={() => { setSearchQuery(''); setSelectedBcId(''); setSelectedMeetingId(''); setPreviewHtml(''); setPreviewKey(null); setShowSuggestions(false); }}
                   >
                     <X size={14} />
@@ -539,7 +541,7 @@ const MeetingDocsTest: React.FC = () => {
                     {filteredComplexes.map(bc => (
                       <li
                         key={bc.id}
-                        className={`px-3 py-2 text-sm cursor-pointer hover:bg-pink-50 dark:hover:bg-slate-700 ${bc.id === selectedBcId ? 'bg-pink-50 dark:bg-slate-700 font-semibold text-pink-600' : 'text-slate-700 dark:text-slate-200'}`}
+                        className={`px-3 py-2 text-sm cursor-pointer hover:bg-pink-50 dark:hover:bg-slate-700 ${bc.id === selectedBcId ? 'bg-pink-50 dark:bg-slate-700 font-semibold text-pink-700 dark:text-pink-400' : 'text-slate-700 dark:text-slate-200'}`}
                         onMouseDown={() => {
                           setSelectedBcId(bc.id);
                           setSearchQuery(`${bc.bcNumber} — ${bc.name}`);
@@ -549,7 +551,7 @@ const MeetingDocsTest: React.FC = () => {
                           setPreviewKey(null);
                         }}
                       >
-                        <span className="font-mono text-[10px] text-slate-400 mr-1.5">{bc.bcNumber}</span>
+                        <span className="font-mono text-[12px] text-slate-500 dark:text-slate-400 mr-1.5">{bc.bcNumber}</span>
                         {bc.name}
                       </li>
                     ))}
@@ -560,7 +562,7 @@ const MeetingDocsTest: React.FC = () => {
 
             {selectedComplex && (
               <div>
-                <label className="block text-xs text-slate-500 mb-1">Select Meeting (optional)</label>
+                <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Select Meeting (optional)</label>
                 <select
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500 transition-colors"
                   value={selectedMeetingId}
@@ -580,7 +582,7 @@ const MeetingDocsTest: React.FC = () => {
 
             {selectedBcId && (
               <div className="space-y-3 pt-2 border-t dark:border-slate-700">
-                <p className="text-[10px] font-semibold text-pink-500 uppercase tracking-widest">
+                <p className="text-[12px] font-semibold text-pink-600 dark:text-pink-400">
                   {isIsoc ? 'Incorporated Society' : 'Body Corporate'} Templates
                 </p>
                 {meetingWarning && (
@@ -591,7 +593,7 @@ const MeetingDocsTest: React.FC = () => {
                   }`}>
                     {meetingWarning.kind === 'complete'
                       ? <CheckCircle2 size={13} className="flex-shrink-0 mt-0.5 text-green-600 dark:text-green-400" />
-                      : <AlertTriangle size={13} className="flex-shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                      : <AlertTriangle size={13} className="flex-shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
                     }
                     <div className="flex-1 min-w-0">
                       {meetingWarning.kind === 'complete' ? (
@@ -607,7 +609,7 @@ const MeetingDocsTest: React.FC = () => {
                           <p className="mt-0.5 opacity-80">These fields will be blank in generated documents:</p>
                           <div className="flex flex-wrap gap-1 mt-1.5">
                             {meetingWarning.missingFields.map(f => (
-                              <span key={f} className="bg-amber-100 dark:bg-amber-900/40 px-1.5 py-0.5 rounded text-[10px] font-semibold">
+                              <span key={f} className="bg-amber-100 dark:bg-amber-900/40 px-1.5 py-0.5 rounded text-[12px] font-semibold">
                                 {f}
                               </span>
                             ))}
@@ -620,7 +622,7 @@ const MeetingDocsTest: React.FC = () => {
                 {activeKeys.map(renderActionButtons)}
                 {!isIsoc && (
                   <div className="pt-3 border-t dark:border-slate-700 space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Conflict Register</p>
+                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Conflict Register</p>
                     <div className="flex gap-2">
                       <button
                         onClick={downloadConflictRegisterWord}
@@ -637,7 +639,7 @@ const MeetingDocsTest: React.FC = () => {
                     </div>
                   </div>
                 )}
-                <p className="text-[10px] text-slate-400 italic">PDF opens a print dialog — select "Save as PDF".</p>
+                <p className="text-[12px] text-slate-500 dark:text-slate-400 italic">PDF opens a print dialog — select "Save as PDF".</p>
               </div>
             )}
           </div>
@@ -653,9 +655,9 @@ const MeetingDocsTest: React.FC = () => {
                 title="Document Preview"
               />
             ) : (
-              <div className="flex flex-col items-center justify-center text-slate-400 h-full p-12 text-center">
-                <FileText size={64} className="mb-6 opacity-10 text-pink-600" />
-                <h3 className="font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest text-sm mb-2">
+              <div className="flex flex-col items-center justify-center text-slate-700 dark:text-slate-400 h-full p-12 text-center">
+                <FileText size={64} className="mb-6 opacity-10 text-pink-600 dark:text-pink-400" />
+                <h3 className="font-bold text-slate-700 dark:text-slate-400 text-sm mb-2">
                   Template Preview
                 </h3>
                 <p className="max-w-xs text-xs italic">
@@ -678,13 +680,13 @@ const MeetingDocsTest: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md">
           <div className="flex items-center gap-3 p-5 border-b dark:border-slate-700">
             <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center flex-shrink-0">
-              <AlertTriangle size={16} className="text-amber-500" />
+              <AlertTriangle size={16} className="text-amber-700 dark:text-amber-400" />
             </div>
             <div>
               <p className="font-bold text-slate-800 dark:text-white text-sm">
                 {meetingWarning?.kind === 'no-meeting' ? 'No meeting selected' : 'Meeting details incomplete'}
               </p>
-              <p className="text-xs text-slate-500">{DOC_LABELS[pendingDownload.key]}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{DOC_LABELS[pendingDownload.key]}</p>
             </div>
           </div>
           <div className="p-5 space-y-3">
@@ -695,7 +697,7 @@ const MeetingDocsTest: React.FC = () => {
             </p>
             {meetingWarning?.missingFields && meetingWarning.missingFields.length > 0 && (
               <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 rounded-lg p-3">
-                <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-widest mb-2">Fields that will be blank</p>
+                <p className="text-[12px] font-bold text-amber-700 dark:text-amber-400 mb-2">Fields that will be blank</p>
                 <div className="space-y-1">
                   {meetingWarning.missingFields.map(f => (
                     <div key={f} className="flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
@@ -733,9 +735,9 @@ const MeetingDocsTest: React.FC = () => {
     {/* Download fallback toast */}
     {downloadMsg && (
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-start gap-3 max-w-md w-full mx-4 bg-amber-50 dark:bg-amber-900/80 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 rounded-xl shadow-lg px-4 py-3">
-        <AlertTriangle size={16} className="flex-shrink-0 mt-0.5 text-amber-500" />
+        <AlertTriangle size={16} className="flex-shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
         <p className="text-sm flex-1">{downloadMsg}</p>
-        <button onClick={() => setDownloadMsg(null)} className="text-amber-400 hover:text-amber-600 dark:hover:text-amber-200 flex-shrink-0">
+        <button onClick={() => setDownloadMsg(null)} className="text-amber-700 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-200 flex-shrink-0">
           <X size={14} />
         </button>
       </div>
@@ -752,36 +754,36 @@ const MeetingDocsTest: React.FC = () => {
           <div className="flex items-center justify-between p-5 border-b dark:border-slate-700">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-900/30 flex items-center justify-center">
-                <Mail size={16} className="text-pink-600" />
+                <Mail size={16} className="text-pink-600 dark:text-pink-400" />
               </div>
               <div>
                 <p className="font-bold text-slate-800 dark:text-white text-sm">Draft Email</p>
-                <p className="text-xs text-slate-500">{emailModal.label}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{emailModal.label}</p>
               </div>
             </div>
-            <button onClick={() => { setEmailModal(null); setEmailCopied(false); }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
+            <button onClick={() => { setEmailModal(null); setEmailCopied(false); }} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
               <X size={18} />
             </button>
           </div>
           <div className="p-5 space-y-4">
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Subject</p>
+              <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Subject</p>
               <div className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 select-all">
                 {emailModal.subject}
               </div>
             </div>
             <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Body — edit before copying</p>
+              <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Body — edit before copying</p>
               <textarea
                 className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 resize-y min-h-[200px] outline-none focus:ring-2 focus:ring-pink-500 leading-relaxed"
                 value={emailBody}
                 onChange={e => setEmailBody(e.target.value)}
               />
             </div>
-            <p className="text-[10px] text-slate-400">Text is fully editable — adjust wording before copying.</p>
+            <p className="text-[12px] text-slate-500 dark:text-slate-400">Text is fully editable — adjust wording before copying.</p>
           </div>
           <div className="flex items-center justify-between px-5 pb-5">
-            <p className="text-[10px] text-slate-400">BC: <span className="font-semibold text-slate-500">{selectedComplex?.bcNumber} — {selectedComplex?.name}</span></p>
+            <p className="text-[12px] text-slate-500 dark:text-slate-400">BC: <span className="font-semibold text-slate-500 dark:text-slate-400">{selectedComplex?.bcNumber} — {selectedComplex?.name}</span></p>
             <button
               onClick={() => {
                 navigator.clipboard.writeText(`Subject: ${emailModal.subject}\n\n${emailBody}`).then(() => {
@@ -789,7 +791,7 @@ const MeetingDocsTest: React.FC = () => {
                   setTimeout(() => setEmailCopied(false), 2200);
                 });
               }}
-              className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-colors ${emailCopied ? 'bg-emerald-500 text-white' : 'bg-pink-600 hover:bg-pink-700 text-white'}`}
+              className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-colors ${emailCopied ? 'bg-emerald-700 text-white' : 'bg-pink-600 hover:bg-pink-700 text-white'}`}
             >
               {emailCopied ? <><Check size={13} /> Copied!</> : <><Copy size={13} /> Copy to Clipboard</>}
             </button>

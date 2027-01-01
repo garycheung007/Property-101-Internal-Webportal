@@ -2,11 +2,9 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Building2, Lock, User, Key, AlertCircle, ArrowRight } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 
 const Login: React.FC = () => {
   const { login } = useAuth();
-  const navigate = useNavigate();
   
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -18,8 +16,9 @@ const Login: React.FC = () => {
     setError('');
     setLoading(true);
     const success = await login(username, password);
+    // On success the portal opens by itself, on the page that was asked for.
     if (success) {
-        navigate('/');
+        setTimeout(() => { setError('Signed in, but your staff profile did not load. Check your connection and try again.'); setLoading(false); }, 15000);
     } else {
         setError('Invalid credentials. Please try again.');
         setLoading(false);
@@ -40,14 +39,14 @@ const Login: React.FC = () => {
         <div className="p-8 flex-1 flex flex-col justify-center">
           <div className="mb-6 text-center">
              <h2 className="text-lg font-semibold text-gray-800 dark:text-white">Staff Portal</h2>
-             <p className="text-gray-500 dark:text-slate-400 text-sm">Sign in to access the management console.</p>
+             <p className="text-gray-500 dark:text-slate-400 text-sm">Sign in with your staff account.</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 uppercase tracking-wide">Username</label>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Username</label>
                 <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={18} />
                     <input 
                         type="text" 
                         required
@@ -60,9 +59,9 @@ const Login: React.FC = () => {
             </div>
 
             <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 uppercase tracking-wide">Password</label>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Password</label>
                 <div className="relative">
-                    <Key className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                    <Key className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={18} />
                     <input 
                         type="password" 
                         required
@@ -75,7 +74,7 @@ const Login: React.FC = () => {
             </div>
 
             {error && (
-                <div className="flex items-center gap-2 bg-red-50 text-red-600 p-3 rounded-lg text-sm border border-red-100 dark:bg-red-950/20 dark:border-red-900/20">
+                <div className="flex items-center gap-2 bg-red-50 text-red-700 dark:text-red-400 p-3 rounded-lg text-sm border border-red-100 dark:bg-red-950/20 dark:border-red-900/20">
                     <AlertCircle size={16} />
                     <span>{error}</span>
                 </div>
@@ -91,7 +90,7 @@ const Login: React.FC = () => {
             </button>
           </form>
 
-          <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 flex justify-center text-xs text-slate-400 gap-4">
+          <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 flex justify-center text-xs text-slate-500 dark:text-slate-400 gap-4">
               <span className="flex items-center gap-1"><Lock size={12}/> Secure Connection</span>
               <span>v1.0.5</span>
           </div>

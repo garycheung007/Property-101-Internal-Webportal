@@ -218,7 +218,7 @@ const Financial: React.FC = () => {
     }> = ({ rows, showRecover, showDelete }) => (
         <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800/50 text-[10px] uppercase font-bold text-slate-500 tracking-widest">
+                <thead className="bg-slate-50 dark:bg-slate-800/50 text-[12px] font-bold text-slate-500 dark:text-slate-400">
                     <tr>
                         <th className="px-4 py-3">Invoice No.</th>
                         <th className="px-4 py-3">Date</th>
@@ -239,20 +239,20 @@ const Financial: React.FC = () => {
                     {rows.map(inv => (
                         <tr key={inv.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
                             <td className="px-4 py-3 font-mono text-xs font-bold text-pink-600 dark:text-pink-400 whitespace-nowrap">{inv.invoiceNumber || '—'}</td>
-                            <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{fmtDate(inv.date || inv.generatedAt)}</td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-500">{inv.bcNumber}</td>
+                            <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">{fmtDate(inv.date || inv.generatedAt)}</td>
+                            <td className="px-4 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">{inv.bcNumber}</td>
                             <td className="px-4 py-3 font-bold text-slate-800 dark:text-white text-xs">{inv.complexName}</td>
                             <td className="px-4 py-3 text-xs font-mono text-slate-600 dark:text-slate-300">{inv.unitReference}</td>
                             <td className="px-4 py-3">
-                                <span className="px-2 py-0.5 bg-pink-50 dark:bg-pink-900/20 text-pink-600 dark:text-pink-400 rounded text-[10px] font-bold uppercase">{inv.documentType}</span>
+                                <span className="px-2 py-0.5 bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 rounded text-[12px] font-bold">{inv.documentType}</span>
                             </td>
                             <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 max-w-[180px] truncate" title={inv.details}>{inv.details || '—'}</td>
                             <td className="px-4 py-3 text-right font-mono text-xs">{fmtCurrency(inv.amountExclGst)}</td>
-                            <td className="px-4 py-3 text-right font-mono text-xs text-slate-500">{fmtCurrency(inv.gstAmount)}</td>
-                            <td className="px-4 py-3 text-right font-mono text-xs font-bold text-emerald-600">{fmtCurrency(inv.amountInclGst)}</td>
+                            <td className="px-4 py-3 text-right font-mono text-xs text-slate-500 dark:text-slate-400">{fmtCurrency(inv.gstAmount)}</td>
+                            <td className="px-4 py-3 text-right font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">{fmtCurrency(inv.amountInclGst)}</td>
                             <td className="px-4 py-3">
                                 <div className="text-xs font-medium dark:text-white">{inv.generatedBy}</div>
-                                <div className="text-[10px] text-slate-400">{fmtDate(inv.generatedAt)}</div>
+                                <div className="text-[12px] text-slate-500 dark:text-slate-400">{fmtDate(inv.generatedAt)}</div>
                             </td>
                             {showRecover && (
                                 <td className="px-4 py-3">
@@ -276,7 +276,7 @@ const Financial: React.FC = () => {
                                         <button
                                             onClick={() => { setConfirmDeleteId(inv.id); setDeleteReason(''); }}
                                             title="Delete invoice"
-                                            className="p-1.5 text-slate-400 hover:text-red-500 transition-colors"
+                                            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-500 transition-colors"
                                         >
                                             <Trash2 size={14} />
                                         </button>
@@ -306,7 +306,7 @@ const Financial: React.FC = () => {
                         </div>
                         <button
                             onClick={() => setShowCreateModal(true)}
-                            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold uppercase tracking-widest transition-all shadow-sm"
+                            className="flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
                         >
                             <Plus size={14} /> Create Invoice
                         </button>
@@ -318,17 +318,17 @@ const Financial: React.FC = () => {
             <div className="flex gap-1 bg-slate-100 dark:bg-slate-800/60 p-1 rounded-xl w-fit">
                 <button
                     onClick={() => setActiveTab('invoices')}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${activeTab === 'invoices' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${activeTab === 'invoices' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}
                 >
                     <Receipt size={13} /> On-Charge Invoices
                 </button>
                 <button
                     onClick={() => setActiveTab('fye')}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${activeTab === 'fye' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${activeTab === 'fye' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}
                 >
                     <Calendar size={13} /> FYE Schedule
                     {fyeActionCount > 0 && (
-                        <span className="px-1.5 py-0.5 text-[9px] font-bold bg-red-500 text-white rounded-full leading-none">{fyeActionCount}</span>
+                        <span className="px-1.5 py-0.5 text-[12px] font-bold bg-red-600 text-white rounded-full leading-none">{fyeActionCount}</span>
                     )}
                 </button>
             </div>
@@ -340,7 +340,7 @@ const Financial: React.FC = () => {
                         Tracks the AGM scheduling cycle and financial statement preparation for each complex. Managers use the Dashboard to start the process; accounts confirm dates and update status here.
                     </p>
                     {fyeRows.length === 0 ? (
-                        <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm p-10 text-center text-slate-400">
+                        <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm p-10 text-center text-slate-500 dark:text-slate-400">
                             <Calendar size={28} className="mx-auto mb-2 opacity-20" />
                             <p className="text-sm">No active complexes with a financial year end date.</p>
                         </div>
@@ -348,7 +348,7 @@ const Financial: React.FC = () => {
                         <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm overflow-hidden">
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left text-sm">
-                                    <thead className="bg-slate-50 dark:bg-slate-800/50 text-[10px] uppercase font-bold text-slate-500 tracking-widest">
+                                    <thead className="bg-slate-50 dark:bg-slate-800/50 text-[12px] font-bold text-slate-500 dark:text-slate-400">
                                         <tr>
                                             <th className="px-4 py-3">Property</th>
                                             <th className="px-4 py-3">FYE Date</th>
@@ -374,74 +374,74 @@ const Financial: React.FC = () => {
 
                                             let statusBadge: React.ReactNode;
                                             if (finStatus === 'done') {
-                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"><CheckCircle2 size={9} />Ready</span>;
+                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"><CheckCircle2 size={9} />Ready</span>;
                                             } else if (finStatus === 'in_progress') {
-                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800"><Play size={9} />In Progress</span>;
+                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800"><Play size={9} />In Progress</span>;
                                             } else if (altDate) {
-                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800"><AlertCircle size={9} />Alt. Date Proposed</span>;
+                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800"><AlertCircle size={9} />Alt. Date Proposed</span>;
                                             } else if (confirmedByAccounts) {
-                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800"><ThumbsUp size={9} />Date Confirmed</span>;
+                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-sky-100 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800"><ThumbsUp size={9} />Date Confirmed</span>;
                                             } else if (financialsBy) {
-                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"><Clock size={9} />Date Requested</span>;
+                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"><Clock size={9} />Date Requested</span>;
                                             } else if (!hasAgm) {
                                                 statusBadge = isOverdue
-                                                    ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800"><AlertCircle size={9} />No AGM Scheduled</span>
-                                                    : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">Not Started</span>;
+                                                    ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800"><AlertCircle size={9} />No AGM Scheduled</span>
+                                                    : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">Not Started</span>;
                                             } else {
-                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">Not Started</span>;
+                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">Not Started</span>;
                                             }
 
                                             return (
                                                 <tr key={bc.id} className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors ${isOverdue ? 'bg-red-50/30 dark:bg-red-950/10' : isUrgent ? 'bg-amber-50/20 dark:bg-amber-950/10' : ''}`}>
                                                     <td className="px-4 py-3">
                                                         <div className="font-bold text-slate-800 dark:text-white text-xs">{bc.name}</div>
-                                                        <div className="text-[10px] text-slate-400 font-mono">{bc.bcNumber}</div>
+                                                        <div className="text-[12px] text-slate-500 dark:text-slate-400 font-mono">{bc.bcNumber}</div>
                                                     </td>
                                                     <td className="px-4 py-3">
                                                         <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">{bc.financialYearEnd} {fyeYear}</div>
-                                                        {isOverdue && <div className="text-[10px] text-red-500 font-bold">{Math.abs(daysUntilFYE)}d overdue</div>}
-                                                        {isUrgent && <div className="text-[10px] text-amber-500 font-bold">in {daysUntilFYE}d</div>}
+                                                        {isOverdue && <div className="text-[12px] text-red-600 dark:text-red-400 font-bold">{Math.abs(daysUntilFYE)}d overdue</div>}
+                                                        {isUrgent && <div className="text-[12px] text-amber-700 dark:text-amber-400 font-bold">in {daysUntilFYE}d</div>}
                                                     </td>
                                                     <td className="px-4 py-3">
                                                         {agmDate
                                                             ? <div className="text-xs text-slate-700 dark:text-slate-200">{new Date(agmDate + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
-                                                            : <span className="text-[10px] text-slate-400 italic">Not scheduled</span>}
+                                                            : <span className="text-[12px] text-slate-500 dark:text-slate-400 italic">Not scheduled</span>}
                                                     </td>
                                                     <td className="px-4 py-3">
                                                         {financialsBy
                                                             ? <div>
                                                                 <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">{new Date(financialsBy + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
-                                                                {altDate && <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">Alt: {new Date(altDate + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}</div>}
-                                                                {notes && <div className="text-[10px] text-slate-400 mt-0.5 max-w-[140px] truncate" title={notes}>{notes}</div>}
+                                                                {altDate && <div className="text-[12px] text-amber-700 dark:text-amber-400 font-semibold">Alt: {new Date(altDate + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}</div>}
+                                                                {notes && <div className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5 max-w-[140px] truncate" title={notes}>{notes}</div>}
                                                               </div>
-                                                            : <span className="text-[10px] text-slate-400 italic">Suggested: {defaultBy.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}</span>}
+                                                            : <span className="text-[12px] text-slate-500 dark:text-slate-400 italic">Suggested: {defaultBy.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}</span>}
                                                     </td>
                                                     <td className="px-4 py-3">{statusBadge}</td>
                                                     <td className="px-4 py-3">
                                                         {isLoading ? (
-                                                            <Loader2 size={14} className="animate-spin text-slate-400" />
+                                                            <Loader2 size={14} className="animate-spin text-slate-500 dark:text-slate-400" />
                                                         ) : (
                                                             <div className="flex flex-col gap-1.5">
                                                                 {/* Manager: accept alt date */}
                                                                 {isManager && altDate && (
-                                                                    <button onClick={() => handleFyeAcceptAlt(bc)} className="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors whitespace-nowrap">
+                                                                    <button onClick={() => handleFyeAcceptAlt(bc)} className="flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded-lg bg-amber-700 text-white hover:bg-amber-800 transition-colors whitespace-nowrap">
                                                                         <ThumbsUp size={9} /> Accept {new Date(altDate + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}
                                                                     </button>
                                                                 )}
                                                                 {/* Accounts: confirm date */}
                                                                 {isAccounts && financialsBy && !confirmedByAccounts && !altDate && finStatus !== 'done' && finStatus !== 'in_progress' && (
                                                                     <div className="flex flex-col gap-1">
-                                                                        <button onClick={() => handleFyeConfirm(bc)} className="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap">
+                                                                        <button onClick={() => handleFyeConfirm(bc)} className="flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition-colors whitespace-nowrap">
                                                                             <ThumbsUp size={9} /> Confirm Date
                                                                         </button>
                                                                         {altDateInputId === bc.id ? (
                                                                             <div className="flex gap-1">
-                                                                                <input type="date" value={altDateValue} onChange={e => setAltDateValue(e.target.value)} className="text-[10px] border dark:border-slate-700 dark:bg-slate-800 rounded-lg px-1.5 py-1 outline-none w-28" />
-                                                                                <button onClick={() => handleFyeAltDate(bc)} disabled={!altDateValue} className="text-[10px] font-bold px-2 py-1 rounded-lg bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-40 transition-colors">Send</button>
-                                                                                <button onClick={() => { setAltDateInputId(null); setAltDateValue(''); }} className="text-[10px] px-1.5 py-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"><X size={10} /></button>
+                                                                                <input type="date" value={altDateValue} onChange={e => setAltDateValue(e.target.value)} className="text-[12px] border dark:border-slate-700 dark:bg-slate-800 rounded-lg px-1.5 py-1 outline-none w-28" />
+                                                                                <button onClick={() => handleFyeAltDate(bc)} disabled={!altDateValue} className="text-[12px] font-bold px-2 py-1 rounded-lg bg-amber-700 text-white hover:bg-amber-800 disabled:opacity-40 transition-colors">Send</button>
+                                                                                <button onClick={() => { setAltDateInputId(null); setAltDateValue(''); }} className="text-[12px] px-1.5 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"><X size={10} /></button>
                                                                             </div>
                                                                         ) : (
-                                                                            <button onClick={() => { setAltDateInputId(bc.id); setAltDateValue(''); }} className="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap">
+                                                                            <button onClick={() => { setAltDateInputId(bc.id); setAltDateValue(''); }} className="flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap">
                                                                                 <ThumbsDown size={9} /> Can't Make It
                                                                             </button>
                                                                         )}
@@ -449,13 +449,13 @@ const Financial: React.FC = () => {
                                                                 )}
                                                                 {/* Accounts: mark in progress */}
                                                                 {isAccounts && confirmedByAccounts && finStatus !== 'in_progress' && finStatus !== 'done' && (
-                                                                    <button onClick={() => handleFyeMarkStatus(bc, 'in_progress')} className="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors whitespace-nowrap">
+                                                                    <button onClick={() => handleFyeMarkStatus(bc, 'in_progress')} className="flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors whitespace-nowrap">
                                                                         <Play size={9} /> Start Work
                                                                     </button>
                                                                 )}
                                                                 {/* Accounts: mark done */}
                                                                 {isAccounts && finStatus === 'in_progress' && (
-                                                                    <button onClick={() => handleFyeMarkStatus(bc, 'done')} className="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap">
+                                                                    <button onClick={() => handleFyeMarkStatus(bc, 'done')} className="flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition-colors whitespace-nowrap">
                                                                         <CheckSquare size={9} /> Mark Done
                                                                     </button>
                                                                 )}
@@ -503,12 +503,12 @@ const Financial: React.FC = () => {
             {/* Outstanding */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm">
                 <div className="px-5 py-3 border-b dark:border-slate-800 flex items-center gap-2 rounded-t-2xl overflow-hidden">
-                    <Clock size={14} className="text-amber-500" />
-                    <h2 className="text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Outstanding</h2>
-                    <span className="ml-auto text-[10px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-900/20 px-2 py-0.5 rounded-full">{outstandingInvoices.length}</span>
+                    <Clock size={14} className="text-amber-700 dark:text-amber-400" />
+                    <h2 className="text-xs font-bold text-slate-600 dark:text-slate-300">Outstanding</h2>
+                    <span className="ml-auto text-[12px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-2 py-0.5 rounded-full">{outstandingInvoices.length}</span>
                 </div>
                 {outstandingInvoices.length === 0 ? (
-                    <div className="p-10 text-center text-slate-400">
+                    <div className="p-10 text-center text-slate-500 dark:text-slate-400">
                         <Receipt size={28} className="mx-auto mb-2 opacity-20" />
                         <p className="text-sm">No outstanding invoices.</p>
                     </div>
@@ -520,19 +520,19 @@ const Financial: React.FC = () => {
             {/* Recovered */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm">
                 <div className="px-5 py-3 border-b dark:border-slate-800 flex items-center gap-2 rounded-t-2xl overflow-hidden">
-                    <CheckCircle2 size={14} className="text-emerald-500" />
-                    <h2 className="text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Recovered</h2>
-                    <span className="ml-auto text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20 px-2 py-0.5 rounded-full">{recoveredInvoices.length}</span>
+                    <CheckCircle2 size={14} className="text-emerald-700 dark:text-emerald-400" />
+                    <h2 className="text-xs font-bold text-slate-600 dark:text-slate-300">Recovered</h2>
+                    <span className="ml-auto text-[12px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 px-2 py-0.5 rounded-full">{recoveredInvoices.length}</span>
                 </div>
                 {recoveredInvoices.length === 0 ? (
-                    <div className="p-10 text-center text-slate-400">
+                    <div className="p-10 text-center text-slate-500 dark:text-slate-400">
                         <CheckCircle2 size={28} className="mx-auto mb-2 opacity-20" />
                         <p className="text-sm">No recovered invoices yet.</p>
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                            <thead className="bg-slate-50 dark:bg-slate-800/50 text-[10px] uppercase font-bold text-slate-500 tracking-widest">
+                            <thead className="bg-slate-50 dark:bg-slate-800/50 text-[12px] font-bold text-slate-500 dark:text-slate-400">
                                 <tr>
                                     <th className="px-4 py-3">Invoice No.</th>
                                     <th className="px-4 py-3">Date</th>
@@ -550,25 +550,25 @@ const Financial: React.FC = () => {
                                 {recoveredInvoices.map(inv => (
                                     <tr key={inv.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
                                         <td className="px-4 py-3 font-mono text-xs font-bold text-pink-600 dark:text-pink-400 whitespace-nowrap">{inv.invoiceNumber || '—'}</td>
-                                        <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{fmtDate(inv.date || inv.generatedAt)}</td>
-                                        <td className="px-4 py-3 font-mono text-xs text-slate-500">{inv.bcNumber}</td>
+                                        <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">{fmtDate(inv.date || inv.generatedAt)}</td>
+                                        <td className="px-4 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">{inv.bcNumber}</td>
                                         <td className="px-4 py-3 font-bold text-slate-800 dark:text-white text-xs">{inv.complexName}</td>
                                         <td className="px-4 py-3 text-xs font-mono text-slate-600 dark:text-slate-300">{inv.unitReference}</td>
                                         <td className="px-4 py-3">
-                                            <span className="px-2 py-0.5 bg-pink-50 dark:bg-pink-900/20 text-pink-600 dark:text-pink-400 rounded text-[10px] font-bold uppercase">{inv.documentType}</span>
+                                            <span className="px-2 py-0.5 bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 rounded text-[12px] font-bold">{inv.documentType}</span>
                                         </td>
                                         <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 max-w-[180px] truncate" title={inv.details}>{inv.details || '—'}</td>
-                                        <td className="px-4 py-3 text-right font-mono text-xs font-bold text-emerald-600">{fmtCurrency(inv.amountInclGst)}</td>
+                                        <td className="px-4 py-3 text-right font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">{fmtCurrency(inv.amountInclGst)}</td>
                                         <td className="px-4 py-3">
                                             <div className="text-xs font-medium dark:text-white">{inv.recoveredBy}</div>
-                                            <div className="text-[10px] text-slate-400">{fmtDate(inv.recoveredAt!)}</div>
+                                            <div className="text-[12px] text-slate-500 dark:text-slate-400">{fmtDate(inv.recoveredAt!)}</div>
                                         </td>
                                         <td className="px-4 py-3">
                                             <div className="flex items-center gap-1">
                                                 <button
                                                     onClick={() => { setConfirmUnrecoverId(inv.id); setUnrecoverReason(''); }}
                                                     title="Un-recover invoice"
-                                                    className="p-1.5 text-slate-400 hover:text-amber-500 transition-colors"
+                                                    className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-amber-500 transition-colors"
                                                 >
                                                     <RotateCcw size={14} />
                                                 </button>
@@ -576,7 +576,7 @@ const Financial: React.FC = () => {
                                                     <button
                                                         onClick={() => { setConfirmDeleteId(inv.id); setDeleteReason(''); }}
                                                         title="Delete invoice"
-                                                        className="p-1.5 text-slate-400 hover:text-red-500 transition-colors"
+                                                        className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-500 transition-colors"
                                                     >
                                                         <Trash2 size={14} />
                                                     </button>
@@ -598,20 +598,20 @@ const Financial: React.FC = () => {
                         onClick={() => setShowDeletedSection(v => !v)}
                         className="w-full px-5 py-3 flex items-center gap-2 hover:bg-red-50/50 dark:hover:bg-red-900/10 transition-colors"
                     >
-                        {showDeletedSection ? <ChevronDown size={14} className="text-red-400" /> : <ChevronRight size={14} className="text-red-400" />}
-                        <Trash2 size={14} className="text-red-400" />
-                        <h2 className="text-xs font-bold uppercase tracking-widest text-red-500">Deleted Invoices</h2>
-                        <span className="ml-auto text-[10px] font-bold text-red-500 bg-red-50 dark:bg-red-900/20 px-2 py-0.5 rounded-full">{deletedInvoices.length}</span>
+                        {showDeletedSection ? <ChevronDown size={14} className="text-red-600 dark:text-red-400" /> : <ChevronRight size={14} className="text-red-600 dark:text-red-400" />}
+                        <Trash2 size={14} className="text-red-600 dark:text-red-400" />
+                        <h2 className="text-xs font-bold text-red-600 dark:text-red-400">Deleted Invoices</h2>
+                        <span className="ml-auto text-[12px] font-bold text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-900/20 px-2 py-0.5 rounded-full">{deletedInvoices.length}</span>
                     </button>
                     {showDeletedSection && (
                         deletedInvoices.length === 0 ? (
-                            <div className="p-10 text-center text-slate-400 border-t dark:border-slate-800">
+                            <div className="p-10 text-center text-slate-500 dark:text-slate-400 border-t dark:border-slate-800">
                                 <p className="text-sm">No deleted invoices.</p>
                             </div>
                         ) : (
                             <div className="overflow-x-auto border-t dark:border-slate-800">
                                 <table className="w-full text-left text-sm">
-                                    <thead className="bg-red-50/50 dark:bg-red-900/10 text-[10px] uppercase font-bold text-slate-500 tracking-widest">
+                                    <thead className="bg-red-50/50 dark:bg-red-900/10 text-[12px] font-bold text-slate-500 dark:text-slate-400">
                                         <tr>
                                             <th className="px-4 py-3">Invoice No.</th>
                                             <th className="px-4 py-3">Date</th>
@@ -629,27 +629,27 @@ const Financial: React.FC = () => {
                                     <tbody className="divide-y dark:divide-slate-800">
                                         {deletedInvoices.map(inv => (
                                             <tr key={inv.id} className="opacity-70 hover:opacity-100 transition-opacity">
-                                                <td className="px-4 py-3 font-mono text-xs font-bold text-slate-400 whitespace-nowrap">{inv.invoiceNumber || '—'}</td>
-                                                <td className="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">{fmtDate(inv.date || inv.generatedAt)}</td>
-                                                <td className="px-4 py-3 font-mono text-xs text-slate-400">{inv.bcNumber}</td>
+                                                <td className="px-4 py-3 font-mono text-xs font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{inv.invoiceNumber || '—'}</td>
+                                                <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">{fmtDate(inv.date || inv.generatedAt)}</td>
+                                                <td className="px-4 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">{inv.bcNumber}</td>
                                                 <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">{inv.complexName}</td>
-                                                <td className="px-4 py-3 text-xs font-mono text-slate-400">{inv.unitReference}</td>
+                                                <td className="px-4 py-3 text-xs font-mono text-slate-500 dark:text-slate-400">{inv.unitReference}</td>
                                                 <td className="px-4 py-3">
-                                                    <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded text-[10px] font-bold uppercase">{inv.documentType}</span>
+                                                    <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded text-[12px] font-bold">{inv.documentType}</span>
                                                 </td>
-                                                <td className="px-4 py-3 text-xs text-slate-400 max-w-[140px] truncate" title={inv.details}>{inv.details || '—'}</td>
-                                                <td className="px-4 py-3 text-right font-mono text-xs text-slate-400">{fmtCurrency(inv.amountInclGst)}</td>
+                                                <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 max-w-[140px] truncate" title={inv.details}>{inv.details || '—'}</td>
+                                                <td className="px-4 py-3 text-right font-mono text-xs text-slate-500 dark:text-slate-400">{fmtCurrency(inv.amountInclGst)}</td>
                                                 <td className="px-4 py-3">
-                                                    <div className="text-xs text-slate-500">{inv.deletedBy}</div>
-                                                    <div className="text-[10px] text-slate-400">{fmtDate(inv.deletedAt!)}</div>
+                                                    <div className="text-xs text-slate-500 dark:text-slate-400">{inv.deletedBy}</div>
+                                                    <div className="text-[12px] text-slate-500 dark:text-slate-400">{fmtDate(inv.deletedAt!)}</div>
                                                 </td>
-                                                <td className="px-4 py-3 text-xs text-slate-400 max-w-[140px] truncate" title={inv.deletionReason}>{inv.deletionReason || '—'}</td>
+                                                <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 max-w-[140px] truncate" title={inv.deletionReason}>{inv.deletionReason || '—'}</td>
                                                 <td className="px-4 py-3">
                                                     <button
                                                         onClick={() => handleRestoreInvoice(inv.id)}
                                                         disabled={restoringId === inv.id}
                                                         title="Restore invoice"
-                                                        className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold uppercase text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors disabled:opacity-50"
+                                                        className="flex items-center gap-1 px-2 py-1 text-[12px] font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors disabled:opacity-50"
                                                     >
                                                         {restoringId === inv.id ? <Loader2 size={10} className="animate-spin" /> : <RotateCcw size={10} />}
                                                         Restore
@@ -673,24 +673,24 @@ const Financial: React.FC = () => {
                     <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-slate-800 p-6 space-y-4">
                         <div className="flex items-start gap-3">
                             <div className="p-2 bg-emerald-100 dark:bg-emerald-900/30 rounded-xl shrink-0">
-                                <CheckCircle2 size={20} className="text-emerald-600" />
+                                <CheckCircle2 size={20} className="text-emerald-700 dark:text-emerald-400" />
                             </div>
                             <div>
                                 <h3 className="font-bold text-slate-800 dark:text-white">Confirm Recovery</h3>
-                                <p className="text-sm text-slate-500 mt-1">Please confirm that this on-charge invoice has been recovered by Property 101:</p>
+                                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Please confirm that this on-charge invoice has been recovered by Property 101:</p>
                                 <div className="mt-3 p-3 bg-slate-50 dark:bg-slate-800 rounded-xl text-xs space-y-1">
-                                    <div className="flex justify-between"><span className="text-slate-400">Invoice No.</span><span className="font-mono font-bold text-pink-600 dark:text-pink-400">{confirmInvoice.invoiceNumber || '—'}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-400">Property</span><span className="font-bold dark:text-white">{confirmInvoice.complexName}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-400">Unit</span><span className="font-mono dark:text-white">{confirmInvoice.unitReference}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-400">Type</span><span className="font-bold dark:text-white">{confirmInvoice.documentType}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-400">Amount (incl. GST)</span><span className="font-mono font-bold text-emerald-600">{fmtCurrency(confirmInvoice.amountInclGst)}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Invoice No.</span><span className="font-mono font-bold text-pink-600 dark:text-pink-400">{confirmInvoice.invoiceNumber || '—'}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Property</span><span className="font-bold dark:text-white">{confirmInvoice.complexName}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Unit</span><span className="font-mono dark:text-white">{confirmInvoice.unitReference}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Type</span><span className="font-bold dark:text-white">{confirmInvoice.documentType}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Amount (incl. GST)</span><span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{fmtCurrency(confirmInvoice.amountInclGst)}</span></div>
                                 </div>
-                                <p className="text-xs text-slate-400 mt-2">This will be logged as recovered by <strong>{user?.name}</strong> at the current time.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">This will be logged as recovered by <strong>{user?.name}</strong> at the current time.</p>
                             </div>
                         </div>
                         <div className="flex gap-3 pt-2">
                             <button onClick={() => setConfirmRecoverId(null)} className="flex-1 py-2.5 rounded-xl border dark:border-slate-700 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Cancel</button>
-                            <button onClick={() => handleMarkRecovered(confirmRecoverId)} disabled={!!recoveringId} className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-50">
+                            <button onClick={() => handleMarkRecovered(confirmRecoverId)} disabled={!!recoveringId} className="flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-50">
                                 {recoveringId ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
                                 Yes, mark recovered
                             </button>
@@ -705,19 +705,19 @@ const Financial: React.FC = () => {
                     <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-slate-800 p-6 space-y-4">
                         <div className="flex items-start gap-3">
                             <div className="p-2 bg-amber-100 dark:bg-amber-900/30 rounded-xl shrink-0">
-                                <RotateCcw size={20} className="text-amber-600" />
+                                <RotateCcw size={20} className="text-amber-700 dark:text-amber-400" />
                             </div>
                             <div className="flex-1">
                                 <h3 className="font-bold text-slate-800 dark:text-white">Un-recover Invoice</h3>
-                                <p className="text-sm text-slate-500 mt-1">This will move the invoice back to Outstanding. Please enter a reason.</p>
+                                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">This will move the invoice back to Outstanding. Please enter a reason.</p>
                                 <div className="mt-3 p-3 bg-slate-50 dark:bg-slate-800 rounded-xl text-xs space-y-1">
-                                    <div className="flex justify-between"><span className="text-slate-400">Invoice No.</span><span className="font-mono font-bold text-pink-600 dark:text-pink-400">{unrecoverInvoiceObj.invoiceNumber || '—'}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-400">Property</span><span className="font-bold dark:text-white">{unrecoverInvoiceObj.complexName}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-400">Unit</span><span className="font-mono dark:text-white">{unrecoverInvoiceObj.unitReference}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-400">Amount (incl. GST)</span><span className="font-mono font-bold text-emerald-600">{fmtCurrency(unrecoverInvoiceObj.amountInclGst)}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Invoice No.</span><span className="font-mono font-bold text-pink-600 dark:text-pink-400">{unrecoverInvoiceObj.invoiceNumber || '—'}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Property</span><span className="font-bold dark:text-white">{unrecoverInvoiceObj.complexName}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Unit</span><span className="font-mono dark:text-white">{unrecoverInvoiceObj.unitReference}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Amount (incl. GST)</span><span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{fmtCurrency(unrecoverInvoiceObj.amountInclGst)}</span></div>
                                 </div>
                                 <div className="mt-3">
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Reason <span className="text-red-500">*</span></label>
+                                    <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Reason <span className="text-red-600 dark:text-red-400">*</span></label>
                                     <input
                                         type="text"
                                         className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm"
@@ -731,7 +731,7 @@ const Financial: React.FC = () => {
                         </div>
                         <div className="flex gap-3 pt-2">
                             <button onClick={() => { setConfirmUnrecoverId(null); setUnrecoverReason(''); }} className="flex-1 py-2.5 rounded-xl border dark:border-slate-700 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Cancel</button>
-                            <button onClick={handleUnrecoverInvoice} disabled={unrecovering || !unrecoverReason.trim()} className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-50">
+                            <button onClick={handleUnrecoverInvoice} disabled={unrecovering || !unrecoverReason.trim()} className="flex-1 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-50">
                                 {unrecovering ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
                                 Un-recover
                             </button>
@@ -746,19 +746,19 @@ const Financial: React.FC = () => {
                     <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-slate-800 p-6 space-y-4">
                         <div className="flex items-start gap-3">
                             <div className="p-2 bg-red-100 dark:bg-red-900/30 rounded-xl shrink-0">
-                                <Trash2 size={20} className="text-red-600" />
+                                <Trash2 size={20} className="text-red-600 dark:text-red-400" />
                             </div>
                             <div className="flex-1">
                                 <h3 className="font-bold text-slate-800 dark:text-white">Delete Invoice</h3>
-                                <p className="text-sm text-slate-500 mt-1">This invoice will be moved to the Deleted Invoices section and can be restored later.</p>
+                                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">This invoice will be moved to the Deleted Invoices section and can be restored later.</p>
                                 <div className="mt-3 p-3 bg-slate-50 dark:bg-slate-800 rounded-xl text-xs space-y-1">
-                                    <div className="flex justify-between"><span className="text-slate-400">Invoice No.</span><span className="font-mono font-bold text-pink-600 dark:text-pink-400">{deleteInvoiceObj.invoiceNumber || '—'}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-400">Property</span><span className="font-bold dark:text-white">{deleteInvoiceObj.complexName}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-400">Unit</span><span className="font-mono dark:text-white">{deleteInvoiceObj.unitReference}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-400">Amount (incl. GST)</span><span className="font-mono font-bold text-red-600">{fmtCurrency(deleteInvoiceObj.amountInclGst)}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Invoice No.</span><span className="font-mono font-bold text-pink-600 dark:text-pink-400">{deleteInvoiceObj.invoiceNumber || '—'}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Property</span><span className="font-bold dark:text-white">{deleteInvoiceObj.complexName}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Unit</span><span className="font-mono dark:text-white">{deleteInvoiceObj.unitReference}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Amount (incl. GST)</span><span className="font-mono font-bold text-red-600 dark:text-red-400">{fmtCurrency(deleteInvoiceObj.amountInclGst)}</span></div>
                                 </div>
                                 <div className="mt-3">
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Reason for deletion <span className="text-red-500">*</span></label>
+                                    <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Reason for deletion <span className="text-red-600 dark:text-red-400">*</span></label>
                                     <input
                                         type="text"
                                         className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm"
@@ -786,12 +786,12 @@ const Financial: React.FC = () => {
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
                     <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-slate-800 flex flex-col overflow-hidden">
                         <div className="p-4 border-b dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950">
-                            <h3 className="font-bold text-xs uppercase tracking-widest dark:text-white flex items-center gap-2"><Receipt size={14} className="text-emerald-600" /> New On-charge Invoice</h3>
+                            <h3 className="font-bold text-xs dark:text-white flex items-center gap-2"><Receipt size={14} className="text-emerald-700 dark:text-emerald-400" /> New On-charge Invoice</h3>
                             <button onClick={() => setShowCreateModal(false)} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full transition-colors"><X size={18} /></button>
                         </div>
                         <div className="p-6 space-y-4">
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Property</label>
+                                <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Property</label>
                                 <select
                                     className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                                     value={createComplexId}
@@ -805,7 +805,7 @@ const Financial: React.FC = () => {
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Document Type</label>
+                                    <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Document Type</label>
                                     <select
                                         className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                                         value={createDocType}
@@ -823,7 +823,7 @@ const Financial: React.FC = () => {
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Unit / PU</label>
+                                    <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Unit / PU</label>
                                     <input
                                         type="text"
                                         className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm"
@@ -834,7 +834,7 @@ const Financial: React.FC = () => {
                                 </div>
                             </div>
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Description</label>
+                                <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Description</label>
                                 <div className="flex items-center gap-2">
                                     <input
                                         type="text"
@@ -856,19 +856,19 @@ const Financial: React.FC = () => {
                                                 setCreateDescriptionCustomized(true);
                                             }
                                         }}
-                                        className={`p-2.5 rounded-xl border transition-colors shrink-0 ${createDescriptionCustomized ? 'border-emerald-400 text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20' : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-pink-600 hover:border-pink-300'}`}
+                                        className={`p-2.5 rounded-xl border transition-colors shrink-0 ${createDescriptionCustomized ? 'border-emerald-400 text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-pink-600 hover:border-pink-300'}`}
                                     >
                                         <Edit2 size={14} />
                                     </button>
                                 </div>
                                 {!createDescriptionCustomized && (
-                                    <p className="text-[10px] text-slate-400 mt-1">Auto-filled from type and unit. Click <Edit2 size={9} className="inline" /> to customise.</p>
+                                    <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">Auto-filled from type and unit. Click <Edit2 size={9} className="inline" /> to customise.</p>
                                 )}
                             </div>
                             {createDocType !== 'Other' ? (
                                 <>
                                     <div>
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Invoice Amount</label>
+                                        <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Invoice Amount</label>
                                         <select
                                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                                             value={createTierId}
@@ -883,7 +883,7 @@ const Financial: React.FC = () => {
                                     </div>
                                     {createTierId === 'other' && (
                                         <div>
-                                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Custom Amount excl. GST ($)</label>
+                                            <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Custom Amount excl. GST ($)</label>
                                             <input
                                                 type="number"
                                                 min="0"
@@ -898,7 +898,7 @@ const Financial: React.FC = () => {
                                 </>
                             ) : (
                                 <div>
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Invoice Amount excl. GST ($)</label>
+                                    <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Invoice Amount excl. GST ($)</label>
                                     <input
                                         type="number"
                                         min="0"
@@ -912,9 +912,9 @@ const Financial: React.FC = () => {
                             )}
                             {createAmount && parseFloat(createAmount) > 0 && (
                                 <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-xs space-y-1">
-                                    <div className="flex justify-between"><span className="text-slate-500">Excl. GST</span><span className="font-mono font-bold dark:text-white">${parseFloat(createAmount).toFixed(2)}</span></div>
-                                    <div className="flex justify-between"><span className="text-slate-500">GST (15%)</span><span className="font-mono font-bold dark:text-white">${(parseFloat(createAmount) * 0.15).toFixed(2)}</span></div>
-                                    <div className="flex justify-between border-t dark:border-slate-700 pt-1 mt-1"><span className="font-bold text-slate-700 dark:text-slate-300">Incl. GST</span><span className="font-mono font-bold text-emerald-600">${(parseFloat(createAmount) * 1.15).toFixed(2)}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Excl. GST</span><span className="font-mono font-bold dark:text-white">${parseFloat(createAmount).toFixed(2)}</span></div>
+                                    <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">GST (15%)</span><span className="font-mono font-bold dark:text-white">${(parseFloat(createAmount) * 0.15).toFixed(2)}</span></div>
+                                    <div className="flex justify-between border-t dark:border-slate-700 pt-1 mt-1"><span className="font-bold text-slate-700 dark:text-slate-300">Incl. GST</span><span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">${(parseFloat(createAmount) * 1.15).toFixed(2)}</span></div>
                                 </div>
                             )}
                             {createError && (
@@ -925,7 +925,7 @@ const Financial: React.FC = () => {
                             <button
                                 onClick={handleCreateInvoice}
                                 disabled={creating || !createComplexId || !createUnitRef.trim() || !createAmount || parseFloat(createAmount) <= 0}
-                                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold uppercase text-xs shadow-md flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                                className="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-3 rounded-xl font-bold text-xs shadow-md flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                             >
                                 {creating ? <Loader2 size={16} className="animate-spin" /> : <Receipt size={16} />}
                                 Create Invoice

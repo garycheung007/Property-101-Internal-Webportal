@@ -112,22 +112,22 @@ const Financials: React.FC = () => {
             {/* Financial Overview Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm flex items-center gap-4">
-                    <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl text-emerald-600">
+                    <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl text-emerald-700 dark:text-emerald-400">
                         <DollarSign size={24} />
                     </div>
                     <div>
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Total Annual Fees (Inc GST)</p>
+                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Total Annual Fees (Inc GST)</p>
                         <p className="text-2xl font-bold dark:text-white">
                             ${totalFees.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
                     </div>
                 </div>
                 <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm flex items-center gap-4">
-                    <div className="p-3 bg-blue-50 dark:bg-blue-950/30 rounded-xl text-blue-600">
+                    <div className="p-3 bg-blue-50 dark:bg-blue-950/30 rounded-xl text-blue-700 dark:text-blue-400">
                         <TrendingUp size={24} />
                     </div>
                     <div>
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Average Fee Per Complex</p>
+                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Average Fee Per Complex</p>
                         <p className="text-2xl font-bold dark:text-white">
                             ${averageFee.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
@@ -138,8 +138,8 @@ const Financials: React.FC = () => {
             {/* Manager Chart */}
             <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl border dark:border-slate-800 shadow-sm h-[400px] flex flex-col">
                 <div className="flex items-center justify-between mb-8">
-                    <h3 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2 dark:text-white">
-                        <TrendingUp size={18} className="text-emerald-500" /> {activeChart.label}
+                    <h3 className="text-sm font-bold flex items-center gap-2 dark:text-white">
+                        <TrendingUp size={18} className="text-emerald-700 dark:text-emerald-400" /> {activeChart.label}
                     </h3>
                     {hasPermission('admin_panel') && (
                         <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1 text-xs font-bold">
@@ -147,7 +147,7 @@ const Financials: React.FC = () => {
                                 <button
                                     key={v}
                                     onClick={() => setChartView(v)}
-                                    className={`px-3 py-1.5 rounded-lg transition-colors ${chartView === v ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+                                    className={`px-3 py-1.5 rounded-lg transition-colors ${chartView === v ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-300'}`}
                                 >
                                     {v === 'revenue' ? 'Revenue' : v === 'complexes' ? 'Complexes' : v === 'units' ? 'Units' : 'Meetings'}
                                 </button>
@@ -159,8 +159,8 @@ const Financials: React.FC = () => {
                     <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={activeChart.data}>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                            <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 10}} />
-                            <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 10}} tickFormatter={activeChart.yFmt} />
+                            <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
+                            <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} tickFormatter={activeChart.yFmt} />
                             <Tooltip
                                 cursor={{fill: 'rgba(241, 245, 249, 0.1)'}}
                                 contentStyle={tooltipStyle}
@@ -179,12 +179,12 @@ const Financials: React.FC = () => {
             {/* Detailed Fee Audit Table */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm overflow-hidden">
                 <div className="p-6 border-b dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 flex justify-between items-center">
-                    <h3 className="text-sm font-bold uppercase tracking-widest dark:text-white">Property Fee Audit</h3>
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Showing {activeComplexes.length} Active Properties</div>
+                    <h3 className="text-sm font-bold dark:text-white">Property Fee Audit</h3>
+                    <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Showing {activeComplexes.length} Active Properties</div>
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
-                        <thead className="bg-slate-50 dark:bg-slate-800/50 text-[10px] uppercase font-bold text-slate-500 tracking-widest">
+                        <thead className="bg-slate-50 dark:bg-slate-800/50 text-[12px] font-bold text-slate-500 dark:text-slate-400">
                             <tr>
                                 <th className="px-6 py-4">BC Number</th>
                                 <th className="px-6 py-4">Property Name</th>
@@ -198,9 +198,9 @@ const Financials: React.FC = () => {
                                     <td className="px-6 py-4 font-mono text-xs">{bc.bcNumber}</td>
                                     <td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{bc.name}</td>
                                     <td className="px-6 py-4">
-                                        <span className="px-2 py-1 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded text-[10px] font-bold uppercase tracking-tight">{bc.managerName || 'Unassigned'}</span>
+                                        <span className="px-2 py-1 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 rounded text-[12px] font-bold">{bc.managerName || 'Unassigned'}</span>
                                     </td>
-                                    <td className="px-6 py-4 text-right font-mono font-bold text-emerald-600">
+                                    <td className="px-6 py-4 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400">
                                         ${(Number(bc.managementFee) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </td>
                                 </tr>

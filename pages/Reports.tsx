@@ -26,7 +26,7 @@ const MultiLineTick = (props: any) => {
                     dy={12}
                     textAnchor="middle"
                     fill="#64748b"
-                    className="text-[10px] font-medium transition-colors dark:fill-slate-400"
+                    className="text-[12px] font-medium transition-colors dark:fill-slate-400"
                 >
                     {word}
                 </text>
@@ -125,8 +125,8 @@ const Reports: React.FC = () => {
             });
         });
         return [
-            { name: 'Completed', value: completed, fill: '#10b981' },
-            { name: 'Remaining', value: remaining, fill: '#f59e0b' },
+            { name: 'Completed', value: completed, fill: '#047857' },
+            { name: 'Remaining', value: remaining, fill: '#b45309' },
         ];
     }, [activeComplexes, meetingsLoaded]);
 
@@ -212,7 +212,7 @@ const Reports: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 flex items-center gap-4 transition-colors">
-                     <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-blue-600 dark:text-blue-400">
+                     <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-blue-700 dark:text-blue-400">
                         <Building size={24} />
                     </div>
                     <div>
@@ -233,7 +233,7 @@ const Reports: React.FC = () => {
 
             <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 transition-colors">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
-                    <Download size={20} className="text-blue-600" /> Report Generator
+                    <Download size={20} className="text-blue-600 dark:text-blue-400" /> Report Generator
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                      <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex flex-col justify-between">
@@ -242,7 +242,7 @@ const Reports: React.FC = () => {
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Analysis of the number of meetings per year.</p>
                         </div>
                         <button onClick={downloadMeetingReportCSV} className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-sm font-medium shadow-sm">
-                            <Clock size={16} className="text-amber-600" />
+                            <Clock size={16} className="text-amber-700 dark:text-amber-400" />
                             Download Analysis
                         </button>
                     </div>
@@ -252,7 +252,7 @@ const Reports: React.FC = () => {
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Export of ALL active complexes information.</p>
                         </div>
                         <button onClick={() => downloadPropertyDetailsCSV(null)} className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-sm font-medium shadow-sm">
-                            <FileSpreadsheet size={16} className="text-blue-600" />
+                            <FileSpreadsheet size={16} className="text-blue-600 dark:text-blue-400" />
                             Download Full List
                         </button>
                     </div>
@@ -278,7 +278,7 @@ const Reports: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 h-[450px] flex flex-col transition-colors">
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-2">
-                        <TrendingUp size={18} className="text-blue-500"/> Portfolio Distribution by Manager
+                        <TrendingUp size={18} className="text-blue-600 dark:text-blue-400"/> Portfolio Distribution by Manager
                     </h2>
                     <div className="flex-1 w-full min-h-0">
                         <ResponsiveContainer width="100%" height="100%">
@@ -309,7 +309,7 @@ const Reports: React.FC = () => {
 
                 <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 h-[450px] flex flex-col transition-colors">
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-2">
-                        <Clock size={18} className="text-amber-500"/> Number of Meetings per year
+                        <Clock size={18} className="text-amber-700 dark:text-amber-400"/> Number of Meetings per year
                     </h2>
                     <div className="flex-1 w-full min-h-0">
                          <ResponsiveContainer width="100%" height="100%">
@@ -345,7 +345,7 @@ const Reports: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 h-[400px] flex flex-col transition-colors">
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-2">
-                        <Shield size={18} className="text-emerald-500"/> Insurance Renewals — Next 12 Months
+                        <Shield size={18} className="text-emerald-700 dark:text-emerald-400"/> Insurance Renewals — Next 12 Months
                     </h2>
                     <div className="flex-1 w-full min-h-0">
                         <ResponsiveContainer width="100%" height="100%">
@@ -364,7 +364,7 @@ const Reports: React.FC = () => {
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-2 flex items-center gap-2">
                         <Calendar size={18} className="text-purple-500"/> Meetings This Year
                     </h2>
-                    <p className="text-xs text-slate-400 mb-4">{meetingsLoaded ? 'Actual meeting data' : 'Loading meeting data…'}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">{meetingsLoaded ? 'Actual meeting data' : 'Loading meeting data…'}</p>
                     <div className="flex-1 w-full min-h-0">
                         <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
@@ -382,12 +382,12 @@ const Reports: React.FC = () => {
              <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden transition-colors">
                 <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950/50">
                     <h2 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                        <FileSpreadsheet size={18} className="text-emerald-600"/> Portfolio Snapshot
+                        <FileSpreadsheet size={18} className="text-emerald-700 dark:text-emerald-400"/> Portfolio Snapshot
                     </h2>
                 </div>
                 <div className="overflow-x-auto max-h-[500px]">
                     <table className="w-full text-left text-sm text-slate-600 dark:text-slate-400">
-                        <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase font-semibold text-slate-500 dark:text-slate-400 sticky top-0 z-10 transition-colors">
+                        <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400 sticky top-0 z-10 transition-colors">
                             <tr>
                                 <th className="px-6 py-4">ID</th>
                                 <th className="px-6 py-4">Name</th>

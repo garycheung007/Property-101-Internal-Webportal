@@ -3,12 +3,14 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { AlertTriangle, Calendar, FileCheck, DollarSign, Clock, MessageCircle, Send, Trash2, X, History, Filter, User, CheckCircle2, ClipboardList, ArrowRightCircle, ExternalLink, ChevronRight, ChevronDown, ChevronUp, BellOff, Play, FileText, Mail, Phone, MessageSquare, Ban } from 'lucide-react';
+import { AlertTriangle, ShieldCheck, Calendar, FileCheck, DollarSign, Clock, MessageCircle, Send, Trash2, X, History, Filter, User, CheckCircle2, ClipboardList, ArrowRightCircle, ExternalLink, ChevronRight, ChevronDown, ChevronUp, BellOff, Play, FileText, Mail, Phone, MessageSquare, Ban } from 'lucide-react';
 import { Reminder, ReminderType } from '../types';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
 import StartAgmProcessModal from '../components/StartAgmProcessModal';
 import { toLocalISO, localToday, daysBetween, isSnoozeActive } from '../utils/dates';
 import { getAgmCycle } from '../utils/schedules';
+import { isCriticalAlert, snoozeChecker, useDashboardManager } from '../utils/dashboardFilter';
+import { useDialog } from '../contexts/DialogContext';
 
 type DashboardCat = 'MEETING' | 'COMPLIANCE' | 'INSURANCE' | 'DEBT' | 'OTHER';
 const ALL_CATS: DashboardCat[] = ['MEETING', 'COMPLIANCE', 'INSURANCE', 'DEBT', 'OTHER'];
@@ -43,10 +45,10 @@ const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const upcomingActionsRef = useRef<HTMLDivElement>(null);
   const criticalAlertsRef = useRef<HTMLDivElement>(null);
-  const hasInitializedFilter = useRef(false);
   const hasInitializedSections = useRef(false);
 
-  const [selectedManager, setSelectedManager] = useState<string>('all');
+  const { confirm } = useDialog();
+  const [selectedManager, setSelectedManager] = useDashboardManager();
   const [selectedReminder, setSelectedReminder] = useState<Reminder | null>(null);
   const [snoozeTarget, setSnoozeTarget] = useState<Reminder | null>(null);
   const [showSnoozed, setShowSnoozed] = useState(false);
@@ -64,27 +66,6 @@ const Dashboard: React.FC = () => {
   const [levyLogNote, setLevyLogNote] = useState('');
 
   useEffect(() => { loadMeetings(); }, [loadMeetings]);
-
-  useEffect(() => {
-    if (!hasInitializedFilter.current && complexes.length > 0 && user) {
-      try {
-        const saved = localStorage.getItem(`dashboard_filter_${user.id}`);
-        if (saved) {
-          setSelectedManager(saved);
-          hasInitializedFilter.current = true;
-          return;
-        }
-      } catch {}
-      if (user.supportedManagerName) {
-        const managerHasComplexes = complexes.some(c => !c.isArchived && c.managerName?.trim().toLowerCase() === user.supportedManagerName?.trim().toLowerCase());
-        if (managerHasComplexes) setSelectedManager(user.supportedManagerName);
-      } else if (managers.some(m => m.id === user.id)) {
-        const hasOwnComplexes = complexes.some(c => !c.isArchived && c.managerName?.trim().toLowerCase() === user.name?.trim().toLowerCase());
-        if (hasOwnComplexes) setSelectedManager(user.name);
-      }
-      hasInitializedFilter.current = true;
-    }
-  }, [complexes, user]);
 
   useEffect(() => {
     if (hasInitializedSections.current || reminders.length === 0) return;
@@ -114,13 +95,10 @@ const Dashboard: React.FC = () => {
   });
 
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const activeSnoozedIds = new Set(
-    snoozedAlerts.filter(isSnoozeActive).map(s => s.reminderId)
-  );
-  const isSnoozed = (r: Reminder) => activeSnoozedIds.has(r.id) || (!!r.legacyId && activeSnoozedIds.has(r.legacyId));
-  const criticalAlerts = filteredReminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && r.type !== ReminderType.LEVY && r.type !== ReminderType.FINANCIALS_READY && !isSnoozed(r));
+  const isSnoozed = snoozeChecker(snoozedAlerts);
+  const criticalAlerts = filteredReminders.filter(r => isCriticalAlert(r) && !isSnoozed(r));
   const financialsReadyAlerts = filteredReminders.filter(r => r.type === ReminderType.FINANCIALS_READY && !isSnoozed(r));
-  const snoozedCriticalAlerts = filteredReminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && r.type !== ReminderType.LEVY && r.type !== ReminderType.FINANCIALS_READY && isSnoozed(r));
+  const snoozedCriticalAlerts = filteredReminders.filter(r => isCriticalAlert(r) && isSnoozed(r));
   const upcomingActions = filteredReminders.filter(r => r.type === ReminderType.UPCOMING_ACTION && !isSnoozed(r));
   const snoozedUpcomingActions = filteredReminders.filter(r => r.type === ReminderType.UPCOMING_ACTION && isSnoozed(r));
   const levyReminders = filteredReminders.filter(r => r.type === ReminderType.LEVY && !isSnoozed(r));
@@ -153,7 +131,7 @@ const Dashboard: React.FC = () => {
                 noiResponseDueDate: nextMtg.noiResponseDueDate,
                 noiResponseDueTime: nextMtg.noiResponseDueTime,
                 complexType: c.type,
-                nomDaysPrior: c.isocNomDaysPrior,
+                
                 noiNotApplicable: nextMtg.noiNotApplicable,
                 minutesIssued: nextMtg.minutesIssued,
                 noiIssuedDate: nextMtg.noiIssuedDate,
@@ -164,7 +142,7 @@ const Dashboard: React.FC = () => {
                 noiPrefDays: mds.noiPreferDays,
                 noiDeadDays: mds.noiDeadlineDays,
                 nomPrefDays: mds.nomPreferDays,
-                nomDeadDays: mds.nomDeadlineDays,
+                nomDeadDays: c.isocNomDaysPrior ?? mds.nomDeadlineDays,
                 isPastMeeting: false,
             });
         }
@@ -206,14 +184,16 @@ const Dashboard: React.FC = () => {
   // AGMs Remaining — two groups:
   // Group A: future AGMs already scheduled this calendar year (not yet happened)
   // Group B: complexes whose last financial year, or the one ending this calendar year, has no AGM
-  type AgmRemainingEntry = { id: string; name: string; kind: 'scheduled' | 'unscheduled'; sortDate: Date; agmDate?: string; fyeDate?: Date; fye?: string; noiIssued?: boolean; nomIssued?: boolean; noiNotApplicable?: boolean; noiIssuedDate?: string; nomIssuedDate?: string; nomDueDate?: string; complexType?: string; };
+  type AgmRemainingEntry = { id: string; name: string; kind: 'scheduled' | 'unscheduled'; sortDate: Date; nomDeadDays?: number; noiDeadDays?: number; agmDate?: string; fyeDate?: Date; fye?: string; noiIssued?: boolean; nomIssued?: boolean; noiNotApplicable?: boolean; noiIssuedDate?: string; nomIssuedDate?: string; nomDueDate?: string; complexType?: string; };
   const agmScheduledIds = new Set<string>();
   const groupA: AgmRemainingEntry[] = filteredComplexes.flatMap(c =>
     (c.meetings || [])
       .filter(m => m.type === 'AGM' && new Date(m.date) >= today && new Date(m.date).getFullYear() === currentYear)
       .map(m => {
         agmScheduledIds.add(c.id);
-        return { id: c.id, name: c.name, kind: 'scheduled' as const, sortDate: new Date(m.date + 'T00:00:00'), agmDate: m.date, noiIssued: m.noiIssued, nomIssued: m.nomIssued, noiNotApplicable: m.noiNotApplicable, noiIssuedDate: m.noiIssuedDate, nomIssuedDate: m.nomIssuedDate, nomDueDate: m.nomDueDate, complexType: c.type };
+        const typeKey = c.type === 'Incorporated Society' ? 'rs' : 'bc';
+        const mds = { ...DEFAULT_MEETING_DATE_SETTINGS[typeKey], ...systemSettings.meetingDateSettings?.[typeKey], ...c.meetingDateSettings };
+        return { nomDeadDays: c.isocNomDaysPrior ?? mds.nomDeadlineDays, noiDeadDays: mds.noiDeadlineDays, id: c.id, name: c.name, kind: 'scheduled' as const, sortDate: new Date(m.date + 'T00:00:00'), agmDate: m.date, noiIssued: m.noiIssued, nomIssued: m.nomIssued, noiNotApplicable: m.noiNotApplicable, noiIssuedDate: m.noiIssuedDate, nomIssuedDate: m.nomIssuedDate, nomDueDate: m.nomDueDate, complexType: c.type };
       })
   );
   const groupB: AgmRemainingEntry[] = filteredComplexes.flatMap(c => {
@@ -297,9 +277,9 @@ const Dashboard: React.FC = () => {
     const due = new Date(dueDate + 'T00:00:00');
     const todayMs = new Date(); todayMs.setHours(0, 0, 0, 0);
     const diffDays = Math.round((due.getTime() - todayMs.getTime()) / 86400000);
-    if (diffDays < 0) return { label: `● ${Math.abs(diffDays)}d overdue`, cls: 'bg-red-50 text-red-600 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50' };
-    if (diffDays === 0) return { label: '● Due today', cls: 'bg-red-50 text-red-600 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50' };
-    if (diffDays <= 7) return { label: `▲ ${diffDays}d`, cls: 'bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50' };
+    if (diffDays < 0) return { label: `● ${Math.abs(diffDays)}d overdue`, cls: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50' };
+    if (diffDays === 0) return { label: '● Due today', cls: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50' };
+    if (diffDays <= 7) return { label: `▲ ${diffDays}d`, cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50' };
     return { label: new Date(dueDate + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' }), cls: 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700' };
   };
 
@@ -378,12 +358,13 @@ const Dashboard: React.FC = () => {
     OTHER:      criticalAlerts.filter(r => getCatForAlert(r.type, r.message) === 'OTHER').length,
   };
 
-  const CAT_CONFIG: Record<DashboardCat, { label: string; icon: React.ReactNode; bgColor: string; textColor: string; borderColor: string }> = {
-    MEETING:    { label: 'Meetings',        icon: <Calendar size={15} />,      bgColor: 'bg-blue-50 dark:bg-blue-900/20',       textColor: 'text-blue-600 dark:text-blue-400',       borderColor: '#3B82F6' },
-    COMPLIANCE: { label: 'Compliance',      icon: <FileCheck size={15} />,     bgColor: 'bg-amber-50 dark:bg-amber-900/20',     textColor: 'text-amber-600 dark:text-amber-400',     borderColor: '#D97706' },
-    INSURANCE:  { label: 'Insurance',       icon: <AlertTriangle size={15} />, bgColor: 'bg-emerald-50 dark:bg-emerald-900/20', textColor: 'text-emerald-600 dark:text-emerald-400', borderColor: '#10B981' },
-    DEBT:       { label: 'Debt Collection', icon: <DollarSign size={15} />,   bgColor: 'bg-red-50 dark:bg-red-900/20',         textColor: 'text-red-600 dark:text-red-400',         borderColor: '#EF4444' },
-    OTHER:      { label: 'Other',           icon: <ClipboardList size={15} />, bgColor: 'bg-slate-100 dark:bg-slate-800',       textColor: 'text-slate-500 dark:text-slate-400',     borderColor: '#94A3B8' },
+  // Job types are told apart by icon and word. Colour is kept for fine, due soon and overdue.
+  const CAT_CONFIG: Record<DashboardCat, { label: string; icon: React.ReactNode }> = {
+    MEETING:    { label: 'Meetings',        icon: <Calendar size={12} /> },
+    COMPLIANCE: { label: 'Compliance',      icon: <FileCheck size={12} /> },
+    INSURANCE:  { label: 'Insurance',       icon: <ShieldCheck size={12} /> },
+    DEBT:       { label: 'Debt Collection', icon: <DollarSign size={12} /> },
+    OTHER:      { label: 'Other',           icon: <ClipboardList size={12} /> },
   };
 
   const getNextDocumentStatus = (meeting: any) => {
@@ -404,34 +385,11 @@ const Dashboard: React.FC = () => {
           };
       }
 
-      let noiPref: Date;
-      let noiDead: Date;
-      let nomPref: Date;
-      let nomDead: Date;
-
-      if (meeting.complexType === 'Incorporated Society') {
-          const nomPeriod = meeting.nomDaysPrior || 7;
-          nomDead = new Date(mDate);
-          nomDead.setDate(nomDead.getDate() - nomPeriod);
-          
-          // Pref for NOM is 1 week prior to deadline
-          nomPref = new Date(nomDead);
-          nomPref.setDate(nomPref.getDate() - 7);
-
-          // Deadline for NOI is 1 week prior to NOM deadline
-          noiDead = new Date(nomDead);
-          noiDead.setDate(noiDead.getDate() - 7);
-          
-          // Pref for NOI is 2 weeks prior to NOM deadline
-          noiPref = new Date(nomDead);
-          noiPref.setDate(noiPref.getDate() - 14);
-      } else {
-          // Body Corporate — use Admin Panel settings, fall back to UTA 2010 defaults
-          noiPref = new Date(mDate); noiPref.setDate(noiPref.getDate() - (meeting.noiPrefDays ?? 35));
-          noiDead = new Date(mDate); noiDead.setDate(noiDead.getDate() - (meeting.noiDeadDays ?? 21));
-          nomPref = new Date(mDate); nomPref.setDate(nomPref.getDate() - (meeting.nomPrefDays ?? 21));
-          nomDead = new Date(mDate); nomDead.setDate(nomDead.getDate() - (meeting.nomDeadDays ?? 14));
-      }
+      const daysBefore = (days: number) => { const d = new Date(mDate); d.setDate(d.getDate() - days); return d; };
+      const noiPref = daysBefore(meeting.noiPrefDays);
+      const noiDead = daysBefore(meeting.noiDeadDays);
+      const nomPref = daysBefore(meeting.nomPrefDays);
+      const nomDead = daysBefore(meeting.nomDeadDays);
 
       const processStatus = (pref: Date, dead: Date) => {
           const isUrgent = today > pref;
@@ -538,10 +496,10 @@ const Dashboard: React.FC = () => {
       const due = new Date(dueDateStr + 'T00:00:00');
       const now = new Date(); now.setHours(0, 0, 0, 0);
       const days = daysBetween(due, now);
-      if (days <= 14) return { label: 'Initial Notice', cls: 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-900/40' };
+      if (days <= 14) return { label: 'Initial Notice', cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-900/40' };
       if (days <= 30) return { label: 'Follow Up', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-900/40' };
       if (days <= 60) return { label: 'Final Notice', cls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/30 dark:text-orange-400 dark:border-orange-900/40' };
-      return { label: 'Legal', cls: 'bg-red-50 text-red-600 border-red-200 dark:bg-red-950/30 dark:text-red-400 dark:border-red-900/40' };
+      return { label: 'Legal', cls: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/30 dark:text-red-400 dark:border-red-900/40' };
   };
 
   const getLevyStatusChip = (bcId: string, dueDate: string) => {
@@ -601,20 +559,17 @@ const Dashboard: React.FC = () => {
       <div className="flex flex-col md:flex-row justify-between items-end gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white transition-colors">Dashboard</h1>
-          <p className="text-slate-500 dark:text-slate-400">Overview of managed properties in Auckland</p>
+          <p className="text-slate-500 dark:text-slate-400">Work due across the complexes you manage</p>
         </div>
         
         <div className="flex items-center gap-4">
             <div className="flex items-center gap-2 bg-white dark:bg-slate-900 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
-                <Filter size={16} className="text-slate-400" />
+                <Filter size={16} className="text-slate-500 dark:text-slate-400" />
                 <span className="text-sm text-slate-500 dark:text-slate-400 font-medium">Filter by Manager:</span>
                 <select 
                     className="text-sm bg-transparent border-none focus:ring-0 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer outline-none"
                     value={selectedManager}
-                    onChange={(e) => {
-                        setSelectedManager(e.target.value);
-                        if (user) try { localStorage.setItem(`dashboard_filter_${user.id}`, e.target.value); } catch {}
-                    }}
+                    onChange={(e) => setSelectedManager(e.target.value)}
                 >
                     <option value="all">All Managers</option>
                     {managers.map(m => (
@@ -634,10 +589,10 @@ const Dashboard: React.FC = () => {
           <div key={i} onClick={stat.onClick} className="cursor-pointer hover:shadow-md bg-white dark:bg-slate-900 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 transition-all text-left group">
             <div className="flex items-center gap-4">
               <div className={`p-3 rounded-lg ${
-                stat.color === 'pink' ? 'bg-pink-50 text-pink-600 dark:bg-pink-900/20' :
-                stat.color === 'emerald' ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20' :
-                stat.color === 'blue' ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/20' :
-                'bg-amber-50 text-amber-600 dark:bg-amber-900/20'
+                stat.color === 'pink' ? 'bg-pink-50 text-pink-700 dark:text-pink-400 dark:bg-pink-900/20' :
+                stat.color === 'emerald' ? 'bg-emerald-50 text-emerald-700 dark:text-emerald-400 dark:bg-emerald-900/20' :
+                stat.color === 'blue' ? 'bg-blue-50 text-blue-700 dark:text-blue-400 dark:bg-blue-900/20' :
+                'bg-amber-50 text-amber-700 dark:text-amber-400 dark:bg-amber-900/20'
               }`}>
                 {stat.icon}
               </div>
@@ -654,8 +609,8 @@ const Dashboard: React.FC = () => {
               return (
                 <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5">
                   {nonZero.map(cat => (
-                    <span key={cat} className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full ${CAT_CONFIG[cat].bgColor} ${CAT_CONFIG[cat].textColor}`}>
-                      <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: CAT_CONFIG[cat].borderColor }} />
+                    <span key={cat} className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                      {CAT_CONFIG[cat].icon}
                       {counts[cat]} {CAT_CONFIG[cat].label}
                     </span>
                   ))}
@@ -684,16 +639,16 @@ const Dashboard: React.FC = () => {
         {financialsReadyAlerts.length > 0 && (
           <div className="bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 rounded-xl overflow-hidden shadow-sm">
             <div className="px-4 py-2 border-b border-emerald-100 dark:border-emerald-900/30 flex items-center gap-2">
-              <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Financials Ready</span>
+              <CheckCircle2 size={13} className="text-emerald-700 dark:text-emerald-400" />
+              <span className="text-[12px] font-bold text-emerald-700 dark:text-emerald-400">Financials Ready</span>
             </div>
             <div className="divide-y divide-emerald-100 dark:divide-emerald-900/20">
               {financialsReadyAlerts.map(alert => (
                 <div key={alert.id} className="flex items-start gap-3 px-4 py-2.5 hover:bg-emerald-100/40 dark:hover:bg-emerald-900/20 cursor-pointer transition-colors" onClick={() => navigate(`/complexes?id=${alert.bcId}&tab=meetings&from=dashboard`)}>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[11px] text-emerald-700 dark:text-emerald-300 leading-snug">{alert.message}</div>
+                    <div className="text-[12px] text-emerald-700 dark:text-emerald-300 leading-snug">{alert.message}</div>
                   </div>
-                  <button className="shrink-0 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-900/50 px-2 py-0.5 rounded hover:bg-emerald-200 dark:hover:bg-emerald-900/60 transition-colors" onClick={e => { e.stopPropagation(); navigate(`/complexes?id=${alert.bcId}&tab=meetings&from=dashboard`); }}>
+                  <button className="shrink-0 text-[12px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-900/50 px-2 py-0.5 rounded hover:bg-emerald-200 dark:hover:bg-emerald-900/60 transition-colors" onClick={e => { e.stopPropagation(); navigate(`/complexes?id=${alert.bcId}&tab=meetings&from=dashboard`); }}>
                     Go to Meetings →
                   </button>
                 </div>
@@ -715,43 +670,43 @@ const Dashboard: React.FC = () => {
             <div className="flex items-center flex-wrap gap-2">
               <div className="flex bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-1 gap-0.5 shadow-sm">
                 {([
-                  { key: 'overdue' as const, label: 'Overdue + Today', count: overdueTabCount,       chipCls: 'bg-red-50 text-red-600 dark:bg-red-950/20 dark:text-red-400' },
-                  { key: 'week'    as const, label: 'This Week',        count: weekTabCount,          chipCls: 'bg-amber-50 text-amber-600 dark:bg-amber-950/20 dark:text-amber-400' },
-                  { key: 'all'     as const, label: 'All Properties',   count: propertyCards.length,  chipCls: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' },
-                  { key: 'snoozed' as const, label: 'Snoozed',          count: snoozedAll.length,     chipCls: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' },
+                  { key: 'overdue' as const, label: 'Overdue + Today', count: overdueTabCount,       chipCls: 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' },
+                  { key: 'week'    as const, label: 'This Week',        count: weekTabCount,          chipCls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400' },
+                  { key: 'all'     as const, label: 'All Complexes',   count: propertyCards.length,  chipCls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+                  { key: 'snoozed' as const, label: 'Snoozed',          count: snoozedAll.length,     chipCls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
                 ]).map(tab => (
                   <button key={tab.key}
                     onClick={() => { setDashUrgencyTab(tab.key); setSelectedBcId(null); }}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${
-                      dashUrgencyTab === tab.key ? 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white font-semibold' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                      dashUrgencyTab === tab.key ? 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white font-semibold' : 'text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                     }`}
                   >
                     {tab.label}
-                    {tab.count > 0 && <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tab.chipCls}`}>{tab.count}</span>}
+                    {tab.count > 0 && <span className={`text-[12px] font-bold px-1.5 py-0.5 rounded-full ${tab.chipCls}`}>{tab.count}</span>}
                   </button>
                 ))}
               </div>
             </div>
             {dashUrgencyTab !== 'snoozed' && (
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Filter:</span>
+                <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Filter:</span>
                 {([
-                  ['all',        'All types',  ''],
-                  ['MEETING',    'Meetings',   '#3B82F6'],
-                  ['INSURANCE',  'Insurance',  '#10B981'],
-                  ['COMPLIANCE', 'Compliance', '#D97706'],
-                  ['DEBT',       'Debt',       '#EF4444'],
-                  ['OTHER',      'Other',      '#94A3B8'],
-                ] as [string, string, string][]).map(([cat, label, color]) => (
+                  ['all',        'All types'],
+                  ['MEETING',    'Meetings'],
+                  ['INSURANCE',  'Insurance'],
+                  ['COMPLIANCE', 'Compliance'],
+                  ['DEBT',       'Debt'],
+                  ['OTHER',      'Other'],
+                ] as [string, string][]).map(([cat, label]) => (
                   <button key={cat}
                     onClick={() => { setDashCatFilter(cat as 'all' | DashboardCat); setSelectedBcId(null); }}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-medium transition-colors ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[12px] font-medium transition-colors ${
                       dashCatFilter === cat
                         ? 'bg-pink-50 border-pink-200 text-pink-700 dark:bg-pink-950/20 dark:border-pink-900/40 dark:text-pink-400'
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-pink-300'
                     }`}
                   >
-                    {color && <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: color }} />}
+                    {cat !== 'all' && CAT_CONFIG[cat as DashboardCat].icon}
                     {label}
                   </button>
                 ))}
@@ -764,8 +719,8 @@ const Dashboard: React.FC = () => {
             <div className="space-y-2">
               {snoozedAll.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-10 text-center flex flex-col items-center gap-2 shadow-sm">
-                  <CheckCircle2 size={28} className="text-emerald-400 opacity-60" />
-                  <p className="text-sm text-slate-400">No snoozed items.</p>
+                  <CheckCircle2 size={28} className="text-emerald-700 dark:text-emerald-400 opacity-60" />
+                  <p className="text-sm text-slate-500 dark:text-slate-400">No snoozed items.</p>
                 </div>
               ) : snoozedAll.map(rem => {
                 const snooze = snoozedAlerts.find(s => isSnoozeActive(s) && (s.reminderId === rem.id || s.reminderId === rem.legacyId));
@@ -773,10 +728,10 @@ const Dashboard: React.FC = () => {
                   <div key={rem.id} className="flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-100 dark:border-slate-800 shadow-sm">
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">{rem.bcName}</p>
-                      <p className="text-[11px] text-slate-400 truncate mt-0.5">{rem.message}</p>
-                      {snooze && <p className="text-[10px] text-amber-500 flex items-center gap-1 mt-0.5"><BellOff size={9} /> Resumes {new Date(snooze.snoozedUntil).toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' })}</p>}
+                      <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate mt-0.5">{rem.message}</p>
+                      {snooze && <p className="text-[12px] text-amber-700 dark:text-amber-400 flex items-center gap-1 mt-0.5"><BellOff size={9} /> Resumes {new Date(snooze.snoozedUntil).toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' })}</p>}
                     </div>
-                    <button onClick={() => unsnoozeAlert(snooze?.reminderId || rem.id)} className="text-[10px] px-2 py-1 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-500 hover:text-red-500 hover:border-red-200 transition-colors">Unsnooze</button>
+                    <button onClick={() => unsnoozeAlert(snooze?.reminderId || rem.id)} className="text-[12px] px-2 py-1 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-500 dark:text-slate-400 hover:text-red-500 hover:border-red-200 transition-colors">Unsnooze</button>
                   </div>
                 );
               })}
@@ -794,8 +749,6 @@ const Dashboard: React.FC = () => {
               return urgencyMatch && catMatch;
             });
 
-            const CAT_COLORS: Record<DashboardCat, string> = { MEETING: '#3B82F6', COMPLIANCE: '#D97706', INSURANCE: '#10B981', DEBT: '#EF4444', OTHER: '#94A3B8' };
-
             const renderSection = (tier: 'overdue' | 'week' | 'future' | 'clear', sectionLabel: string) => {
               const cards = filteredCards.filter(c => c.urgencyTier === tier);
               if (cards.length === 0) return null;
@@ -803,7 +756,7 @@ const Dashboard: React.FC = () => {
               return (
                 <div key={tier} className="space-y-2">
                   <div className="flex items-center gap-3">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{sectionLabel}</span>
+                    <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">{sectionLabel}</span>
                     <div className="flex-1 h-px bg-slate-100 dark:bg-slate-800" />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -820,7 +773,7 @@ const Dashboard: React.FC = () => {
                           <div className="p-3">
                             <div className="flex items-start justify-between gap-2 mb-2">
                               <div className="font-semibold text-slate-800 dark:text-white text-sm leading-snug">{card.bcName}</div>
-                              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border flex-shrink-0 ${
+                              <span className={`text-[12px] font-bold px-1.5 py-0.5 rounded border flex-shrink-0 ${
                                 card.bcType === 'Incorporated Society'
                                   ? 'bg-pink-50 text-pink-700 border-pink-100 dark:bg-pink-950/20 dark:text-pink-400 dark:border-pink-900/30'
                                   : 'bg-blue-50 text-blue-700 border-blue-100 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/30'
@@ -828,16 +781,16 @@ const Dashboard: React.FC = () => {
                             </div>
                             <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
                               {tier !== 'clear' ? (<>
-                                {card.overdueCount > 0 && <div className="flex items-center gap-1 text-xs"><span className="w-1.5 h-1.5 rounded-full bg-red-500 flex-shrink-0" /><span className="font-semibold text-red-600 dark:text-red-400">{card.overdueCount}</span><span className="text-slate-400 dark:text-slate-500 ml-0.5">overdue</span></div>}
-                                {card.weekCount > 0  && <div className="flex items-center gap-1 text-xs"><span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" /><span className="font-semibold text-amber-600 dark:text-amber-400">{card.weekCount}</span><span className="text-slate-400 dark:text-slate-500 ml-0.5">this week</span></div>}
-                                {card.items.length - card.overdueCount - card.weekCount > 0 && <div className="flex items-center gap-1 text-xs"><span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 flex-shrink-0" /><span className="font-semibold text-slate-500">{card.items.length - card.overdueCount - card.weekCount}</span><span className="text-slate-400 ml-0.5">upcoming</span></div>}
+                                {card.overdueCount > 0 && <div className="flex items-center gap-1 text-xs"><span className="w-1.5 h-1.5 rounded-full bg-red-500 flex-shrink-0" /><span className="font-semibold text-red-600 dark:text-red-400">{card.overdueCount}</span><span className="text-slate-500 dark:text-slate-400 ml-0.5">overdue</span></div>}
+                                {card.weekCount > 0  && <div className="flex items-center gap-1 text-xs"><span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" /><span className="font-semibold text-amber-700 dark:text-amber-400">{card.weekCount}</span><span className="text-slate-500 dark:text-slate-400 ml-0.5">this week</span></div>}
+                                {card.items.length - card.overdueCount - card.weekCount > 0 && <div className="flex items-center gap-1 text-xs"><span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 flex-shrink-0" /><span className="font-semibold text-slate-500 dark:text-slate-400">{card.items.length - card.overdueCount - card.weekCount}</span><span className="text-slate-500 dark:text-slate-400 ml-0.5">upcoming</span></div>}
                               </>) : (
-                                <div className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"><CheckCircle2 size={11} /><span className="font-medium">All clear</span></div>
+                                <div className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><CheckCircle2 size={11} /><span className="font-medium">All clear</span></div>
                               )}
                               {tier !== 'clear' && card.cats.length > 0 && <span className="w-px h-3 bg-slate-200 dark:bg-slate-700 flex-shrink-0" />}
                               {card.cats.map(cat => (
-                                <span key={cat} className="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500">
-                                  <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: CAT_COLORS[cat] }} />
+                                <span key={cat} className="flex items-center gap-1 text-[12px] text-slate-500 dark:text-slate-400">
+                                  {CAT_CONFIG[cat].icon}
                                   {CAT_CONFIG[cat].label}
                                 </span>
                               ))}
@@ -853,8 +806,8 @@ const Dashboard: React.FC = () => {
 
             if (filteredCards.length === 0) return (
               <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-10 text-center flex flex-col items-center gap-2 shadow-sm">
-                <CheckCircle2 size={28} className="text-emerald-400 opacity-60" />
-                <p className="text-sm text-slate-400">No matching items.</p>
+                <CheckCircle2 size={28} className="text-emerald-700 dark:text-emerald-400 opacity-60" />
+                <p className="text-sm text-slate-500 dark:text-slate-400">No matching items.</p>
               </div>
             );
 
@@ -880,23 +833,23 @@ const Dashboard: React.FC = () => {
         {/* Meetings Sidebar */}
         <div className="w-72 xl:w-80 flex-shrink-0 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 sticky top-4 flex flex-col overflow-hidden" style={{ maxHeight: 'calc(100vh - 120px)' }}>
           <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2 flex-shrink-0">
-            <Clock className="text-pink-500 flex-shrink-0" size={16} />
+            <Clock className="text-pink-600 dark:text-pink-400 flex-shrink-0" size={16} />
             <div className="flex-1 min-w-0">
               <div className="text-sm font-bold text-slate-800 dark:text-white">Meetings</div>
               <div className="flex items-center gap-1 flex-wrap">
-              <div className="text-[10px] text-slate-400">Upcoming & pending minutes</div>
+              <div className="text-[12px] text-slate-500 dark:text-slate-400">Upcoming & pending minutes</div>
               {upcomingMeetings.filter(m => ['urgent','warning'].includes(getNextDocumentStatus(m).status)).length > 0 && (
-                <span className="text-[9px] font-bold bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/40 px-1.5 py-0.5 rounded-full">
+                <span className="text-[12px] font-bold bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/40 px-1.5 py-0.5 rounded-full">
                   {upcomingMeetings.filter(m => ['urgent','warning'].includes(getNextDocumentStatus(m).status)).length} need docs
                 </span>
               )}
             </div>
             </div>
-            <button onClick={() => navigate('/calendar')} className="text-[10px] text-pink-600 dark:text-pink-400 font-bold hover:underline flex-shrink-0">View all</button>
+            <button onClick={() => navigate('/calendar')} className="text-[12px] text-pink-600 dark:text-pink-400 font-bold hover:underline flex-shrink-0">View all</button>
           </div>
           <div className="overflow-y-auto flex-1 custom-scrollbar divide-y divide-slate-100 dark:divide-slate-800">
             {upcomingMeetings.length === 0 ? (
-              <div className="text-center text-slate-400 py-10 flex flex-col items-center gap-2">
+              <div className="text-center text-slate-500 dark:text-slate-400 py-10 flex flex-col items-center gap-2">
                 <Calendar size={28} className="opacity-50" />
                 <span className="text-xs">No upcoming meetings or pending minutes.</span>
               </div>
@@ -919,25 +872,25 @@ const Dashboard: React.FC = () => {
                     <div className="flex items-center justify-between gap-2 mb-0.5">
                       <div className="flex items-center gap-1.5">
                         <span className="font-bold text-slate-700 dark:text-slate-200 text-xs">{m.bcNumber}</span>
-                        <ExternalLink size={10} className="opacity-0 group-hover:opacity-100 transition-opacity text-pink-500" />
+                        <ExternalLink size={10} className="opacity-0 group-hover:opacity-100 transition-opacity text-pink-600 dark:text-pink-400" />
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0">
-                        {m.isPastMeeting && <span className="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-500 px-1.5 py-0.5 rounded font-bold">Past</span>}
-                        <span className="text-[9px] bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 px-1.5 py-0.5 rounded font-bold">{m.type}</span>
+                        {m.isPastMeeting && <span className="text-[12px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-1.5 py-0.5 rounded font-bold">Past</span>}
+                        <span className="text-[12px] bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 px-1.5 py-0.5 rounded font-bold">{m.type}</span>
                       </div>
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mb-1.5">{m.bcName}</p>
-                    <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mb-1.5">
+                    <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate mb-1.5">{m.bcName}</p>
+                    <div className="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400 mb-1.5">
                       <Calendar size={10} className="flex-shrink-0" />
                       <span>{m.isPastMeeting ? 'Mtg: ' : ''}{new Date(m.date).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}{!m.isPastMeeting && m.time ? ` · ${m.time}` : ''}</span>
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {docStatus.issuedItems && docStatus.issuedItems.map((item: { label: string; date: string }) => (
-                        <span key={item.label} className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/40">
+                        <span key={item.label} className="text-[12px] font-bold px-1.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/40">
                           ✓ {item.label}{item.date ? ` ${new Date(item.date).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}` : ''}
                         </span>
                       ))}
-                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${statusChipCls}`}>
+                      <span className={`text-[12px] font-bold px-1.5 py-0.5 rounded-full border ${statusChipCls}`}>
                         {isNoticeSent ? 'Notices complete' : docStatus.label}
                         {!isNoticeSent && docStatus.deadline && docStatus.deadline !== 'Complete' ? ` · ${new Date(docStatus.deadline).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}` : ''}
                       </span>
@@ -976,16 +929,16 @@ const Dashboard: React.FC = () => {
               <div key={item.id} className="flex items-start gap-2 px-4 py-2.5 border-l-2 border-red-400 dark:border-red-600 hover:bg-red-50/40 dark:hover:bg-red-950/10 cursor-pointer group transition-colors"
                 onClick={() => item.rem.type === ReminderType.AGM_DUE ? setAgmModalReminder(item.rem) : navigateToProperty(item.rem.bcId, item.rem.type, item.rem.message)}>
                 <div className="flex-1 min-w-0">
-                  <div className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-3 leading-snug">{item.rem.message}</div>
-                  <span className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
+                  <div className="text-[12px] text-slate-600 dark:text-slate-300 line-clamp-3 leading-snug">{item.rem.message}</div>
+                  <span className={`inline-block text-[12px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
                 </div>
                 {item.rem.type === ReminderType.AGM_DUE && (
-                  <button onClick={e => { e.stopPropagation(); setAgmModalReminder(item.rem); }} className="shrink-0 flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded bg-pink-600 text-white hover:bg-pink-700 transition-colors"><Play size={9} /> Start AGM</button>
+                  <button onClick={e => { e.stopPropagation(); setAgmModalReminder(item.rem); }} className="shrink-0 flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded bg-pink-600 text-white hover:bg-pink-700 transition-colors"><Play size={9} /> Start AGM</button>
                 )}
                 <div className="flex gap-0.5 shrink-0 items-center">
-                  <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="p-1 rounded text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20" title="Snooze"><BellOff size={12} /></button>
-                  <button onClick={e => { e.stopPropagation(); setSelectedReminder(item.rem); }} className="p-1 rounded text-slate-400 hover:text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/20" title="Audit Trail"><MessageCircle size={12} /></button>
-                  <ExternalLink size={12} className="text-pink-500 ml-0.5" />
+                  <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="p-1 rounded text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20" title="Snooze"><BellOff size={12} /></button>
+                  <button onClick={e => { e.stopPropagation(); setSelectedReminder(item.rem); }} className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/20" title="Audit Trail"><MessageCircle size={12} /></button>
+                  <ExternalLink size={12} className="text-pink-600 dark:text-pink-400 ml-0.5" />
                 </div>
               </div>
             );
@@ -999,19 +952,19 @@ const Dashboard: React.FC = () => {
                 <div className="flex items-start gap-2 cursor-pointer" onClick={() => navigate(`/complexes?id=${item.rem.bcId}&tab=details&from=dashboard`)}>
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">{item.rem.bcName}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{cleanLabel}</div>
+                    <div className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{cleanLabel}</div>
                     <div className="flex flex-wrap gap-1 mt-1.5">
-                      <span className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border ${chip.cls}`}>{chip.label}</span>
-                      <span className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border ${escStage.cls}`}>{escStage.label}</span>
-                      {levyStatusChip && <span className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border ${levyStatusChip.cls}`}>{levyStatusChip.label}</span>}
+                      <span className={`inline-block text-[12px] font-bold px-1.5 py-0.5 rounded border ${chip.cls}`}>{chip.label}</span>
+                      <span className={`inline-block text-[12px] font-bold px-1.5 py-0.5 rounded border ${escStage.cls}`}>{escStage.label}</span>
+                      {levyStatusChip && <span className={`inline-block text-[12px] font-bold px-1.5 py-0.5 rounded border ${levyStatusChip.cls}`}>{levyStatusChip.label}</span>}
                     </div>
                   </div>
-                  <ExternalLink size={12} className="text-pink-500 mt-0.5 shrink-0" />
+                  <ExternalLink size={12} className="text-pink-600 dark:text-pink-400 mt-0.5 shrink-0" />
                 </div>
                 <div className="flex gap-1.5 mt-2.5">
-                  <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40 border border-amber-200 dark:border-amber-800/40 transition-colors"><BellOff size={10} /> Snooze</button>
-                  <button onClick={e => { e.stopPropagation(); setLevyLogTarget({ bcId: item.rem.bcId, dueDate: item.rem.dueDate, instalmentLabel: cleanLabel, bcName: item.rem.bcName }); setLevyLogAction(''); setLevyLogNote(''); }} className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold text-blue-600 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 border border-blue-200 dark:border-blue-800/40 transition-colors"><FileText size={10} /> Log Action</button>
-                  <button onClick={e => { e.stopPropagation(); handleLevyMarkDone(item.rem.bcId, item.rem.dueDate); }} className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/40 transition-colors"><CheckCircle2 size={10} /> Resolve</button>
+                  <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40 border border-amber-200 dark:border-amber-800/40 transition-colors"><BellOff size={10} /> Snooze</button>
+                  <button onClick={e => { e.stopPropagation(); setLevyLogTarget({ bcId: item.rem.bcId, dueDate: item.rem.dueDate, instalmentLabel: cleanLabel, bcName: item.rem.bcName }); setLevyLogAction(''); setLevyLogNote(''); }} className="flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 border border-blue-200 dark:border-blue-800/40 transition-colors"><FileText size={10} /> Log Action</button>
+                  <button onClick={e => { e.stopPropagation(); handleLevyMarkDone(item.rem.bcId, item.rem.dueDate); }} className="flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/40 transition-colors"><CheckCircle2 size={10} /> Resolve</button>
                 </div>
               </div>
             );
@@ -1022,16 +975,16 @@ const Dashboard: React.FC = () => {
               <div key={item.id} className="flex items-start gap-2 px-4 py-2.5 border-l-2 border-amber-400 dark:border-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer group transition-colors"
                 onClick={() => isAgmDue ? setAgmModalReminder(item.rem) : navigateToProperty(item.rem.bcId, item.rem.type, item.rem.message)}>
                 <div className="flex-1 min-w-0">
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-3 leading-snug">{item.rem.message}</div>
-                  <span className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
+                  <div className="text-[12px] text-slate-500 dark:text-slate-400 line-clamp-3 leading-snug">{item.rem.message}</div>
+                  <span className={`inline-block text-[12px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
                 </div>
                 {isAgmDue && (
-                  <button onClick={e => { e.stopPropagation(); setAgmModalReminder(item.rem); }} className="shrink-0 flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded bg-pink-600 text-white hover:bg-pink-700 transition-colors"><Play size={9} /> Start AGM</button>
+                  <button onClick={e => { e.stopPropagation(); setAgmModalReminder(item.rem); }} className="shrink-0 flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded bg-pink-600 text-white hover:bg-pink-700 transition-colors"><Play size={9} /> Start AGM</button>
                 )}
                 <div className="flex gap-0.5 shrink-0 items-center">
-                  <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="p-1 rounded text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20" title="Snooze"><BellOff size={12} /></button>
-                  <button onClick={e => { e.stopPropagation(); setSelectedReminder(item.rem); }} className="p-1 rounded text-slate-400 hover:text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/20" title="Log Details"><MessageCircle size={12} /></button>
-                  <ExternalLink size={12} className="text-pink-500 ml-0.5" />
+                  <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="p-1 rounded text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20" title="Snooze"><BellOff size={12} /></button>
+                  <button onClick={e => { e.stopPropagation(); setSelectedReminder(item.rem); }} className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/20" title="Log Details"><MessageCircle size={12} /></button>
+                  <ExternalLink size={12} className="text-pink-600 dark:text-pink-400 ml-0.5" />
                 </div>
               </div>
             );
@@ -1048,10 +1001,10 @@ const Dashboard: React.FC = () => {
             <div key={item.id} className="flex items-start gap-2 px-4 py-2.5 border-l-2 border-amber-400 dark:border-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 group transition-colors">
               <button onClick={handleChecklistTick} className="mt-0.5 shrink-0 w-4 h-4 rounded border-2 border-amber-400 dark:border-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30 flex items-center justify-center transition-colors" title="Mark done" />
               <div className="flex-1 min-w-0 cursor-pointer" onClick={() => navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`)}>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-3 leading-snug">{stageLabel}: {item.ci.item.label}</div>
-                <span className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
+                <div className="text-[12px] text-slate-500 dark:text-slate-400 line-clamp-3 leading-snug">{stageLabel}: {item.ci.item.label}</div>
+                <span className={`inline-block text-[12px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
               </div>
-              <ExternalLink size={12} className="opacity-0 group-hover:opacity-100 transition-opacity text-pink-500 shrink-0 mt-1 cursor-pointer" onClick={() => navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`)} />
+              <ExternalLink size={12} className="opacity-0 group-hover:opacity-100 transition-opacity text-pink-600 dark:text-pink-400 shrink-0 mt-1 cursor-pointer" onClick={() => navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`)} />
             </div>
           );
         };
@@ -1063,46 +1016,46 @@ const Dashboard: React.FC = () => {
               <div className="flex items-start gap-3 px-4 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-0.5">
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                    <span className={`text-[12px] font-bold px-1.5 py-0.5 rounded border ${
                       card.bcType === 'Incorporated Society'
                         ? 'bg-pink-50 text-pink-700 border-pink-100 dark:bg-pink-950/20 dark:text-pink-400 dark:border-pink-900/30'
                         : 'bg-blue-50 text-blue-700 border-blue-100 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/30'
                     }`}>{card.bcType === 'Incorporated Society' ? 'IS' : 'BC'}</span>
-                    {card.bcNumber && <span className="text-[10px] text-slate-400">{card.bcNumber}</span>}
+                    {card.bcNumber && <span className="text-[12px] text-slate-500 dark:text-slate-400">{card.bcNumber}</span>}
                   </div>
                   <div className="font-bold text-slate-800 dark:text-white text-sm leading-tight">{card.bcName}</div>
-                  <div className="text-[11px] text-slate-400 mt-1">{card.items.length} task{card.items.length !== 1 ? 's' : ''}{card.overdueCount > 0 ? ` · ${card.overdueCount} overdue` : ''}</div>
+                  <div className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">{card.items.length} task{card.items.length !== 1 ? 's' : ''}{card.overdueCount > 0 ? ` · ${card.overdueCount} overdue` : ''}</div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {card.items.filter(i => i.kind === 'levy').length > 1 && (
                     <button
-                      onClick={() => {
-                        if (!window.confirm(`Mark all ${card.items.filter(i => i.kind === 'levy').length} overdue levy instalments as resolved for ${card.bcName}?`)) return;
+                      onClick={async () => {
+                        if (!await confirm({ title: 'Resolve all overdue levies?', message: `This marks all ${card.items.filter(i => i.kind === 'levy').length} overdue levy instalments for ${card.bcName} as resolved.`, confirmLabel: 'Resolve all' })) return;
                         handleLevyMarkDone(card.bcId, ...card.items.filter(i => i.kind === 'levy').map(i => (i as any).rem.dueDate));
                       }}
-                      className="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors"
+                      className="flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors"
                     ><CheckCircle2 size={11} /> Resolve all</button>
                   )}
                   {allSnoozeableRems.length > 0 && (
                     <button
                       onClick={() => { setSnoozeGroupItems(allSnoozeableRems); setSnoozeTarget(allSnoozeableRems[0]); }}
-                      className="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-900/50 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
+                      className="flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/50 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
                     ><BellOff size={11} /> Snooze all</button>
                   )}
-                  <button onClick={() => { setSelectedBcId(null); navigate(`/complexes?id=${card.bcId}&from=dashboard`); }} className="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-pink-50 dark:bg-pink-900/20 text-pink-600 dark:text-pink-400 border border-pink-200 dark:border-pink-900/50 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors"><ExternalLink size={11} /> Open</button>
-                  <button onClick={() => setSelectedBcId(null)} className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"><X size={16} /></button>
+                  <button onClick={() => { setSelectedBcId(null); navigate(`/complexes?id=${card.bcId}&from=dashboard`); }} className="flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded-lg bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 border border-pink-200 dark:border-pink-900/50 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors"><ExternalLink size={11} /> Open</button>
+                  <button onClick={() => setSelectedBcId(null)} className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"><X size={16} /></button>
                 </div>
               </div>
               {/* Drawer body */}
               <div className="flex-1 overflow-y-auto">
                 {card.items.length === 0 ? (
-                  <div className="flex flex-col items-center gap-3 py-12 text-slate-400">
-                    <CheckCircle2 size={24} className="text-emerald-400 opacity-60" />
+                  <div className="flex flex-col items-center gap-3 py-12 text-slate-500 dark:text-slate-400">
+                    <CheckCircle2 size={24} className="text-emerald-700 dark:text-emerald-400 opacity-60" />
                     <p className="text-sm">No outstanding tasks</p>
                     {nextCard && (
                       <button
                         onClick={() => setSelectedBcId(nextCard.bcId)}
-                        className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-pink-50 dark:bg-pink-900/20 text-pink-600 dark:text-pink-400 border border-pink-200 dark:border-pink-900/50 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors"
+                        className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 border border-pink-200 dark:border-pink-900/50 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors"
                       >
                         Next: {nextCard.bcName} <ChevronRight size={12} />
                       </button>
@@ -1112,13 +1065,13 @@ const Dashboard: React.FC = () => {
                   <>
                     {overdueItems.length > 0 && (
                       <>
-                        <div className="px-4 py-2 bg-red-50 dark:bg-red-950/20 border-b border-red-100 dark:border-red-900/30 text-[10px] font-bold text-red-600 dark:text-red-400 uppercase tracking-wider">● Overdue</div>
+                        <div className="px-4 py-2 bg-red-50 dark:bg-red-950/20 border-b border-red-100 dark:border-red-900/30 text-[12px] font-bold text-red-700 dark:text-red-400">● Overdue</div>
                         <div className="divide-y divide-slate-100 dark:divide-slate-800">{overdueItems.map(renderDrawerItem)}</div>
                       </>
                     )}
                     {upcomingItems.length > 0 && (
                       <>
-                        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">▲ Upcoming</div>
+                        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-[12px] font-bold text-slate-500 dark:text-slate-400">▲ Upcoming</div>
                         <div className="divide-y divide-slate-100 dark:divide-slate-800">{upcomingItems.map(renderDrawerItem)}</div>
                       </>
                     )}
@@ -1180,31 +1133,31 @@ const Dashboard: React.FC = () => {
           <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setLevyLogTarget(null)}>
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-sm overflow-hidden" onClick={e => e.stopPropagation()}>
               <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
-                <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400"><FileText size={16} /></div>
+                <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400"><FileText size={16} /></div>
                 <div className="flex-1 min-w-0">
                   <div className="font-bold text-slate-800 dark:text-white text-sm truncate">{levyLogTarget.bcName}</div>
                   <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{levyLogTarget.instalmentLabel}</div>
-                    <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded border ${modalEsc.cls}`}>{modalEsc.label}</span>
+                    <div className="text-[12px] text-slate-500 dark:text-slate-400 truncate">{levyLogTarget.instalmentLabel}</div>
+                    <span className={`shrink-0 text-[12px] font-bold px-1.5 py-0.5 rounded border ${modalEsc.cls}`}>{modalEsc.label}</span>
                   </div>
                 </div>
-                <button onClick={() => setLevyLogTarget(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"><X size={16} /></button>
+                <button onClick={() => setLevyLogTarget(null)} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"><X size={16} /></button>
               </div>
               <div className="p-5 space-y-4">
                 {prevLog && (
                   <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3">
-                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5">Last Action</div>
+                    <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Last Action</div>
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
                       <span className="font-semibold capitalize">{prevLog.status.replace('_', ' ')}</span>
-                      <span className="text-slate-300 dark:text-slate-600">·</span>
+                      <span className="text-slate-500 dark:text-slate-400">·</span>
                       <span>{prevLog.lastUpdated}</span>
-                      {prevLog.updatedBy && <><span className="text-slate-300 dark:text-slate-600">·</span><span>{prevLog.updatedBy}</span></>}
+                      {prevLog.updatedBy && <><span className="text-slate-500 dark:text-slate-400">·</span><span>{prevLog.updatedBy}</span></>}
                     </div>
-                    {prevLog.note && <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 italic">"{prevLog.note}"</div>}
+                    {prevLog.note && <div className="mt-1 text-[12px] text-slate-500 dark:text-slate-400 italic">"{prevLog.note}"</div>}
                   </div>
                 )}
                 <div>
-                  <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Action Type</div>
+                  <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Action Type</div>
                   <div className="grid grid-cols-2 gap-2">
                     {[
                       { val: 'letter_sent', label: 'Letter Sent', icon: <Mail size={13} /> },
@@ -1217,11 +1170,11 @@ const Dashboard: React.FC = () => {
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Note (optional)</div>
+                  <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Note (optional)</div>
                   <textarea className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-xs resize-none outline-none focus:ring-1 focus:ring-pink-500 min-h-[72px]" placeholder="Add a note about this action..." value={levyLogNote} onChange={e => setLevyLogNote(e.target.value)} />
                 </div>
                 <div className="flex gap-2 justify-end">
-                  <button onClick={() => setLevyLogTarget(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">Cancel</button>
+                  <button onClick={() => setLevyLogTarget(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">Cancel</button>
                   <button onClick={handleSaveLevyLog} disabled={!levyLogAction} className="px-4 py-2 rounded-xl text-xs font-bold bg-pink-600 hover:bg-pink-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors">Save Log</button>
                 </div>
               </div>
@@ -1233,23 +1186,23 @@ const Dashboard: React.FC = () => {
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setShowAgmRemainingModal(false)}>
           <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-3xl overflow-hidden" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400"><Calendar size={18} /></div>
+              <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400"><Calendar size={18} /></div>
               <div>
                 <div className="font-bold text-slate-800 dark:text-white text-sm">AGMs Remaining This Year</div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">{agmRemainingList.length} AGM{agmRemainingList.length !== 1 ? 's' : ''} remaining — {groupA.length} scheduled, {groupB.length} not yet scheduled</div>
+                <div className="text-[12px] text-slate-500 dark:text-slate-400">{agmRemainingList.length} AGM{agmRemainingList.length !== 1 ? 's' : ''} remaining — {groupA.length} scheduled, {groupB.length} not yet scheduled</div>
               </div>
-              <button onClick={() => setShowAgmRemainingModal(false)} className="ml-auto text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"><X size={18} /></button>
+              <button onClick={() => setShowAgmRemainingModal(false)} className="ml-auto text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"><X size={18} /></button>
             </div>
             <div className="overflow-x-auto max-h-[60vh] overflow-y-auto">
               {agmRemainingList.length === 0 ? (
-                <div className="p-8 text-center text-sm text-slate-400">No AGMs remaining — all complexes with a FYE this year have held or scheduled their AGM.</div>
+                <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">No AGMs remaining — all complexes with a FYE this year have held or scheduled their AGM.</div>
               ) : (
                 <table className="w-full text-sm border-collapse">
                   <thead>
                     <tr className="border-b border-slate-100 dark:border-slate-800">
-                      <th className="px-5 py-2 text-left text-[10px] font-bold uppercase tracking-widest text-slate-400">Complex</th>
-                      <th className="px-5 py-2 text-left text-[10px] font-bold uppercase tracking-widest text-slate-400">Date</th>
-                      <th className="px-5 py-2 text-left text-[10px] font-bold uppercase tracking-widest text-slate-400">Status</th>
+                      <th className="px-5 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400">Complex</th>
+                      <th className="px-5 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400">Date</th>
+                      <th className="px-5 py-2 text-left text-[12px] font-bold text-slate-500 dark:text-slate-400">Status</th>
                       <th className="px-5 py-2"></th>
                     </tr>
                   </thead>
@@ -1261,13 +1214,13 @@ const Dashboard: React.FC = () => {
 
                         const nomDeadline = item.nomDueDate
                           ? new Date(item.nomDueDate + 'T00:00:00')
-                          : (() => { const d = new Date(agmDate); d.setDate(d.getDate() - (item.complexType === 'Incorporated Society' ? 7 : 14)); return d; })();
+                          : (() => { const d = new Date(agmDate); d.setDate(d.getDate() - item.nomDeadDays!); return d; })();
                         const noiDeadline = new Date(nomDeadline);
-                        noiDeadline.setDate(noiDeadline.getDate() - 7);
+                        noiDeadline.setDate(noiDeadline.getDate() - (item.noiDeadDays! - item.nomDeadDays!));
 
                         const dDiff = (d: Date) => Math.round((d.getTime() - today.getTime()) / 86400000);
                         const fmtD = (d: Date) => d.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' });
-                        const chipBase = 'text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap';
+                        const chipBase = 'text-[12px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap';
                         const CG = `${chipBase} bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/50`;
                         const CA = `${chipBase} bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50`;
                         const CR = `${chipBase} bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/50`;
@@ -1293,7 +1246,7 @@ const Dashboard: React.FC = () => {
                         return (
                           <tr key={item.id + item.agmDate} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                             <td className="px-5 py-2.5 font-semibold text-slate-800 dark:text-white text-[12px]">{item.name}</td>
-                            <td className="px-5 py-2.5 text-slate-500 dark:text-slate-400 text-[11px] whitespace-nowrap">{agmDate.toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                            <td className="px-5 py-2.5 text-slate-500 dark:text-slate-400 text-[12px] whitespace-nowrap">{agmDate.toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</td>
                             <td className="px-5 py-3">
                               <div className="flex flex-wrap gap-1 items-center">
                                 {noiChip}
@@ -1301,7 +1254,7 @@ const Dashboard: React.FC = () => {
                                 {countdownChip}
                               </div>
                             </td>
-                            <td className="px-5 py-2.5 text-right"><button onClick={() => { setShowAgmRemainingModal(false); navigate(`/complexes?id=${item.id}&tab=meetings`); }} className="text-[11px] font-bold text-pink-600 dark:text-pink-400 hover:underline">Go →</button></td>
+                            <td className="px-5 py-2.5 text-right"><button onClick={() => { setShowAgmRemainingModal(false); navigate(`/complexes?id=${item.id}&tab=meetings`); }} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:underline">Go →</button></td>
                           </tr>
                         );
                       } else {
@@ -1317,9 +1270,9 @@ const Dashboard: React.FC = () => {
                         return (
                           <tr key={item.id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                             <td className="px-5 py-2.5 font-semibold text-slate-800 dark:text-white text-[12px]">{item.name}</td>
-                            <td className="px-5 py-2.5 text-slate-500 dark:text-slate-400 text-[11px] whitespace-nowrap italic">Not scheduled</td>
-                            <td className="px-5 py-2.5"><span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${chipCls}`}>{chipLabel}</span></td>
-                            <td className="px-5 py-2.5 text-right"><button onClick={() => { setShowAgmRemainingModal(false); navigate(`/complexes?id=${item.id}&tab=meetings`); }} className="text-[11px] font-bold text-pink-600 dark:text-pink-400 hover:underline">Go →</button></td>
+                            <td className="px-5 py-2.5 text-slate-500 dark:text-slate-400 text-[12px] whitespace-nowrap italic">Not scheduled</td>
+                            <td className="px-5 py-2.5"><span className={`text-[12px] font-bold px-2 py-0.5 rounded-full ${chipCls}`}>{chipLabel}</span></td>
+                            <td className="px-5 py-2.5 text-right"><button onClick={() => { setShowAgmRemainingModal(false); navigate(`/complexes?id=${item.id}&tab=meetings`); }} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:underline">Go →</button></td>
                           </tr>
                         );
                       }
@@ -1367,17 +1320,17 @@ const CommentModal: React.FC<{
                         <h3 className="font-bold text-slate-800 dark:text-white">Action Log</h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">{reminder.bcName}</p>
                     </div>
-                    <button onClick={onClose} aria-label="Close"><X size={20} className="text-slate-400 hover:text-slate-600" /></button>
+                    <button onClick={onClose} aria-label="Close"><X size={20} className="text-slate-500 dark:text-slate-400 hover:text-slate-600" /></button>
                 </div>
                 
                 <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/50 dark:bg-slate-950/50">
                     <div className="bg-pink-50 dark:bg-pink-900/10 p-3 rounded-lg border border-pink-100 dark:border-pink-900/30">
-                        <p className="text-[10px] font-bold text-pink-800 dark:text-pink-300 uppercase tracking-widest mb-1">Target Action</p>
+                        <p className="text-[12px] font-bold text-pink-800 dark:text-pink-300 mb-1">Target Action</p>
                         <p className="text-sm font-medium text-pink-700 dark:text-pink-200">{reminder.message}</p>
                     </div>
 
                     {displayedComments.length === 0 ? (
-                        <div className="text-center text-slate-400 py-8 text-sm italic">
+                        <div className="text-center text-slate-500 dark:text-slate-400 py-8 text-sm italic">
                             No notes recorded for this action.
                         </div>
                     ) : (
@@ -1385,7 +1338,7 @@ const CommentModal: React.FC<{
                             <div key={comment.id} className={`flex flex-col gap-1 ${comment.isDeleted ? 'opacity-50' : ''}`}>
                                 <div className="flex justify-between items-baseline">
                                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{comment.userName}</span>
-                                    <span className="text-[10px] text-slate-400">
+                                    <span className="text-[12px] text-slate-500 dark:text-slate-400">
                                         {new Date(comment.timestamp).toLocaleString('en-NZ', { month: 'short', day: 'numeric', hour: '2-digit', minute:'2-digit' })}
                                     </span>
                                 </div>
@@ -1396,8 +1349,8 @@ const CommentModal: React.FC<{
                                 }`}>
                                     {comment.isDeleted ? (
                                         <div className="flex items-center gap-2">
-                                            <span className="italic line-through text-slate-400">{comment.text}</span>
-                                            <span className="text-[10px] text-red-500 font-bold uppercase border border-red-200 px-1 rounded">Deleted</span>
+                                            <span className="italic line-through text-slate-500 dark:text-slate-400">{comment.text}</span>
+                                            <span className="text-[12px] text-red-600 dark:text-red-400 font-bold border border-red-200 px-1 rounded">Deleted</span>
                                         </div>
                                     ) : (
                                         comment.text
@@ -1406,7 +1359,7 @@ const CommentModal: React.FC<{
                                     {!comment.isDeleted && (
                                         <button 
                                             onClick={() => onDeleteComment(comment.id)}
-                                            className="absolute top-2 right-2 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                                            className="absolute top-2 right-2 text-slate-500 dark:text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
                                             title="Remove Log"
                                         >
                                             <Trash2 size={14} />
@@ -1465,11 +1418,11 @@ const SnoozeModal: React.FC<{
                 <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-900 transition-colors">
                     <div>
                         <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                            <BellOff size={16} className="text-amber-500" /> Snooze Alert
+                            <BellOff size={16} className="text-amber-700 dark:text-amber-400" /> Snooze Alert
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">{reminder.bcName}</p>
                     </div>
-                    <button onClick={onClose} aria-label="Close"><X size={20} className="text-slate-400 hover:text-slate-600" /></button>
+                    <button onClick={onClose} aria-label="Close"><X size={20} className="text-slate-500 dark:text-slate-400 hover:text-slate-600" /></button>
                 </div>
 
                 <form onSubmit={handleSubmit} className="p-4 space-y-4">
@@ -1478,7 +1431,7 @@ const SnoozeModal: React.FC<{
                     </div>
 
                     <div>
-                        <label className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest block mb-2">
+                        <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block mb-2">
                             Snooze for
                         </label>
                         <div className="grid grid-cols-7 gap-1">
@@ -1489,7 +1442,7 @@ const SnoozeModal: React.FC<{
                                     onClick={() => setDays(d)}
                                     className={`py-2 rounded-lg text-sm font-bold transition-colors ${
                                         days === d
-                                            ? 'bg-amber-500 text-white'
+                                            ? 'bg-amber-700 text-white'
                                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-amber-100 dark:hover:bg-amber-900/30'
                                     }`}
                                 >
@@ -1497,14 +1450,14 @@ const SnoozeModal: React.FC<{
                                 </button>
                             ))}
                         </div>
-                        <p className="text-[10px] text-slate-400 mt-2">
-                            day{days !== 1 ? 's' : ''} — alert returns <span className="font-bold text-amber-600 dark:text-amber-400">{previewDate.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                        <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-2">
+                            day{days !== 1 ? 's' : ''} — alert returns <span className="font-bold text-amber-700 dark:text-amber-400">{previewDate.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
                         </p>
                     </div>
 
                     <div>
-                        <label className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest block mb-2">
-                            Reason <span className="text-red-400 font-normal normal-case">(required)</span>
+                        <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block mb-2">
+                            Reason <span className="text-red-600 dark:text-red-400 font-normal normal-case">(required)</span>
                         </label>
                         <textarea
                             className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg p-3 text-sm resize-none outline-none focus:ring-1 focus:ring-amber-500 min-h-[80px]"
@@ -1526,7 +1479,7 @@ const SnoozeModal: React.FC<{
                         <button
                             type="submit"
                             disabled={!reason.trim()}
-                            className="flex-1 px-4 py-2 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-bold transition-colors flex items-center justify-center gap-2"
+                            className="flex-1 px-4 py-2 bg-amber-700 hover:bg-amber-800 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-bold transition-colors flex items-center justify-center gap-2"
                         >
                             <BellOff size={14} /> Snooze
                         </button>

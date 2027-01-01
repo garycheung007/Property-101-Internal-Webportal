@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { ResponseTemplate, BodyCorporate, Meeting } from '../types';
 import { MessageSquare, Search, Plus, Edit2, Trash2, X, Copy, Check, Loader2, Save, Bold, Italic, Underline, List, Link, Unlink } from 'lucide-react';
 import { localToday } from '../utils/dates';
+import { useDialog } from '../contexts/DialogContext';
 
 const CATEGORIES = ['General', 'Insurance', 'Meetings', 'Levy Queries', 'Maintenance', 'Disclosure', 'Complaints', 'Other'];
 
@@ -56,6 +57,7 @@ const RichEditor: React.FC<{
   initialValue: string;
   editorRef: React.RefObject<HTMLDivElement>;
 }> = ({ initialValue, editorRef }) => {
+  const { prompt } = useDialog();
   useEffect(() => {
     if (editorRef.current) editorRef.current.innerHTML = toHtml(initialValue);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -65,12 +67,13 @@ const RichEditor: React.FC<{
     editorRef.current?.focus();
   };
 
-  const insertLink = () => {
+  const insertLink = async () => {
     // Save selection before prompt interrupts focus
     const sel = window.getSelection();
     const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
-    const url = window.prompt('Enter URL (e.g. https://example.com):');
+    const url = await prompt({ title: 'Add a link', placeholder: 'https://example.com', confirmLabel: 'Add link' });
     if (!url) return;
+    editorRef.current?.focus();
     if (range && sel) { sel.removeAllRanges(); sel.addRange(range); }
     exec('createLink', url);
   };
@@ -107,6 +110,7 @@ const RichEditor: React.FC<{
 const ResponseLibrary: React.FC = () => {
   const { responseTemplates, deleteResponseTemplate, complexes, contractors, loadMeetings, meetingsLoaded } = useData();
   const { user, hasPermission } = useAuth();
+  const { confirm, notice } = useDialog();
   const isAdmin = hasPermission('manage_templates');
   const canManageResponses = hasPermission('manage_response_library');
 
@@ -217,13 +221,13 @@ const ResponseLibrary: React.FC = () => {
 
   const handleDelete = async (e: React.MouseEvent, id: string, title: string) => {
     e.stopPropagation();
-    if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) return;
+    if (!await confirm({ title: `Delete "${title}"?`, message: 'This cannot be undone.', confirmLabel: 'Delete', danger: true })) return;
     setDeletingIds(prev => new Set(prev).add(id));
     try {
       await deleteResponseTemplate(id);
       if (selectedTemplate?.id === id) setSelectedTemplate(null);
     } catch (err: any) {
-      alert(`Error: ${err.message}`);
+      notice({ title: 'Could not delete', message: err.message });
     } finally {
       setDeletingIds(prev => { const s = new Set(prev); s.delete(id); return s; });
     }
@@ -265,7 +269,7 @@ const ResponseLibrary: React.FC = () => {
       {/* Search + Filter */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 p-4 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={18} />
           <input
             type="text"
             placeholder="Search by title or content..."
@@ -286,7 +290,7 @@ const ResponseLibrary: React.FC = () => {
 
       {/* Cards */}
       {filtered.length === 0 ? (
-        <div className="text-center py-20 text-slate-400">
+        <div className="text-center py-20 text-slate-500 dark:text-slate-400">
           <MessageSquare size={40} className="mx-auto mb-3 opacity-30" />
           <p className="italic text-sm">
             {responseTemplates.length === 0 ? 'No responses yet. Add one to get started.' : 'No responses matched your search.'}
@@ -301,21 +305,21 @@ const ResponseLibrary: React.FC = () => {
               className={`bg-white dark:bg-slate-900 rounded-2xl shadow-sm border dark:border-slate-800 p-5 cursor-pointer transition-all hover:shadow-md hover:border-pink-200 dark:hover:border-pink-800 ${deletingIds.has(t.id) ? 'opacity-40 pointer-events-none grayscale' : ''}`}
             >
               <div className="flex items-start justify-between gap-2 mb-3">
-                <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg whitespace-nowrap ${categoryColor(t.category)}`}>
+                <span className={`text-[12px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap ${categoryColor(t.category)}`}>
                   {t.category}
                 </span>
                 {canManageResponses && (
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       onClick={e => handleEdit(e, t)}
-                      className="p-1.5 text-slate-400 hover:text-pink-600 hover:bg-pink-50 dark:hover:bg-pink-900/20 rounded-lg transition-colors"
+                      className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-pink-600 hover:bg-pink-50 dark:hover:bg-pink-900/20 rounded-lg transition-colors"
                       title="Edit"
                     >
                       <Edit2 size={14} />
                     </button>
                     <button
                       onClick={e => handleDelete(e, t.id, t.title)}
-                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition-colors"
+                      className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition-colors"
                       title="Delete"
                     >
                       <Trash2 size={14} />
@@ -326,8 +330,8 @@ const ResponseLibrary: React.FC = () => {
               <h3 className="font-bold text-slate-800 dark:text-white text-sm mb-2 leading-snug">{t.title}</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-3">{stripHtml(t.body)}</p>
               <div className="mt-4 pt-3 border-t dark:border-slate-800 flex items-center justify-between">
-                <span className="text-[10px] text-slate-400 uppercase tracking-wider font-bold">Click to view &amp; copy</span>
-                <Copy size={13} className="text-slate-300 dark:text-slate-600" />
+                <span className="text-[12px] text-slate-500 dark:text-slate-400 font-bold">Click to view &amp; copy</span>
+                <Copy size={13} className="text-slate-500 dark:text-slate-400" />
               </div>
             </div>
           ))}
@@ -362,18 +366,18 @@ const ResponseLibrary: React.FC = () => {
             >
               <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-950 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 ${categoryColor(selectedTemplate.category)}`}>
+                  <span className={`text-[12px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 ${categoryColor(selectedTemplate.category)}`}>
                     {selectedTemplate.category}
                   </span>
                   <h3 className="font-bold text-slate-800 dark:text-white text-sm truncate">{displayTitle}</h3>
                 </div>
-                <button onClick={() => setSelectedTemplate(null)} className="text-slate-400 hover:text-slate-600 p-1 shrink-0">
+                <button onClick={() => setSelectedTemplate(null)} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 p-1 shrink-0">
                   <X size={20} />
                 </button>
               </div>
               {/* Fill for — complex + meeting selectors */}
               <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 shrink-0 flex items-center gap-2.5 flex-wrap">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap shrink-0">Fill for</span>
+                <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">Fill for</span>
                 <select
                   className="flex-1 min-w-0 text-sm border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-pink-500"
                   value={mergeComplexId}
@@ -386,9 +390,9 @@ const ResponseLibrary: React.FC = () => {
                 </select>
                 {mergeComplexId && /\{\{Meeting_(?:Date|Time)\}\}/i.test(selectedTemplate.body) && (
                   <>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap shrink-0">Meeting</span>
+                    <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">Meeting</span>
                     {meetingsLoading ? (
-                      <Loader2 size={14} className="animate-spin text-slate-400 shrink-0" />
+                      <Loader2 size={14} className="animate-spin text-slate-500 dark:text-slate-400 shrink-0" />
                     ) : (
                       <select
                         className="text-sm border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-pink-500 max-w-[180px]"
@@ -408,10 +412,10 @@ const ResponseLibrary: React.FC = () => {
               {brackets.length > 0 && (
                 <div className="px-4 py-2.5 border-b border-amber-100 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/20 shrink-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-widest whitespace-nowrap shrink-0">Fill in</span>
+                    <span className="text-[12px] font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap shrink-0">Fill in</span>
                     {brackets.map(key => (
                       <div key={key} className="flex items-center gap-1.5 bg-white dark:bg-slate-800 rounded-lg border border-amber-200 dark:border-amber-800/50 px-2 py-1">
-                        <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">[{key}]</span>
+                        <span className="text-[12px] font-mono text-amber-700 dark:text-amber-400 whitespace-nowrap shrink-0">[{key}]</span>
                         <input
                           type="text"
                           placeholder="type here…"
@@ -449,7 +453,7 @@ const ResponseLibrary: React.FC = () => {
                       handleCopy(selectedTemplate, displayHtml);
                     }
                   }}
-                  className={`px-5 py-2 text-sm font-bold rounded-xl transition-all flex items-center gap-2 ${copiedId === selectedTemplate.id ? 'bg-emerald-600 text-white' : 'bg-pink-600 hover:bg-pink-700 text-white'}`}
+                  className={`px-5 py-2 text-sm font-bold rounded-xl transition-all flex items-center gap-2 ${copiedId === selectedTemplate.id ? 'bg-emerald-700 text-white' : 'bg-pink-600 hover:bg-pink-700 text-white'}`}
                 >
                   {copiedId === selectedTemplate.id
                     ? <><Check size={15} /> Copied!</>
@@ -467,7 +471,7 @@ const ResponseLibrary: React.FC = () => {
           <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-slate-800 overflow-hidden">
             <div className="p-5 border-b border-slate-100 dark:border-slate-800 bg-amber-50 dark:bg-amber-950/30 flex items-start gap-3">
               <div className="w-9 h-9 rounded-full bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center shrink-0 mt-0.5">
-                <span className="text-amber-600 dark:text-amber-400 text-lg font-bold">!</span>
+                <span className="text-amber-700 dark:text-amber-400 text-lg font-bold">!</span>
               </div>
               <div>
                 <h3 className="font-bold text-slate-800 dark:text-white text-sm">Broker details not found</h3>
@@ -496,7 +500,7 @@ const ResponseLibrary: React.FC = () => {
                   setShowBrokerWarning(false);
                   setPendingCopyHtml(null);
                 }}
-                className="px-5 py-2 text-sm font-bold bg-amber-500 hover:bg-amber-600 text-white rounded-xl transition-colors flex items-center gap-2"
+                className="px-5 py-2 text-sm font-bold bg-amber-700 hover:bg-amber-800 text-white rounded-xl transition-colors flex items-center gap-2"
               >
                 <Copy size={14} /> Copy Anyway
               </button>
@@ -521,6 +525,7 @@ const ResponseModal: React.FC<{
 }> = ({ template, onClose }) => {
   const { addResponseTemplate, updateResponseTemplate } = useData();
   const { user } = useAuth();
+  const { notice } = useDialog();
   const editorRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState({
     title:    template?.title    || '',
@@ -552,7 +557,7 @@ const ResponseModal: React.FC<{
       }
       onClose();
     } catch (err: any) {
-      alert(`Save error: ${err.message}`);
+      notice({ title: 'Could not save', message: err.message });
       setIsSaving(false);
     }
   };
@@ -561,16 +566,16 @@ const ResponseModal: React.FC<{
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
       <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-xl shadow-2xl border dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh]">
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950 shrink-0">
-          <h3 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider text-xs">
+          <h3 className="font-bold text-slate-800 dark:text-white text-xs">
             {template ? 'Edit Response' : 'New Response'}
           </h3>
-          <button onClick={onClose} disabled={isSaving} className="text-slate-400 hover:text-slate-600 p-1">
+          <button onClick={onClose} disabled={isSaving} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 p-1">
             <X size={20} />
           </button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
           <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Title</label>
+            <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Title</label>
             <input
               required
               type="text"
@@ -581,7 +586,7 @@ const ResponseModal: React.FC<{
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Category</label>
+            <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Category</label>
             <select
               className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm bg-white dark:bg-slate-800 outline-none focus:ring-2 focus:ring-pink-500"
               value={form.category}
@@ -591,7 +596,7 @@ const ResponseModal: React.FC<{
             </select>
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Response Text</label>
+            <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Response Text</label>
             <div className="flex flex-wrap gap-1 mb-2">
               {['{{BC_Name}}','{{BC_Number}}','{{BC_Address}}','{{Manager_Name}}','{{Manager_Title}}','{{Manager_Email}}','{{Current_Date}}','{{AGM_Date}}','{{Meeting_Date}}','{{Meeting_Time}}','{{Financial_Year_End}}','{{Broker_Name}}','{{Broker_Contact}}','{{Broker_Email}}','{{Broker_Phone}}'].map(tag => (
                 <button
@@ -599,7 +604,7 @@ const ResponseModal: React.FC<{
                   type="button"
                   title="Insert at cursor"
                   onMouseDown={e => { e.preventDefault(); editorRef.current?.focus(); document.execCommand('insertText', false, tag); }}
-                  className="font-mono text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded hover:bg-pink-50 dark:hover:bg-pink-900/20 hover:text-pink-600 dark:hover:text-pink-400 transition-colors"
+                  className="font-mono text-[12px] bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded hover:bg-pink-50 dark:hover:bg-pink-900/20 hover:text-pink-600 dark:hover:text-pink-400 transition-colors"
                 >
                   {tag}
                 </button>
@@ -610,7 +615,7 @@ const ResponseModal: React.FC<{
           <button
             type="submit"
             disabled={isSaving}
-            className="w-full bg-pink-600 hover:bg-pink-700 text-white py-4 rounded-2xl font-bold transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50 uppercase tracking-widest text-xs"
+            className="w-full bg-pink-600 hover:bg-pink-700 text-white py-4 rounded-2xl font-bold transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50 text-xs"
           >
             {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
             {isSaving ? 'Saving...' : (template ? 'Update Response' : 'Save Response')}

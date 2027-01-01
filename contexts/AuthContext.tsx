@@ -12,6 +12,8 @@ interface AuthContextType {
   hasPermission: (key: Permission) => boolean;
   login: (username: string, password: string) => Promise<boolean>;
   logout: () => void;
+  /** True after someone pressed Sign Out, so the next person starts on the Dashboard. */
+  signedOut: boolean;
   isAuthenticated: boolean;
   isAuthReady: boolean;
 }
@@ -32,6 +34,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null);
   const [permissions, setPermissions] = useState<Set<Permission>>(new Set());
   const [isAuthReady, setIsAuthReady] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -84,6 +87,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = async () => {
+    setSignedOut(true);
     await signOut(auth);
     setUser(null);
     setPermissions(new Set());
@@ -92,7 +96,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const hasPermission = (key: Permission): boolean => permissions.has(key);
 
   return (
-    <AuthContext.Provider value={{ user, permissions, hasPermission, login, logout, isAuthenticated: !!user, isAuthReady }}>
+    <AuthContext.Provider value={{ user, permissions, hasPermission, login, logout, signedOut, isAuthenticated: !!user, isAuthReady }}>
       {children}
     </AuthContext.Provider>
   );

@@ -33,12 +33,12 @@ const stageStyle = (stage: PipelineStage) => {
 
 const statusStyle = (status: OnboardingTaskStatus) => {
   const map: Record<OnboardingTaskStatus, string> = {
-    'Not Started':      'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+    'Not Started':      'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
     'In Progress':      'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
     'Waiting External': 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
     'Blocked':          'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
     'Completed':        'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-    'N/A':              'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500',
+    'N/A':              'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
   };
   return map[status];
 };
@@ -110,7 +110,7 @@ function getOverallProgress(complex: BodyCorporate, sections: OnboardingChecklis
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 const StageBadge: React.FC<{ stage: PipelineStage; size?: 'sm' | 'md' }> = ({ stage, size = 'sm' }) => (
-  <span className={`inline-flex items-center rounded font-bold uppercase tracking-wide ${stageStyle(stage)} ${size === 'sm' ? 'text-[10px] px-1.5 py-0.5' : 'text-xs px-2 py-1'}`}>
+  <span className={`inline-flex items-center rounded font-bold ${stageStyle(stage)} ${size === 'sm' ? 'text-[12px] px-1.5 py-0.5' : 'text-xs px-2 py-1'}`}>
     {stage}
   </span>
 );
@@ -119,7 +119,7 @@ const StatusChip: React.FC<{ status: OnboardingTaskStatus; onClick?: () => void 
   <button
     onClick={onClick}
     title={onClick ? 'Click to cycle status' : undefined}
-    className={`inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${statusStyle(status)} ${onClick ? 'cursor-pointer hover:opacity-80 transition-opacity' : 'cursor-default'}`}
+    className={`inline-flex items-center rounded px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap ${statusStyle(status)} ${onClick ? 'cursor-pointer hover:opacity-80 transition-opacity' : 'cursor-default'}`}
   >
     {status}
   </button>
@@ -179,7 +179,7 @@ const AddLeadModal: React.FC<AddLeadModalProps> = ({ onClose, onCreated }) => {
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">New Lead</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Step {step} of 2</p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X size={20} /></button>
+          <button onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X size={20} /></button>
         </div>
 
         <div className="p-5 space-y-4">
@@ -365,11 +365,11 @@ const EditOverviewModal: React.FC<EditOverviewModalProps> = ({ complex, onClose 
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-700 flex-shrink-0">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">Edit Overview — {complex.name}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X size={20} /></button>
+          <button onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X size={20} /></button>
         </div>
         <div className="p-5 overflow-y-auto space-y-5">
           <div>
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Developer & Contacts</h3>
+            <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-3">Developer & Contacts</h3>
             <div className="grid grid-cols-2 gap-3">
               <LabeledInput label="Developer Company" value={form.developerCompany} onChange={v => set('developerCompany', v)} />
               <LabeledInput label="Contact Name" value={form.developerContactName} onChange={v => set('developerContactName', v)} />
@@ -388,7 +388,7 @@ const EditOverviewModal: React.FC<EditOverviewModalProps> = ({ complex, onClose 
             </div>
           </div>
           <div>
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">New Business Status</h3>
+            <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-3">New Business Status</h3>
             <div className="grid grid-cols-2 gap-3">
               <LabeledInput label="Proposal Submitted Date" value={form.proposalSubmittedDate} onChange={v => set('proposalSubmittedDate', v)} type="date" />
               <LabeledInput label="Admin Fee (excl GST)" value={form.adminFeeExclGst} onChange={v => set('adminFeeExclGst', v)} type="number" />
@@ -407,7 +407,7 @@ const EditOverviewModal: React.FC<EditOverviewModalProps> = ({ complex, onClose 
             </div>
           </div>
           <div>
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Key Dates</h3>
+            <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-3">Key Dates</h3>
             <div className="grid grid-cols-2 gap-3">
               <LabeledInput label="Anticipated Start Date" value={form.anticipatedStartDate} onChange={v => set('anticipatedStartDate', v)} type="date" />
               <LabeledInput label="Confirmed Start Date" value={form.confirmedStartDate} onChange={v => set('confirmedStartDate', v)} type="date" />
@@ -416,14 +416,14 @@ const EditOverviewModal: React.FC<EditOverviewModalProps> = ({ complex, onClose 
             </div>
           </div>
           <div>
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Banking</h3>
+            <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-3">Banking</h3>
             <div className="grid grid-cols-2 gap-3">
               <LabeledInput label="Bank Account Name" value={form.bcAccountName} onChange={v => set('bcAccountName', v)} />
               <LabeledInput label="Bank Account Number" value={form.bcAccountNumber} onChange={v => set('bcAccountNumber', v)} />
             </div>
           </div>
           <div>
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Other</h3>
+            <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-3">Other</h3>
             <div className="grid grid-cols-2 gap-3">
               <LabeledSelect label="GST Registered" value={form.isGstRegistered} onChange={v => set('isGstRegistered', v)} options={['Yes', 'No']} />
               <LabeledSelect label="BWOF Required" value={form.hasBwof} onChange={v => set('hasBwof', v)} options={['Yes', 'No']} />
@@ -459,7 +459,7 @@ const ChangeStageModal: React.FC<ChangeStageModalProps> = ({ complex, onClose, o
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-sm">
         <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-700">
           <h2 className="text-base font-bold text-slate-900 dark:text-white">Change Stage</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
+          <button onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-slate-600"><X size={20} /></button>
         </div>
         <div className="p-4 space-y-2">
           {STAGE_ORDER.map(stage => (
@@ -470,8 +470,8 @@ const ChangeStageModal: React.FC<ChangeStageModalProps> = ({ complex, onClose, o
               className={`w-full flex items-center justify-between px-4 py-3 rounded-lg text-sm font-medium transition-colors disabled:opacity-40 ${stage === complex.pipelineStage ? 'bg-slate-100 dark:bg-slate-800 cursor-default' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}
             >
               <StageBadge stage={stage} size="md" />
-              {stage === complex.pipelineStage && <span className="text-xs text-slate-400">Current</span>}
-              {stage === 'Live' && stage !== complex.pipelineStage && <span className="text-xs text-emerald-600 font-semibold">→ Moves to Complexes</span>}
+              {stage === complex.pipelineStage && <span className="text-xs text-slate-500 dark:text-slate-400">Current</span>}
+              {stage === 'Live' && stage !== complex.pipelineStage && <span className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">→ Moves to Complexes</span>}
             </button>
           ))}
         </div>
@@ -498,7 +498,7 @@ const OverviewTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheckl
       ok:   'text-emerald-700 dark:text-emerald-400',
       warn: 'text-amber-700 dark:text-amber-400',
       err:  'text-red-700 dark:text-red-400',
-      na:   'text-slate-400 dark:text-slate-500 italic',
+      na:   'text-slate-500 dark:text-slate-400 italic',
     }[status || 'na'];
     return (
       <div className="flex justify-between items-start gap-4 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0">
@@ -522,7 +522,7 @@ const OverviewTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheckl
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Complex Details */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-          <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Complex Details</h3>
+          <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3">Complex Details</h3>
           <Field label="Type" value={complex.type} />
           <Field label="Units" value={complex.units?.toString()} />
           <Field label="BC / ISOC Number" value={complex.bcNumber || null} status={complex.bcNumber ? undefined : 'na'} />
@@ -533,7 +533,7 @@ const OverviewTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheckl
 
         {/* New Business Status */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-          <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">New Business Status</h3>
+          <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3">New Business Status</h3>
           <Field label="Proposal Submitted" value={complex.proposalSubmittedDate ? fmt(complex.proposalSubmittedDate) : null} status={complex.proposalSubmittedDate ? 'ok' : 'na'} />
           <Field label="Admin Fee (excl GST)" value={complex.adminFeeExclGst ? `$${complex.adminFeeExclGst.toLocaleString()}` : null} status={complex.adminFeeExclGst ? undefined : 'na'} />
           <Field label="Letter of Appointment" value={complex.letterOfAppointmentDate ? fmt(complex.letterOfAppointmentDate) : null} status={complex.letterOfAppointmentDate ? 'ok' : 'na'} />
@@ -545,7 +545,7 @@ const OverviewTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheckl
 
         {/* Contacts */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-          <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Contacts</h3>
+          <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3">Contacts</h3>
           <Field label="Developer" value={complex.developerCompany || null} status={complex.developerCompany ? undefined : 'na'} />
           <Field label="Primary Contact" value={complex.developerContactName || null} status={complex.developerContactName ? undefined : 'na'} />
           <Field label="Email" value={complex.developerContactEmail || null} status={complex.developerContactEmail ? undefined : 'na'} />
@@ -555,7 +555,7 @@ const OverviewTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheckl
 
         {/* Key Dates */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-          <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Key Dates</h3>
+          <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3">Key Dates</h3>
           <Field label="Anticipated Start" value={complex.anticipatedStartDate ? fmt(complex.anticipatedStartDate) : null} status={complex.anticipatedStartDate ? 'warn' : 'na'} />
           <Field label="Confirmed Start" value={complex.confirmedStartDate ? fmt(complex.confirmedStartDate) : null} status={complex.confirmedStartDate ? 'ok' : 'err'} />
           <Field label="Financial Year End" value={complex.financialYearEnd || null} status={complex.financialYearEnd ? undefined : 'na'} />
@@ -566,7 +566,7 @@ const OverviewTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheckl
       {/* Go-Live Readiness */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
         <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-          <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Go-Live Readiness</h3>
+          <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Go-Live Readiness</h3>
           <span className={`text-xs font-bold px-3 py-1 rounded-full ${readiness.isReady ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400'}`}>
             {readiness.isReady ? '✓ Ready to go live' : '✕ Not ready to go live'}
           </span>
@@ -579,8 +579,8 @@ const OverviewTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheckl
             return (
               <div key={section.id}>
                 <div className="flex justify-between items-center mb-1">
-                  <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 leading-tight">{section.label}</span>
-                  <span className="text-[10px] text-slate-400 ml-1 flex-shrink-0">{done}/{total}</span>
+                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-300 leading-tight">{section.label}</span>
+                  <span className="text-[12px] text-slate-500 dark:text-slate-400 ml-1 flex-shrink-0">{done}/{total}</span>
                 </div>
                 <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                   <div className={`h-full rounded-full transition-all ${sectionBarColor(done, total)}`} style={{ width: `${pct}%` }} />
@@ -598,7 +598,7 @@ const OverviewTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheckl
           {readiness.blocking.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-2">
               {readiness.blocking.map((b, i) => (
-                <span key={i} className="inline-flex items-center gap-1 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                <span key={i} className="inline-flex items-center gap-1 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 rounded-full px-2 py-0.5 text-[12px] font-semibold">
                   <AlertCircle size={10} />{b}
                 </span>
               ))}
@@ -666,9 +666,9 @@ const ChecklistTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheck
   };
 
   const sectionProgressColor = (done: number, total: number) => {
-    if (total === 0) return 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400';
+    if (total === 0) return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400';
     const pct = done / total;
-    if (pct === 0)  return 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400';
+    if (pct === 0)  return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400';
     if (pct < 0.5)  return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400';
     if (pct < 1)    return 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300';
     return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400';
@@ -697,11 +697,11 @@ const ChecklistTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheck
               <div className="flex items-center gap-3">
                 <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">{section.label}</span>
                 {section.assignedTeam && (
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500">{section.assignedTeam}</span>
+                  <span className="text-[12px] text-slate-500 dark:text-slate-400">{section.assignedTeam}</span>
                 )}
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${sectionProgressColor(done, total)}`}>{done}/{total}</span>
+                <span className={`text-[12px] font-bold px-2 py-0.5 rounded ${sectionProgressColor(done, total)}`}>{done}/{total}</span>
               </div>
-              <ChevronRight size={16} className={`text-slate-400 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+              <ChevronRight size={16} className={`text-slate-500 dark:text-slate-400 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
             </button>
 
             {isOpen && (
@@ -718,9 +718,9 @@ const ChecklistTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheck
                       >
                         {isDone && <CheckCircle2 size={10} className="text-white" />}
                       </button>
-                      <span className={`flex-1 text-sm min-w-0 ${isDone ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-200'}`}>
+                      <span className={`flex-1 text-sm min-w-0 ${isDone ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-800 dark:text-slate-200'}`}>
                         {task.label}
-                        {task.isMandatory && <span className="ml-1.5 text-red-500 text-[10px] font-bold">●</span>}
+                        {task.isMandatory && <span className="ml-1.5 text-red-600 dark:text-red-400 text-[12px] font-bold">●</span>}
                       </span>
                       <StatusChip status={status} onClick={() => cycleStatus(task.id)} />
                     </div>
@@ -740,10 +740,10 @@ const ChecklistTab: React.FC<{ complex: BodyCorporate; sections: OnboardingCheck
                         className="flex-1 text-sm border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-pink-500"
                       />
                       <button onClick={() => addCustomTask(section.id)} className="px-3 py-1.5 bg-pink-600 text-white text-xs font-semibold rounded-lg hover:bg-pink-700 transition-colors">Add</button>
-                      <button onClick={() => setAdding(null)} className="px-3 py-1.5 text-slate-500 text-xs rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">Cancel</button>
+                      <button onClick={() => setAdding(null)} className="px-3 py-1.5 text-slate-500 dark:text-slate-400 text-xs rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">Cancel</button>
                     </div>
                   ) : (
-                    <button onClick={() => setAdding(section.id)} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-pink-600 dark:hover:text-pink-400 transition-colors py-1">
+                    <button onClick={() => setAdding(section.id)} className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-pink-600 dark:hover:text-pink-400 transition-colors py-1">
                       <Plus size={12} />Add custom task
                     </button>
                   )}
@@ -793,7 +793,7 @@ const NotesTab: React.FC<{ complex: BodyCorporate }> = ({ complex }) => {
     <div className="space-y-3">
       {/* Compose */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Add Note</h3>
+        <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-3">Add Note</h3>
         <textarea
           value={noteText}
           onChange={e => setNoteText(e.target.value)}
@@ -813,7 +813,7 @@ const NotesTab: React.FC<{ complex: BodyCorporate }> = ({ complex }) => {
 
       {/* Notes list */}
       {notes.length === 0 ? (
-        <div className="text-center py-10 text-slate-400 dark:text-slate-500 text-sm">No notes yet.</div>
+        <div className="text-center py-10 text-slate-500 dark:text-slate-400 text-sm">No notes yet.</div>
       ) : (
         notes
           .filter(n => !n.text.startsWith('[Custom Task Added'))
@@ -821,8 +821,8 @@ const NotesTab: React.FC<{ complex: BodyCorporate }> = ({ complex }) => {
             <div key={note.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
               <div className="flex items-center gap-2 mb-2 flex-wrap">
                 <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">{note.authorName}</span>
-                <span className="text-xs text-slate-400">{fmt(note.createdAt)}</span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-pink-50 dark:bg-pink-900/20 text-pink-600 dark:text-pink-400">{note.category}</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">{fmt(note.createdAt)}</span>
+                <span className="text-[12px] font-bold px-2 py-0.5 rounded bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400">{note.category}</span>
               </div>
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{note.text}</p>
             </div>
@@ -855,7 +855,7 @@ const DetailView: React.FC<DetailViewProps> = ({ complex, onBack }) => {
     >
       {label}
       {badge != null && badge > 0 && (
-        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${badgeColor || 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'}`}>{badge}</span>
+        <span className={`text-[12px] font-bold px-1.5 py-0.5 rounded-full ${badgeColor || 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'}`}>{badge}</span>
       )}
     </button>
   );
@@ -896,8 +896,8 @@ const DetailView: React.FC<DetailViewProps> = ({ complex, onBack }) => {
           {/* Stats strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Start Date</div>
-              <div className={`text-sm font-semibold ${complex.confirmedStartDate ? 'text-emerald-600 dark:text-emerald-400' : complex.anticipatedStartDate ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`}>
+              <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Start Date</div>
+              <div className={`text-sm font-semibold ${complex.confirmedStartDate ? 'text-emerald-700 dark:text-emerald-400' : complex.anticipatedStartDate ? 'text-amber-700 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}`}>
                 {complex.confirmedStartDate
                   ? new Date(complex.confirmedStartDate).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })
                   : complex.anticipatedStartDate
@@ -906,26 +906,26 @@ const DetailView: React.FC<DetailViewProps> = ({ complex, onBack }) => {
               </div>
             </div>
             <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Developer</div>
+              <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Developer</div>
               <div className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{complex.developerCompany || '—'}</div>
             </div>
             <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Overall</div>
+              <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Overall</div>
               <div className="text-sm font-semibold text-pink-600 dark:text-pink-400">{progress.pct}% · {progress.done}/{progress.total}</div>
             </div>
             <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Mandatory</div>
-              <div className={`text-sm font-semibold ${readiness.completedMandatory === readiness.totalMandatory ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+              <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Mandatory</div>
+              <div className={`text-sm font-semibold ${readiness.completedMandatory === readiness.totalMandatory ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
                 {readiness.completedMandatory}/{readiness.totalMandatory}
               </div>
             </div>
             <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Blocked</div>
-              <div className={`text-sm font-semibold ${overdueCount > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-400'}`}>{overdueCount || '—'}</div>
+              <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Blocked</div>
+              <div className={`text-sm font-semibold ${overdueCount > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>{overdueCount || '—'}</div>
             </div>
             <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Go-Live</div>
-              <div className={`text-sm font-semibold ${readiness.isReady ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+              <div className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Go-Live</div>
+              <div className={`text-sm font-semibold ${readiness.isReady ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                 {readiness.isReady ? 'Ready' : 'Not ready'}
               </div>
             </div>
@@ -1022,7 +1022,7 @@ const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }
       <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <TrendingUp size={22} className="text-pink-600" />
+            <TrendingUp size={22} className="text-pink-600 dark:text-pink-400" />
             New Business
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Pipeline, onboarding and go-live tracking</p>
@@ -1037,15 +1037,15 @@ const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }
       {/* Stat tiles */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5">
         {[
-          { label: 'Onboarding', value: stats.onboarding, color: 'text-amber-600 dark:text-amber-400' },
+          { label: 'Onboarding', value: stats.onboarding, color: 'text-amber-700 dark:text-amber-400' },
           { label: 'Appointed',  value: stats.appointed,  color: 'text-purple-600 dark:text-purple-400' },
           { label: 'Leads',      value: stats.lead,       color: 'text-blue-600 dark:text-blue-400' },
-          { label: 'Blocked Tasks', value: stats.blocked, color: stats.blocked > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-400' },
-          { label: 'Waiting External', value: stats.waiting, color: stats.waiting > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400' },
+          { label: 'Blocked Tasks', value: stats.blocked, color: stats.blocked > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400' },
+          { label: 'Waiting External', value: stats.waiting, color: stats.waiting > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400' },
         ].map(s => (
           <div key={s.label} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
             <div className={`text-2xl font-bold ${s.color}`}>{s.value}</div>
-            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wide mt-0.5">{s.label}</div>
+            <div className="text-[12px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">{s.label}</div>
           </div>
         ))}
       </div>
@@ -1066,7 +1066,7 @@ const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }
               }`}
             >
               {f.label}
-              <span className={`rounded-full px-1.5 text-[10px] font-bold ${active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>{count}</span>
+              <span className={`rounded-full px-1.5 text-[12px] font-bold ${active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`}>{count}</span>
             </button>
           );
         })}
@@ -1074,7 +1074,7 @@ const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }
 
       {/* Search */}
       <div className="relative mb-4">
-        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
@@ -1085,7 +1085,7 @@ const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }
 
       {/* Complex rows */}
       {filtered.length === 0 ? (
-        <div className="text-center py-16 text-slate-400 dark:text-slate-500">
+        <div className="text-center py-16 text-slate-500 dark:text-slate-400">
           <TrendingUp size={32} className="mx-auto mb-3 opacity-30" />
           <p className="font-medium">No complexes found</p>
           <p className="text-sm mt-1">{search ? 'Try a different search term.' : 'Click "+ New Lead" to add the first one.'}</p>
@@ -1098,7 +1098,7 @@ const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }
             const blocked = sections.flatMap(s => s.tasks).filter(t => getTaskStatus(bc, t.id) === 'Blocked').length;
             const startDate = bc.confirmedStartDate || bc.anticipatedStartDate;
             const startLabel = bc.confirmedStartDate ? 'Confirmed' : bc.anticipatedStartDate ? 'Anticipated' : null;
-            const startColor = bc.confirmedStartDate ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400';
+            const startColor = bc.confirmedStartDate ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400';
             return (
               <button
                 key={bc.id}
@@ -1110,10 +1110,10 @@ const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-sm text-slate-900 dark:text-white">{bc.name}</span>
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-900/20 text-pink-600 dark:text-pink-400">{bc.type === 'Incorporated Society' ? 'ISOC' : 'BC'}</span>
-                      <span className="text-xs text-slate-400">{bc.units ? `${bc.units} units` : ''}</span>
+                      <span className="text-[12px] font-bold px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400">{bc.type === 'Incorporated Society' ? 'ISOC' : 'BC'}</span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">{bc.units ? `${bc.units} units` : ''}</span>
                     </div>
-                    <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400 flex-wrap">
+                    <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
                       {bc.developerCompany && <span>{bc.developerCompany}{bc.developerContactName ? ` · ${bc.developerContactName}` : ''}</span>}
                     </div>
                   </div>
@@ -1123,19 +1123,19 @@ const PipelineList: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }
                         <div className={`text-xs font-semibold ${startColor}`}>
                           {new Date(startDate).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}
                         </div>
-                        <div className="text-[10px] text-slate-400">{startLabel}</div>
+                        <div className="text-[12px] text-slate-500 dark:text-slate-400">{startLabel}</div>
                       </div>
                     )}
                     <div className="text-right hidden md:block min-w-[90px]">
-                      <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 mb-1">
+                      <div className="flex justify-between text-[12px] text-slate-500 dark:text-slate-400 mb-1">
                         <span>{prog.pct}%</span>
-                        {blocked > 0 && <span className="text-red-500 font-bold">{blocked} blocked</span>}
+                        {blocked > 0 && <span className="text-red-600 dark:text-red-400 font-bold">{blocked} blocked</span>}
                       </div>
                       <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden w-24">
                         <div className="h-full bg-pink-500 rounded-full transition-all" style={{ width: `${prog.pct}%` }} />
                       </div>
                     </div>
-                    <ChevronRight size={16} className="text-slate-300 dark:text-slate-600 group-hover:text-pink-500 transition-colors" />
+                    <ChevronRight size={16} className="text-slate-500 dark:text-slate-400 group-hover:text-pink-500 transition-colors" />
                   </div>
                 </div>
               </button>

@@ -1,11 +1,12 @@
 
 import React, { useState, useCallback } from 'react';
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { createHashRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { DataProvider } from './contexts/DataContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { SidebarProvider, useSidebar } from './contexts/SidebarContext';
 import { ToastProvider } from './contexts/ToastContext';
+import { DialogProvider } from './contexts/DialogContext';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import ComplexList from './pages/ComplexList';
@@ -29,9 +30,10 @@ const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const { isAuthenticated } = useAuth();
   const { collapsed, toggleMobile } = useSidebar();
   const [searchOpen, setSearchOpen] = useState(false);
+  const location = useLocation();
   const handleSearchOpen = useCallback(() => setSearchOpen(true), []);
   const handleSearchClose = useCallback(() => setSearchOpen(false), []);
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
 
   const mainMargin = collapsed ? 'lg:ml-[68px]' : 'lg:ml-64';
 
@@ -47,7 +49,7 @@ const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) 
       >
         <Menu size={20} />
       </button>
-      <main className={`flex-1 ${mainMargin} transition-all duration-300 p-8 pt-16 lg:pt-8`}>
+      <main className={`flex-1 min-w-0 ${mainMargin} transition-all duration-300 p-8 pt-16 lg:pt-8`}>
         <ErrorBoundary>
           {children}
         </ErrorBoundary>
@@ -57,10 +59,15 @@ const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) 
 };
 
 const AppRoutes = () => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isAuthReady, signedOut } = useAuth();
+  const location = useLocation();
+  // Wait for the saved sign-in, otherwise F5 would pass through the login page and lose the address.
+  if (!isAuthReady) return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-sm" role="status">Loading the portal…</div>
+  );
   return (
     <Routes>
-      <Route path="/login" element={isAuthenticated ? <Navigate to="/" replace /> : <Login />} />
+      <Route path="/login" element={isAuthenticated ? <Navigate to={(!signedOut && location.state?.from) || '/'} replace /> : <Login />} />
       <Route path="/"            element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
       <Route path="/complexes"   element={<ProtectedLayout><ComplexList /></ProtectedLayout>} />
       <Route path="/calendar"    element={<ProtectedLayout><MeetingCalendar /></ProtectedLayout>} />
@@ -79,18 +86,21 @@ const AppRoutes = () => {
   );
 };
 
+// Created once: a new router on each render would lose the page.
+const router = createHashRouter([{ path: '*', element: <AppRoutes /> }]);
+
 const App: React.FC = () => {
   return (
     <ThemeProvider>
       <AuthProvider>
         <ToastProvider>
-          <DataProvider>
-            <SidebarProvider>
-              <HashRouter>
-                <AppRoutes />
-              </HashRouter>
-            </SidebarProvider>
-          </DataProvider>
+          <DialogProvider>
+            <DataProvider>
+              <SidebarProvider>
+                <RouterProvider router={router} />
+              </SidebarProvider>
+            </DataProvider>
+          </DialogProvider>
         </ToastProvider>
       </AuthProvider>
     </ThemeProvider>

@@ -13,6 +13,7 @@ import { Contractor, TemplateFileRecord } from '../types';
 import { MeteredAnswer, MeteredInput, buildMeteredStatement, defaultMeteredAnswer, getMeteredProblem, getWaterArrangement } from '../utils/waterCharges';
 import { isPortalUpdatedError, PORTAL_UPDATED_MESSAGE } from '../utils/portalUpdated';
 import { parseDate, localToday, addDays } from '../utils/dates';
+import { useDialog } from '../contexts/DialogContext';
 
 // Minimal 1×1 transparent GIF used as fallback when no signature is available
 const TRANSPARENT_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -119,6 +120,7 @@ const buildIframeSrcDoc = (html: string) =>
 const DisclosureGenerator: React.FC = () => {
   const { complexes, contractors, managers, invoices, addInvoice, pricingTiers, systemSettings } = useData();
   const { user, hasPermission } = useAuth();
+  const { notice } = useDialog();
 
   const [selectedBcId, setSelectedBcId] = useState<string>('');
   const [complexSearch, setComplexSearch] = useState('');
@@ -598,7 +600,7 @@ const DisclosureGenerator: React.FC = () => {
       setPreviewHtml(html);
     } catch (e) {
       console.error('Preview error:', e);
-      alert(isPortalUpdatedError(e) ? PORTAL_UPDATED_MESSAGE : 'Preview failed. Ensure the uploaded file is a valid .docx.');
+      notice({ title: 'Preview not available', message: isPortalUpdatedError(e) ? PORTAL_UPDATED_MESSAGE : 'The uploaded template could not be read. Check that it is a Word .docx file.' });
     }
     setPreviewing(false);
   };
@@ -652,7 +654,7 @@ const DisclosureGenerator: React.FC = () => {
           detail = err.message;
         }
       }
-      alert('Word export failed.\n\n' + (detail || 'Make sure the template uses {{Tag}} placeholders (not Word MERGEFIELD codes).\n\nIf you just uploaded the amended template, try again — if the problem persists, the template may need to be re-uploaded.'));
+      notice({ title: 'The Word document could not be made', message: (detail || 'Make sure the template uses {{Tag}} placeholders (not Word MERGEFIELD codes).\n\nIf you just uploaded the amended template, try again — if the problem persists, the template may need to be re-uploaded.') });
     }
   };
 
@@ -686,9 +688,9 @@ const DisclosureGenerator: React.FC = () => {
     <div className="space-y-6 max-w-7xl mx-auto">
       <div>
         <h1 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-          <FileSignature className="text-pink-600" /> Disclosure Workbench
+          <FileSignature className="text-pink-600 dark:text-pink-400" /> Disclosure Workbench
         </h1>
-        <p className="text-slate-500">Statutory S146, S147 and CPL generation engine.</p>
+        <p className="text-slate-500 dark:text-slate-400">Create S146, S147 and CPL disclosures.</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
@@ -698,7 +700,7 @@ const DisclosureGenerator: React.FC = () => {
 
             {/* 1. Document Type */}
             <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">1. Document Type</label>
+              <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">1. Document Type</label>
               <div className="grid grid-cols-1 gap-2">
                 {([
                   { id: 's146', label: 'PCDS (S146)' },
@@ -708,21 +710,21 @@ const DisclosureGenerator: React.FC = () => {
                   <button
                     key={type.id}
                     onClick={() => { setDocType(type.id); resetWater(); setPreviewHtml(''); setInvoiceEnabled(type.id === 'cpl'); setInvoiceTierId(''); setInvoiceCustomAmount(''); setInvoiceSuccess(false); }}
-                    className={`flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${docType === type.id ? 'border-pink-600 bg-pink-50 dark:bg-pink-900/10' : 'border-transparent bg-slate-50 dark:bg-slate-800/50 text-slate-500'}`}
+                    className={`flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${docType === type.id ? 'border-pink-600 bg-pink-50 dark:bg-pink-900/10' : 'border-transparent bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400'}`}
                   >
                     <div className={`w-2 h-2 rounded-full ${docType === type.id ? 'bg-pink-600' : 'bg-slate-300'}`} />
                     <span className="text-sm font-bold">{type.label}</span>
                     {!docxTemplates[type.id] && (
-                      <span className="ml-auto text-[9px] text-amber-500 font-bold uppercase">No template</span>
+                      <span className="ml-auto text-[12px] text-amber-700 dark:text-amber-400 font-bold">No template</span>
                     )}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* 2. Property Selection */}
+            {/* 2. Complex */}
             <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">2. Property Selection</label>
+              <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">2. Complex</label>
               <div className="relative">
                 <input
                   type="text"
@@ -733,7 +735,7 @@ const DisclosureGenerator: React.FC = () => {
                   onFocus={() => setShowComplexDropdown(true)}
                   onBlur={() => setTimeout(() => setShowComplexDropdown(false), 150)}
                 />
-                {selectedBcId && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-500 text-xs font-bold">✓</span>}
+                {selectedBcId && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-700 dark:text-emerald-400 text-xs font-bold">✓</span>}
                 {showComplexDropdown && filteredComplexes.length > 0 && (
                   <div className="absolute z-50 w-full mt-1 bg-white dark:bg-slate-800 border dark:border-slate-700 rounded-xl shadow-lg max-h-52 overflow-y-auto">
                     {filteredComplexes.map(bc => (
@@ -743,7 +745,7 @@ const DisclosureGenerator: React.FC = () => {
                         className="w-full text-left px-3 py-2.5 text-sm hover:bg-pink-50 dark:hover:bg-pink-900/20 dark:text-white border-b dark:border-slate-700 last:border-0"
                         onMouseDown={() => { setSelectedBcId(bc.id); setComplexSearch(`${bc.bcNumber} - ${bc.name}`); setShowComplexDropdown(false); setPreviewHtml(''); }}
                       >
-                        <span className="font-bold text-pink-600 mr-1">{bc.bcNumber}</span>{bc.name}
+                        <span className="font-bold text-pink-600 dark:text-pink-400 mr-1">{bc.bcNumber}</span>{bc.name}
                       </button>
                     ))}
                   </div>
@@ -753,20 +755,20 @@ const DisclosureGenerator: React.FC = () => {
 
             {/* 3. Unit Info */}
             <div className="space-y-3 pt-4 border-t dark:border-slate-800">
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                <Edit3 size={14} className="text-pink-600" /> 3. Unit Info
+              <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <Edit3 size={14} className="text-pink-600 dark:text-pink-400" /> 3. Unit Info
               </label>
               {selectedComplex?.unitRegisterEqualDefault && (
                 <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 rounded-lg px-3 py-2 mb-2">
-                  <span className="text-amber-500 mt-0.5 flex-shrink-0">⚠</span>
-                  <p className="text-[10px] text-amber-700 dark:text-amber-400"><strong>Equal-share defaults</strong> — utility interests haven't been confirmed yet. Auto-filled levy amounts may not be accurate.</p>
+                  <span className="text-amber-700 dark:text-amber-400 mt-0.5 flex-shrink-0">⚠</span>
+                  <p className="text-[12px] text-amber-700 dark:text-amber-400"><strong>Equal-share defaults</strong> — utility interests haven't been confirmed yet. Auto-filled levy amounts may not be accurate.</p>
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
+                  <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">
                     Unit / PU
-                    {selectedComplex?.unitRegister?.length ? <span className="ml-1 text-pink-500">▾</span> : null}
+                    {selectedComplex?.unitRegister?.length ? <span className="ml-1 text-pink-600 dark:text-pink-400">▾</span> : null}
                   </label>
                   {selectedComplex?.unitRegister?.length ? (
                     <select
@@ -802,36 +804,36 @@ const DisclosureGenerator: React.FC = () => {
                   )}
                 </div>
                 <div>
-                  <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
+                  <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">
                     Annual Levy ($)
-                    {selectedComplex?.unitRegister?.length && unitNumber && unitLevyIsAuto ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-500' : 'text-emerald-500'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
+                    {selectedComplex?.unitRegister?.length && unitNumber && unitLevyIsAuto ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
                   </label>
                   <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 4500" value={unitLevy} onChange={e => { setUnitLevy(e.target.value); setUnitLevyIsAuto(false); }} />
-                  {levyHint && !(selectedComplex?.unitRegister?.length && unitNumber) && <p className="text-[10px] text-slate-400 mt-0.5">{levyHint}</p>}
+                  {levyHint && !(selectedComplex?.unitRegister?.length && unitNumber) && <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">{levyHint}</p>}
                 </div>
               </div>
               <div>
-                <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Current Owner(s)</label>
+                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Current Owner(s)</label>
                 <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. John Doe" value={ownerName} onChange={e => setOwnerName(e.target.value)} />
               </div>
               {docType === 's146' && (
                 <div>
-                  <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Owner's Address</label>
+                  <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Owner's Address</label>
                   <textarea rows={2} className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm resize-none" placeholder="e.g. 12 Example St, Auckland 1010" value={ownerAddress} onChange={e => setOwnerAddress(e.target.value)} />
                 </div>
               )}
               {docType === 'cpl' && (
                 <>
                   <div className="pt-3 border-t dark:border-slate-800">
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Lawyer Name</label>
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Name</label>
                     <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. Jane Smith" value={lawyerName} onChange={e => setLawyerName(e.target.value)} />
                   </div>
                   <div>
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Lawyer Address (C/-)</label>
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Address (C/-)</label>
                     <textarea rows={2} className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm resize-none" placeholder="e.g. Smith & Co, 1 Law St, Auckland" value={lawyerAddress} onChange={e => setLawyerAddress(e.target.value)} />
                   </div>
                   <div>
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Lawyer Email</label>
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Email</label>
                     <input type="email" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. jane@smithco.co.nz" value={lawyerEmail} onChange={e => setLawyerEmail(e.target.value)} />
                   </div>
                   {missingInstallmentYear && (
@@ -840,29 +842,29 @@ const DisclosureGenerator: React.FC = () => {
                     </div>
                   )}
                   <div className="pt-3 border-t dark:border-slate-800">
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Instalment Amount ($)</label>
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Instalment Amount ($)</label>
                     <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => { setInstalmentAmount(e.target.value); setInstalmentIsAuto(false); }} />
                   </div>
                   <div className="pt-2">
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-1.5">
-                        <label className="block text-[8px] font-bold text-slate-500 uppercase">Outstanding Items</label>
-                        {!outstandingItemsCustomised && outstandingItems.length > 0 && <span className="text-[8px] text-emerald-500 font-medium">auto</span>}
+                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">Outstanding Items</label>
+                        {!outstandingItemsCustomised && outstandingItems.length > 0 && <span className="text-[12px] text-emerald-700 dark:text-emerald-400 font-medium">auto</span>}
                       </div>
                       <div className="flex items-center gap-2">
-                        {outstandingItemsCustomised && <button type="button" onClick={() => setOutstandingItemsCustomised(false)} className="text-[10px] text-slate-400 hover:text-pink-600">↺ Reset</button>}
-                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => [...prev, { description: '', amount: '' }]); }} className="text-[10px] text-pink-500 hover:text-pink-700 font-medium">+ Add item</button>
+                        {outstandingItemsCustomised && <button type="button" onClick={() => setOutstandingItemsCustomised(false)} className="text-[12px] text-slate-500 dark:text-slate-400 hover:text-pink-600">↺ Reset</button>}
+                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => [...prev, { description: '', amount: '' }]); }} className="text-[12px] text-pink-600 dark:text-pink-400 hover:text-pink-700 font-medium">+ Add item</button>
                       </div>
                     </div>
-                    {outstandingItems.length === 0 && <p className="text-[10px] text-slate-400">No outstanding items (total will show as $0.00)</p>}
+                    {outstandingItems.length === 0 && <p className="text-[12px] text-slate-500 dark:text-slate-400">No outstanding items (total will show as $0.00)</p>}
                     {outstandingItems.map((item, idx) => (
                       <div key={idx} className="flex gap-2 mb-1 items-center">
                         <input type="text" className="flex-1 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Description" value={item.description} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it)); }} />
                         <input type="text" className="w-24 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Amount $" value={item.amount} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it)); }} />
-                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.filter((_, i) => i !== idx)); }} className="text-slate-400 hover:text-red-500 text-xs">✕</button>
+                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.filter((_, i) => i !== idx)); }} className="text-slate-500 dark:text-slate-400 hover:text-red-500 text-xs">✕</button>
                       </div>
                     ))}
-                    {outstandingItems.length > 0 && <p className="text-[10px] text-slate-500 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
+                    {outstandingItems.length > 0 && <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
                   </div>
                 </>
               )}
@@ -870,7 +872,7 @@ const DisclosureGenerator: React.FC = () => {
                 <>
                   <div className="pt-3 border-t dark:border-slate-800 grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Rule Change After S146 Issued?</label>
+                      <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Rule Change After S146 Issued?</label>
                       <select
                         className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500"
                         value={ruleChangeAfterS146 ? 'yes' : 'no'}
@@ -881,20 +883,20 @@ const DisclosureGenerator: React.FC = () => {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">PCDS Preparation Date</label>
+                      <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">PCDS Preparation Date</label>
                       <input type="date" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500" value={pcdsPreparationDate} onChange={e => setPcdsPreparationDate(e.target.value)} />
                     </div>
                   </div>
                   <div className="pt-3 border-t dark:border-slate-800">
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Lawyer Name</label>
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Name</label>
                     <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. Jane Smith" value={lawyerName} onChange={e => setLawyerName(e.target.value)} />
                   </div>
                   <div>
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Lawyer Address (C/-)</label>
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Address (C/-)</label>
                     <textarea rows={2} className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm resize-none" placeholder="e.g. Smith & Co, 1 Law St, Auckland" value={lawyerAddress} onChange={e => setLawyerAddress(e.target.value)} />
                   </div>
                   <div>
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Lawyer Email</label>
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Lawyer Email</label>
                     <input type="email" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. jane@smithco.co.nz" value={lawyerEmail} onChange={e => setLawyerEmail(e.target.value)} />
                   </div>
                   {missingInstallmentYear && (
@@ -903,66 +905,66 @@ const DisclosureGenerator: React.FC = () => {
                     </div>
                   )}
                   <div className="pt-3 border-t dark:border-slate-800">
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">
                       Instalment Amount ($)
-                      {selectedComplex?.unitRegister?.length && unitNumber && instalmentIsAuto ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-500' : 'text-emerald-500'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
+                      {selectedComplex?.unitRegister?.length && unitNumber && instalmentIsAuto ? <span className={`ml-1 font-normal normal-case ${selectedComplex?.unitRegisterEqualDefault ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>{selectedComplex?.unitRegisterEqualDefault ? '⚠ auto — equal default' : 'auto'}</span> : null}
                     </label>
                     <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1125" value={instalmentAmount} onChange={e => { setInstalmentAmount(e.target.value); setInstalmentIsAuto(false); }} />
                   </div>
                   <div className="pt-2">
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-1.5">
-                        <label className="block text-[8px] font-bold text-slate-500 uppercase">Outstanding Items</label>
-                        {!outstandingItemsCustomised && outstandingItems.length > 0 && <span className="text-[8px] text-emerald-500 font-medium">auto</span>}
+                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">Outstanding Items</label>
+                        {!outstandingItemsCustomised && outstandingItems.length > 0 && <span className="text-[12px] text-emerald-700 dark:text-emerald-400 font-medium">auto</span>}
                       </div>
                       <div className="flex items-center gap-2">
-                        {outstandingItemsCustomised && <button type="button" onClick={() => setOutstandingItemsCustomised(false)} className="text-[10px] text-slate-400 hover:text-pink-600">↺ Reset</button>}
-                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => [...prev, { description: '', amount: '' }]); }} className="text-[10px] text-pink-500 hover:text-pink-700 font-medium">+ Add item</button>
+                        {outstandingItemsCustomised && <button type="button" onClick={() => setOutstandingItemsCustomised(false)} className="text-[12px] text-slate-500 dark:text-slate-400 hover:text-pink-600">↺ Reset</button>}
+                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => [...prev, { description: '', amount: '' }]); }} className="text-[12px] text-pink-600 dark:text-pink-400 hover:text-pink-700 font-medium">+ Add item</button>
                       </div>
                     </div>
-                    {outstandingItems.length === 0 && <p className="text-[10px] text-slate-400">No outstanding items (total will show as $0.00)</p>}
+                    {outstandingItems.length === 0 && <p className="text-[12px] text-slate-500 dark:text-slate-400">No outstanding items (total will show as $0.00)</p>}
                     {outstandingItems.map((item, idx) => (
                       <div key={idx} className="flex gap-2 mb-1 items-center">
                         <input type="text" className="flex-1 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Description" value={item.description} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, description: e.target.value } : it)); }} />
                         <input type="text" className="w-24 rounded border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-1.5 text-xs" placeholder="Amount $" value={item.amount} onChange={e => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.map((it, i) => i === idx ? { ...it, amount: e.target.value } : it)); }} />
-                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.filter((_, i) => i !== idx)); }} className="text-slate-400 hover:text-red-500 text-xs">✕</button>
+                        <button type="button" onClick={() => { setOutstandingItemsCustomised(true); setOutstandingItems(prev => prev.filter((_, i) => i !== idx)); }} className="text-slate-500 dark:text-slate-400 hover:text-red-500 text-xs">✕</button>
                       </div>
                     ))}
-                    {outstandingItems.length > 0 && <p className="text-[10px] text-slate-500 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
+                    {outstandingItems.length > 0 && <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1">Total: ${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
                   </div>
                   {(() => { const levyItems = generateLevyItems(); return levyItems.length > 0 && (
                     <div className="pt-3 border-t dark:border-slate-800">
-                      <label className="block text-[8px] font-bold text-slate-500 uppercase mb-2">Instalment Breakdown (auto-generated)</label>
+                      <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Instalment Breakdown (auto-generated)</label>
                       <div className="space-y-1.5">
                         {levyItems.map((item, i) => (
-                          <div key={i} className="flex items-start justify-between gap-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg px-3 py-2 text-[11px]">
+                          <div key={i} className="flex items-start justify-between gap-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg px-3 py-2 text-[12px]">
                             <span className="text-slate-600 dark:text-slate-300 leading-snug">{item.desc}</span>
                             <span className="font-mono font-bold text-slate-700 dark:text-slate-200 shrink-0">{item.amount}</span>
                           </div>
                         ))}
                       </div>
-                      <p className="text-[10px] text-slate-400 mt-1.5">These descriptions populate <span className="font-mono">&#123;&#123;Levy_Item_1_Desc&#125;&#125;</span> … <span className="font-mono">&#123;&#123;Levy_Item_{levyItems.length}_Desc&#125;&#125;</span> in your template.</p>
+                      <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1.5">These descriptions populate <span className="font-mono">&#123;&#123;Levy_Item_1_Desc&#125;&#125;</span> … <span className="font-mono">&#123;&#123;Levy_Item_{levyItems.length}_Desc&#125;&#125;</span> in your template.</p>
                     </div>
                   ); })()}
                   <div className="pt-3 border-t dark:border-slate-800 space-y-3">
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="block text-[8px] font-bold text-slate-500 uppercase">
+                        <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">
                           Metered Charges (water)
-                          {meteredFromSetting && !meteredProblem ? <span className="ml-1 font-normal normal-case text-emerald-500">from complex setting</span> : null}
+                          {meteredFromSetting && !meteredProblem ? <span className="ml-1 font-normal normal-case text-emerald-700 dark:text-emerald-400">from complex setting</span> : null}
                         </label>
                         {waterArrangement !== 'unset' && waterArrangement !== 'agent' && waterArrangement !== 'unknown' && (
                           <button
                             type="button"
                             onClick={() => { resetWater(); setMeteredOverride(!meteredOverride); }}
-                            className="text-[10px] text-slate-400 hover:text-pink-600"
+                            className="text-[12px] text-slate-500 dark:text-slate-400 hover:text-pink-600"
                           >
                             {meteredOverride ? '↺ Reset' : 'Change'}
                           </button>
                         )}
                       </div>
-                      {!selectedComplex && <p className="text-[10px] text-slate-400">Select a property first.</p>}
-                      {selectedComplex && waterArrangement === 'unset' && <p className="text-[10px] text-amber-600 dark:text-amber-400">Water option not set on this complex.</p>}
+                      {!selectedComplex && <p className="text-[12px] text-slate-500 dark:text-slate-400">Select a complex first.</p>}
+                      {selectedComplex && waterArrangement === 'unset' && <p className="text-[12px] text-amber-700 dark:text-amber-400">Water option not set on this complex.</p>}
                       {waterArrangement !== 'unset' && !meteredFromSetting && (
                         <select
                           className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500"
@@ -979,35 +981,35 @@ const DisclosureGenerator: React.FC = () => {
                     {!meteredFromSetting && (meteredAnswer === 'paid' || meteredAnswer === 'unpaid') && (
                       <div className="space-y-3">
                         <div>
-                          <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
+                          <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">
                             Last Water Reading Date
-                            {waterReadingDateEdit === null && waterReadingDate ? <span className="ml-1 font-normal normal-case text-emerald-500">auto</span> : null}
+                            {waterReadingDateEdit === null && waterReadingDate ? <span className="ml-1 font-normal normal-case text-emerald-700 dark:text-emerald-400">auto</span> : null}
                           </label>
                           <input type="date" max={localToday()} className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500" value={waterReadingDate} onChange={e => setWaterReadingDateEdit(e.target.value)} />
                         </div>
                         {meteredAnswer === 'unpaid' ? (
                           <div>
-                            <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Amount Unpaid ($)</label>
+                            <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Amount Unpaid ($)</label>
                             <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500" placeholder="e.g. 92.99" value={waterAmountOutstanding} onChange={e => setWaterAmountOutstanding(e.target.value)} />
                           </div>
                         ) : (
                           <div>
-                            <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Last Water Charge ($)</label>
+                            <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Last Water Charge ($)</label>
                             <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500" placeholder="e.g. 92.99" value={lastWaterCharge} onChange={e => setLastWaterCharge(e.target.value)} />
                           </div>
                         )}
                       </div>
                     )}
                     {selectedComplex && !meteredProblem && (
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 italic">{buildMeteredStatement(meteredInput)}</p>
+                      <p className="text-[12px] text-slate-500 dark:text-slate-400 italic">{buildMeteredStatement(meteredInput)}</p>
                     )}
                   </div>
                   <div>
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Legal Proceedings?</label>
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Legal Proceedings?</label>
                     <button
                       type="button"
                       onClick={() => setLegalProceedings(p => !p)}
-                      className={`flex items-center gap-3 w-full p-2.5 rounded-lg border text-sm font-bold transition-all ${legalProceedings ? 'border-red-400 bg-red-50 dark:bg-red-900/20 text-red-600' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500'}`}
+                      className={`flex items-center gap-3 w-full p-2.5 rounded-lg border text-sm font-bold transition-all ${legalProceedings ? 'border-red-400 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}
                     >
                       <div className={`w-8 h-4 rounded-full p-0.5 transition-colors ${legalProceedings ? 'bg-red-500' : 'bg-slate-300 dark:bg-slate-600'}`}>
                         <div className={`w-3 h-3 bg-white rounded-full transition-transform ${legalProceedings ? 'translate-x-4' : 'translate-x-0'}`} />
@@ -1020,7 +1022,7 @@ const DisclosureGenerator: React.FC = () => {
             </div>
 
             {meteredProblem && (
-              <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1.5">
+              <p className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
                 <AlertTriangle size={12} className="mt-0.5 shrink-0" /> <span><strong>Word download is on hold.</strong> {meteredProblem}</span>
               </p>
             )}
@@ -1038,7 +1040,7 @@ const DisclosureGenerator: React.FC = () => {
               <button
                 onClick={handlePreview}
                 disabled={previewing || !selectedBcId || !currentTemplate}
-                className="flex-1 flex items-center justify-center gap-2 py-3 bg-slate-900 dark:bg-slate-700 hover:opacity-90 text-white rounded-xl font-bold text-xs uppercase tracking-widest transition-all disabled:opacity-40"
+                className="flex-1 flex items-center justify-center gap-2 py-3 bg-slate-900 dark:bg-slate-700 hover:opacity-90 text-white rounded-xl font-bold text-xs transition-all disabled:opacity-40"
               >
                 {previewing ? <Loader2 size={16} className="animate-spin" /> : <Eye size={16} />}
                 Preview
@@ -1046,14 +1048,14 @@ const DisclosureGenerator: React.FC = () => {
               <button
                 onClick={handleDownloadDocx}
                 disabled={!selectedBcId || !currentTemplate || !!meteredProblem}
-                className="flex-1 flex items-center justify-center gap-2 py-3 bg-[#2b579a] hover:bg-[#1e3f72] text-white rounded-xl font-bold text-xs uppercase tracking-widest transition-all disabled:opacity-40"
+                className="flex-1 flex items-center justify-center gap-2 py-3 bg-[#2b579a] hover:bg-[#1e3f72] text-white rounded-xl font-bold text-xs transition-all disabled:opacity-40"
               >
                 <Download size={16} /> Word
               </button>
             </div>
 
             {selectedBcId && !currentTemplate && (
-              <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+              <p className="text-xs text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
                 <AlertTriangle size={12} /> No {docType.toUpperCase()} template uploaded yet. Go to Admin Panel → Templates → Disclosure & CPL.
               </p>
             )}
@@ -1064,8 +1066,8 @@ const DisclosureGenerator: React.FC = () => {
             <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <DollarSign size={14} className="text-emerald-600" />
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">On-charge Invoice</span>
+                  <DollarSign size={14} className="text-emerald-700 dark:text-emerald-400" />
+                  <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">On-charge Invoice</span>
                 </div>
                 <button
                   type="button"
@@ -1088,7 +1090,7 @@ const DisclosureGenerator: React.FC = () => {
                   )}
 
                   <div>
-                    <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Invoice Amount</label>
+                    <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Invoice Amount</label>
                     <select
                       className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                       value={invoiceTierId}
@@ -1104,7 +1106,7 @@ const DisclosureGenerator: React.FC = () => {
 
                   {invoiceTierId === 'other' && (
                     <div>
-                      <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Custom Amount excl. GST ($)</label>
+                      <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Custom Amount excl. GST ($)</label>
                       <input
                         type="number"
                         min="0"
@@ -1120,16 +1122,16 @@ const DisclosureGenerator: React.FC = () => {
                   {invoiceAmount && parseFloat(invoiceAmount) > 0 && (
                     <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-xs space-y-1">
                       <div className="flex justify-between">
-                        <span className="text-slate-500">Excl. GST</span>
+                        <span className="text-slate-500 dark:text-slate-400">Excl. GST</span>
                         <span className="font-mono font-bold dark:text-white">${parseFloat(invoiceAmount).toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-slate-500">GST (15%)</span>
+                        <span className="text-slate-500 dark:text-slate-400">GST (15%)</span>
                         <span className="font-mono font-bold dark:text-white">${(parseFloat(invoiceAmount) * 0.15).toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between border-t dark:border-slate-700 pt-1 mt-1">
                         <span className="font-bold text-slate-700 dark:text-slate-300">Incl. GST</span>
-                        <span className="font-mono font-bold text-emerald-600">${(parseFloat(invoiceAmount) * 1.15).toFixed(2)}</span>
+                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">${(parseFloat(invoiceAmount) * 1.15).toFixed(2)}</span>
                       </div>
                     </div>
                   )}
@@ -1141,12 +1143,12 @@ const DisclosureGenerator: React.FC = () => {
                   )}
 
                   {invoiceCreating && (
-                    <div className="flex items-center gap-2 p-2 text-xs text-slate-500">
+                    <div className="flex items-center gap-2 p-2 text-xs text-slate-500 dark:text-slate-400">
                       <Loader2 size={12} className="animate-spin" /> Creating invoice...
                     </div>
                   )}
 
-                  <p className="text-[10px] text-slate-400">Invoice will be created automatically when you click <strong>Word</strong> to download.</p>
+                  <p className="text-[12px] text-slate-500 dark:text-slate-400">Invoice will be created automatically when you click <strong>Word</strong> to download.</p>
                 </>
               )}
             </div>
@@ -1159,13 +1161,13 @@ const DisclosureGenerator: React.FC = () => {
             <div className="flex flex-col h-full">
               <div className="p-4 bg-white dark:bg-slate-900 border-b dark:border-slate-800 flex justify-between items-center shadow-sm shrink-0">
                 <div className="flex flex-col">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">Previewing Package:</span>
-                  <span className="text-sm font-bold text-pink-600 uppercase tracking-widest">{docType.toUpperCase()}</span>
+                  <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Previewing Package:</span>
+                  <span className="text-sm font-bold text-pink-600 dark:text-pink-400">{docType.toUpperCase()}</span>
                 </div>
                 <button
                   onClick={handleDownloadDocx}
                   disabled={!!meteredProblem}
-                  className="bg-[#2b579a] hover:bg-[#1e3f72] text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all uppercase disabled:opacity-40"
+                  className="bg-[#2b579a] hover:bg-[#1e3f72] text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all disabled:opacity-40"
                 >
                   <Download size={14} /> Export to Word
                 </button>
@@ -1179,12 +1181,12 @@ const DisclosureGenerator: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-slate-400 p-12 text-center">
+            <div className="flex-1 flex flex-col items-center justify-center text-slate-600 dark:text-slate-400 p-12 text-center">
               <div className="w-20 h-20 bg-slate-100 dark:bg-slate-900 rounded-full flex items-center justify-center mb-6">
-                <FileText size={40} className="opacity-10 text-pink-600" />
+                <FileText size={40} className="opacity-10 text-pink-600 dark:text-pink-400" />
               </div>
-              <h3 className="text-lg font-bold text-slate-500 uppercase tracking-widest">Preview Engine Ready</h3>
-              <p className="max-w-xs mt-2 text-sm italic">Select a property and click Preview to see the merged document from your uploaded Word template.</p>
+              <h3 className="text-lg font-bold text-slate-600 dark:text-slate-400">No preview yet</h3>
+              <p className="max-w-xs mt-2 text-sm italic">Select a complex and click Preview to see the merged document from your uploaded Word template.</p>
             </div>
           )}
         </div>
@@ -1195,17 +1197,17 @@ const DisclosureGenerator: React.FC = () => {
           <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border dark:border-slate-800 p-6 space-y-4">
             <div className="flex items-start gap-3">
               <div className="p-2 bg-amber-100 dark:bg-amber-900/30 rounded-xl shrink-0">
-                <AlertTriangle size={20} className="text-amber-600" />
+                <AlertTriangle size={20} className="text-amber-700 dark:text-amber-400" />
               </div>
               <div>
                 <h3 className="font-bold text-slate-800 dark:text-white">Duplicate Invoice Warning</h3>
-                <p className="text-sm text-slate-500 mt-1">
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
                   An unrecovered invoice already exists for <strong>{docType.toUpperCase()} Unit {unitNumber}</strong>:<br />
                   Created {new Date(duplicateInvoice.generatedAt).toLocaleDateString('en-NZ')} by {duplicateInvoice.generatedBy} — <span className="font-mono">${duplicateInvoice.amountInclGst.toFixed(2)} incl. GST</span>
                 </p>
-                <p className="text-sm text-slate-500 mt-2">Please provide a reason to proceed and create another invoice.</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">Please provide a reason to proceed and create another invoice.</p>
                 <div className="mt-3">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Reason <span className="text-red-500">*</span></label>
+                  <label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Reason <span className="text-red-600 dark:text-red-400">*</span></label>
                   <input
                     type="text"
                     className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm"
@@ -1227,7 +1229,7 @@ const DisclosureGenerator: React.FC = () => {
               <button
                 onClick={handleConfirmDuplicate}
                 disabled={!duplicateReason.trim()}
-                className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold transition-colors disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-bold transition-colors disabled:opacity-50"
               >
                 Yes, proceed
               </button>

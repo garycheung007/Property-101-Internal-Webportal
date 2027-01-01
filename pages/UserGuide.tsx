@@ -11,7 +11,7 @@ const UserGuide: React.FC = () => {
   if (failed) {
     return (
       <div className="flex flex-col items-center justify-center h-96 gap-4 text-center">
-        <div className="p-4 bg-slate-100 dark:bg-slate-800 rounded-2xl text-slate-400">
+        <div className="p-4 bg-slate-100 dark:bg-slate-800 rounded-2xl text-slate-600 dark:text-slate-400">
           <BookOpen size={36} />
         </div>
         <div>

@@ -119,9 +119,9 @@ const GlobalSearch: React.FC<Props> = ({ open, onClose, onOpen }) => {
   if (!open) return null;
 
   const kindIcon = (kind: string) => {
-    if (kind === 'property') return <Building2 size={14} className="text-pink-500 shrink-0" />;
-    if (kind === 'meeting') return <Calendar size={14} className="text-blue-500 shrink-0" />;
-    return <HardHat size={14} className="text-amber-500 shrink-0" />;
+    if (kind === 'property') return <Building2 size={14} className="text-pink-600 dark:text-pink-400 shrink-0" />;
+    if (kind === 'meeting') return <Calendar size={14} className="text-blue-600 dark:text-blue-400 shrink-0" />;
+    return <HardHat size={14} className="text-amber-700 dark:text-amber-400 shrink-0" />;
   };
 
   // Build grouped results, assigning a stable global index to each item
@@ -143,7 +143,7 @@ const GlobalSearch: React.FC<Props> = ({ open, onClose, onOpen }) => {
       >
         {/* Search input */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-          <Search size={16} className="text-slate-400 shrink-0" />
+          <Search size={16} className="text-slate-500 dark:text-slate-400 shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -154,27 +154,27 @@ const GlobalSearch: React.FC<Props> = ({ open, onClose, onOpen }) => {
             className="flex-1 bg-transparent text-sm text-slate-800 dark:text-white placeholder-slate-400 outline-none"
           />
           {query && (
-            <button onClick={() => setQuery('')} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+            <button onClick={() => setQuery('')} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
               <X size={14} />
             </button>
           )}
-          <kbd className="hidden sm:flex items-center text-[10px] font-mono text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">Esc</kbd>
+          <kbd className="hidden sm:flex items-center text-[12px] font-mono text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">Esc</kbd>
         </div>
 
         {/* Results body */}
         {query.trim() === '' ? (
-          <div className="px-4 py-6 text-center text-sm text-slate-400">
+          <div className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
             Start typing to search…
           </div>
         ) : results.length === 0 ? (
-          <div className="px-4 py-6 text-center text-sm text-slate-400">
+          <div className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
             No results for "<span className="font-medium text-slate-600 dark:text-slate-300">{query}</span>"
           </div>
         ) : (
           <div className="max-h-80 overflow-y-auto py-2">
             {groups.map(group => (
               <div key={group.label}>
-                <div className="px-4 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                <div className="px-4 py-1.5 text-[12px] font-bold text-slate-500 dark:text-slate-400">
                   {group.label}
                 </div>
                 {group.items.map((result, i) => {
@@ -193,7 +193,7 @@ const GlobalSearch: React.FC<Props> = ({ open, onClose, onOpen }) => {
                       {kindIcon(result.kind)}
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium text-slate-800 dark:text-white truncate">{result.label}</div>
-                        {result.sub && <div className="text-[11px] text-slate-400 truncate">{result.sub}</div>}
+                        {result.sub && <div className="text-[12px] text-slate-500 dark:text-slate-400 truncate">{result.sub}</div>}
                       </div>
                     </button>
                   );
@@ -204,7 +204,7 @@ const GlobalSearch: React.FC<Props> = ({ open, onClose, onOpen }) => {
         )}
 
         {/* Keyboard hint footer */}
-        <div className="flex items-center gap-4 px-4 py-2 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400">
+        <div className="flex items-center gap-4 px-4 py-2 border-t border-slate-100 dark:border-slate-800 text-[12px] text-slate-500 dark:text-slate-400">
           <span><kbd className="font-mono">↑↓</kbd> navigate</span>
           <span><kbd className="font-mono">↵</kbd> open</span>
           <span><kbd className="font-mono">Esc</kbd> close</span>

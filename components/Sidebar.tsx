@@ -10,16 +10,19 @@ import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useSidebar } from '../contexts/SidebarContext';
-import { ReminderType } from '../types';
-import { isSnoozeActive } from '../utils/dates';
+import { useDialog } from '../contexts/DialogContext';
+import { isCriticalAlert, snoozeChecker, useDashboardManager } from '../utils/dashboardFilter';
 
 const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
   const { logout, user, isAuthenticated, hasPermission } = useAuth();
-  const { loading, syncError, reminders, snoozedAlerts } = useData();
+  const { loading, syncError, reminders, snoozedAlerts, complexes } = useData();
+  const { notice } = useDialog();
+  const [manager] = useDashboardManager();
   const { theme, toggleTheme } = useTheme();
   const { collapsed, mobileOpen, toggleCollapsed, closeMobile } = useSidebar();
-  const snoozedIds = new Set(snoozedAlerts.filter(isSnoozeActive).map(s => s.reminderId));
-  const criticalCount = reminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && !snoozedIds.has(r.id) && !(r.legacyId && snoozedIds.has(r.legacyId))).length;
+  const isSnoozed = snoozeChecker(snoozedAlerts);
+  const managedIds = new Set(complexes.filter(c => manager === 'all' || c.managerName?.trim().toLowerCase() === manager.trim().toLowerCase()).map(c => c.id));
+  const criticalCount = reminders.filter(r => isCriticalAlert(r) && managedIds.has(r.bcId) && !isSnoozed(r)).length;
   const location = useLocation();
 
   const getNavClass = (path: string) => {
@@ -35,15 +38,15 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
       <span className="flex-shrink-0 relative">
         {icon}
         {badge != null && badge > 0 && collapsed && (
-          <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[8px] font-bold rounded-full min-w-[14px] h-[14px] flex items-center justify-center px-0.5">
-            {badge > 9 ? '9+' : badge}
+          <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[12px] font-bold rounded-full min-w-[14px] h-[14px] flex items-center justify-center px-0.5">
+            {badge > 99 ? '99+' : badge}
           </span>
         )}
       </span>
       {!collapsed && <span className="truncate">{label}</span>}
       {!collapsed && badge != null && badge > 0 && (
-        <span className="ml-auto bg-red-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1 flex-shrink-0">
-          {badge > 9 ? '9+' : badge}
+        <span className="ml-auto bg-red-600 text-white text-[12px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1 flex-shrink-0">
+          {badge > 99 ? '99+' : badge}
         </span>
       )}
     </Link>
@@ -75,7 +78,7 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
           {!collapsed && (
             <span className="flex flex-col flex-1 min-w-0">
               <span className="text-lg font-bold text-white leading-tight">Property 101</span>
-              <span className="text-xs font-normal text-pink-200 dark:text-slate-400">Group Ltd</span>
+              <span className="text-xs font-normal text-pink-100 dark:text-slate-400">Group Ltd</span>
             </span>
           )}
           {collapsed && <Building2 className="w-7 h-7 text-white" />}
@@ -85,23 +88,23 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
         {!collapsed && (
           <div className="px-4 pb-2 min-h-[20px]">
             {!isAuthenticated ? (
-              <span className="text-[10px] text-pink-300 dark:text-slate-500 uppercase tracking-wider font-bold">Offline Mode</span>
+              <span className="text-[12px] text-pink-100 dark:text-slate-400 font-bold">Offline Mode</span>
             ) : syncError ? (
               <button
-                onClick={() => alert(`Connection Error: ${syncError}\n\nCheck your internet or Firebase console security rules.`)}
-                className="flex items-center gap-1.5 text-[10px] text-red-200 dark:text-red-500 uppercase tracking-wider font-bold hover:text-red-100 transition-colors"
+                onClick={() => notice({ title: 'Connection problem', message: `The portal cannot reach the database. Check your internet connection, then press F5.\n\nDetails: ${syncError}` })}
+                className="flex items-center gap-1.5 text-[12px] text-red-200 dark:text-red-500 font-bold hover:text-red-100 transition-colors"
                 title={syncError}
               >
                 <AlertCircle size={12} />
                 Connection Error
               </button>
             ) : loading ? (
-              <span className="flex items-center gap-1.5 text-[10px] text-amber-300 dark:text-amber-400 uppercase tracking-wider font-bold">
+              <span className="flex items-center gap-1.5 text-[12px] text-amber-300 dark:text-amber-400 font-bold">
                 <span className="w-2 h-2 bg-amber-300 rounded-full animate-pulse" />
                 Syncing...
               </span>
             ) : (
-              <span className="flex items-center gap-1.5 text-[10px] text-emerald-300 dark:text-emerald-400 uppercase tracking-wider font-bold">
+              <span className="flex items-center gap-1.5 text-[12px] text-emerald-200 dark:text-emerald-400 font-bold">
                 <CloudCheck size={12} />
                 Connected
               </span>
@@ -120,7 +123,7 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
             {!collapsed && (
               <>
                 <span className="flex-1 text-left truncate text-sm">Search…</span>
-                <span className="text-[10px] font-mono text-pink-300 dark:text-slate-500 bg-pink-800/50 dark:bg-slate-800 px-1.5 py-0.5 rounded">Ctrl K</span>
+                <span className="text-[12px] font-mono text-pink-100 dark:text-slate-400 bg-pink-800/50 dark:bg-slate-800 px-1.5 py-0.5 rounded">Ctrl K</span>
               </>
             )}
           </button>
@@ -139,7 +142,7 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
           {(hasPermission('admin_panel') || hasPermission('view_portfolio_overview')) && (
             <div className={`pt-3 mt-3 border-t border-pink-800 dark:border-slate-800 space-y-1`}>
               {!collapsed && (
-                <p className="px-3 text-[10px] font-semibold text-pink-300 dark:text-slate-500 uppercase tracking-wider mb-1">Administration</p>
+                <p className="px-3 text-[12px] font-semibold text-pink-100 dark:text-slate-400 mb-1">Administration</p>
               )}
               {hasPermission('view_portfolio_overview') && <NavLink to="/financials" icon={<DollarSign size={20} />} label="Portfolio" />}
               {hasPermission('admin_panel') && <NavLink to="/admin"      icon={<Settings size={20} />}   label="Admin Panel" />}
@@ -187,7 +190,7 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
               </div>
               <div className="overflow-hidden flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{user?.name}</p>
-                <p className="text-xs text-pink-200 dark:text-slate-400 truncate capitalize">{user?.role}</p>
+                <p className="text-xs text-pink-100 dark:text-slate-400 truncate capitalize">{user?.role}</p>
               </div>
             </div>
           )}
@@ -201,7 +204,7 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
 
           <button
             onClick={logout}
-            className={`flex items-center w-full px-3 py-2 text-left text-pink-200 dark:text-red-400 hover:bg-pink-800 dark:hover:bg-slate-800 rounded-lg transition-colors text-sm ${collapsed ? 'justify-center' : 'gap-3'}`}
+            className={`flex items-center w-full px-3 py-2 text-left text-pink-100 dark:text-red-400 hover:bg-pink-800 dark:hover:bg-slate-800 rounded-lg transition-colors text-sm ${collapsed ? 'justify-center' : 'gap-3'}`}
             title={collapsed ? 'Sign out' : undefined}
           >
             <LogOut size={16} />
