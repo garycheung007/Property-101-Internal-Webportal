@@ -470,7 +470,7 @@ const Dashboard: React.FC = () => {
       const alert = getAgmCycle({ ...bc, meetings: live })?.alert;
       if (alert?.kind !== 'overdue' || toLocalISO(alert.yearEnd) !== agmHeldReminder.dueDate) {
         setAgmHeldReminder(null);
-        showToast(`${bc.name}: a colleague has already entered an AGM for this year. Press F5 to see it.`, 'info');
+        showToast(`${bc.name}: this AGM alert has changed, so nothing was saved. Press F5 and check it again.`, 'info');
         return;
       }
     } catch { showToast('Could not check for other AGMs. Check your connection and try again.', 'error'); return; }
