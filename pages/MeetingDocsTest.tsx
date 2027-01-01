@@ -14,6 +14,7 @@ import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplate
 import { isPortalUpdatedError, PORTAL_UPDATED_MESSAGE } from '../utils/portalUpdated';
 import { useDialog } from '../contexts/DialogContext';
 import { useToast } from '../contexts/ToastContext';
+import EmailButtons from '../components/EmailButtons';
 import { localToday } from '../utils/dates';
 
 type TemplateKey = 'noiCoverLetter' | 'responseForm' | 'debtCollectionFlowchart' | 'noticeOfDelegation' | 'aigAssociationLiabilityBc' | 'noiCoverLetterIsoc' | 'responseFormIsoc' | 'debtCollectionFlowchartIsoc' | 'declarationFormIsoc' | 'aigAssociationLiabilityIsoc';
@@ -158,7 +159,6 @@ const MeetingDocsTest: React.FC = () => {
   const searchRef = useRef<HTMLDivElement>(null);
   const [emailModal, setEmailModal] = useState<{ subject: string; body: string; label: string } | null>(null);
   const [emailBody, setEmailBody] = useState('');
-  const [emailCopied, setEmailCopied] = useState(false);
   const [pendingDownload, setPendingDownload] = useState<{ key: TemplateKey; format: 'docx' | 'pdf' } | null>(null);
   const [downloadMsg, setDownloadMsg] = useState<string | null>(null);
 
@@ -501,7 +501,7 @@ const MeetingDocsTest: React.FC = () => {
           </button>
           {hasEmail && (
             <button
-              onClick={() => { const d = buildEmailDraft(key); if (d) { setEmailModal(d); setEmailBody(d.body); setEmailCopied(false); } }}
+              onClick={() => { const d = buildEmailDraft(key); if (d) { setEmailModal(d); setEmailBody(d.body); } }}
               disabled={!selectedBcId}
               className="flex items-center gap-1.5 py-2 px-3 bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-600 hover:text-white border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-400 text-xs font-bold rounded-lg transition-colors disabled:opacity-40"
             >
@@ -791,7 +791,7 @@ const MeetingDocsTest: React.FC = () => {
     {emailModal && (
       <div
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        onClick={e => { if (e.target === e.currentTarget) { setEmailModal(null); setEmailCopied(false); } }}
+        onClick={e => { if (e.target === e.currentTarget) { setEmailModal(null); } }}
       >
         <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-lg">
           <div className="flex items-center justify-between p-5 border-b dark:border-slate-700">
@@ -804,7 +804,7 @@ const MeetingDocsTest: React.FC = () => {
                 <p className="text-xs text-slate-500 dark:text-slate-400">{emailModal.label}</p>
               </div>
             </div>
-            <button onClick={() => { setEmailModal(null); setEmailCopied(false); }} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
+            <button onClick={() => { setEmailModal(null); }} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
               <X size={18} />
             </button>
           </div>
@@ -816,28 +816,18 @@ const MeetingDocsTest: React.FC = () => {
               </div>
             </div>
             <div>
-              <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Body — edit before copying</p>
+              <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Body</p>
               <textarea
                 className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 resize-y min-h-[200px] outline-none focus:ring-2 focus:ring-pink-500 leading-relaxed"
                 value={emailBody}
                 onChange={e => setEmailBody(e.target.value)}
               />
             </div>
-            <p className="text-[12px] text-slate-500 dark:text-slate-400">Text is fully editable — adjust wording before copying.</p>
+            <p className="text-[12px] text-slate-500 dark:text-slate-400">Change the wording if needed, then copy it or open it in your email. Attach the documents and choose who to send it to there.</p>
           </div>
           <div className="flex items-center justify-between px-5 pb-5">
             <p className="text-[12px] text-slate-500 dark:text-slate-400">BC: <span className="font-semibold text-slate-500 dark:text-slate-400">{selectedComplex?.bcNumber} — {selectedComplex?.name}</span></p>
-            <button
-              onClick={() => {
-                navigator.clipboard.writeText(`Subject: ${emailModal.subject}\n\n${emailBody}`).then(() => {
-                  setEmailCopied(true);
-                  setTimeout(() => setEmailCopied(false), 2200);
-                });
-              }}
-              className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-colors ${emailCopied ? 'bg-emerald-700 text-white' : 'bg-pink-600 hover:bg-pink-700 text-white'}`}
-            >
-              {emailCopied ? <><Check size={13} /> Copied!</> : <><Copy size={13} /> Copy to Clipboard</>}
-            </button>
+          <EmailButtons subject={emailModal.subject} body={emailBody} />
           </div>
         </div>
       </div>

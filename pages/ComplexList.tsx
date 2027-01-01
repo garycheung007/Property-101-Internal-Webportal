@@ -20,6 +20,7 @@ import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplate
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS, DEFAULT_POST_MEETING_FIELDS } from '../constants/defaults';
 import FieldHint from '../components/FieldHint';
 import { useToast } from '../contexts/ToastContext';
+import EmailButtons from '../components/EmailButtons';
 import { sameValue, mergeRemote, mergeMeetings } from '../utils/recordChanges';
 import { getLevyInstalments, getRenewalState, isLevyOutstanding } from '../utils/schedules';
 import { parseDate, toLocalISO, localToday, addDays, daysBetween } from '../utils/dates';
@@ -509,7 +510,6 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const [agmEmailModal, setAgmEmailModal] = useState(false);
     const [agmEmailSubject, setAgmEmailSubject] = useState('');
     const [agmEmailBody, setAgmEmailBody] = useState('');
-    const [agmEmailCopied, setAgmEmailCopied] = useState(false);
     const [showRenewalPrompt, setShowRenewalPrompt] = useState(false);
     const [bwofRenewalPrompt, setBwofRenewalPrompt] = useState<{ show: boolean, pendingDate: string }>({ show: false, pendingDate: '' });
     const [feeEditing, setFeeEditing] = useState(false);
@@ -2382,7 +2382,6 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                             const subject = tpl ? applyTags(tpl.subject) : `${meetingForm.type} Notice — BC ${form.bcNumber} / ${form.name}`;
                                                             setAgmEmailSubject(subject);
                                                             setAgmEmailBody(body);
-                                                            setAgmEmailCopied(false);
                                                             setAgmEmailModal(true);
                                                         }}
                                                         className="flex items-center gap-1.5 px-3 py-2 bg-pink-50 dark:bg-pink-900/20 hover:bg-pink-600 hover:text-white border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-400 text-[12px] font-bold rounded-lg transition-colors"
@@ -2799,7 +2798,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     {agmEmailModal && (
                         <div
                             className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-black/50 p-4"
-                            onClick={e => { if (e.target === e.currentTarget) { setAgmEmailModal(false); setAgmEmailCopied(false); } }}
+                            onClick={e => { if (e.target === e.currentTarget) { setAgmEmailModal(false); } }}
                         >
                             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-lg">
                                 <div className="flex items-center justify-between p-5 border-b dark:border-slate-700">
@@ -2812,7 +2811,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             <p className="text-xs text-slate-500 dark:text-slate-400">{meetingForm.type} Notification — {form.name}</p>
                                         </div>
                                     </div>
-                                    <button onClick={() => { setAgmEmailModal(false); setAgmEmailCopied(false); }} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
+                                    <button onClick={() => { setAgmEmailModal(false); }} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
                                         <X size={18} />
                                     </button>
                                 </div>
@@ -2820,32 +2819,22 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     <div>
                                         <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Subject</p>
                                         <div className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 select-all">
-                                            {meetingForm.type} Notice — BC {form.bcNumber} / {form.name}
+                                            {agmEmailSubject}
                                         </div>
                                     </div>
                                     <div>
-                                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Body — edit before copying</p>
+                                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Body</p>
                                         <textarea
                                             className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-700 dark:text-slate-200 resize-y min-h-[220px] outline-none focus:ring-2 focus:ring-pink-500 leading-relaxed"
                                             value={agmEmailBody}
                                             onChange={e => setAgmEmailBody(e.target.value)}
                                         />
                                     </div>
-                                    <p className="text-[12px] text-slate-500 dark:text-slate-400">Text is fully editable — adjust wording before copying.</p>
+                                    <p className="text-[12px] text-slate-500 dark:text-slate-400">Change the wording if needed, then copy it or open it in your email. Attach the documents and choose who to send it to there.</p>
                                 </div>
                                 <div className="flex items-center justify-between px-5 pb-5">
                                     <p className="text-[12px] text-slate-500 dark:text-slate-400">BC: <span className="font-semibold text-slate-500 dark:text-slate-400">{form.bcNumber} — {form.name}</span></p>
-                                    <button
-                                        onClick={() => {
-                                            navigator.clipboard.writeText(`Subject: ${agmEmailSubject}\n\n${agmEmailBody}`).then(() => {
-                                                setAgmEmailCopied(true);
-                                                setTimeout(() => setAgmEmailCopied(false), 2200);
-                                            });
-                                        }}
-                                        className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-colors ${agmEmailCopied ? 'bg-emerald-700 text-white' : 'bg-pink-600 hover:bg-pink-700 text-white'}`}
-                                    >
-                                        {agmEmailCopied ? <><Check size={13} /> Copied!</> : <><Copy size={13} /> Copy to Clipboard</>}
-                                    </button>
+          <EmailButtons subject={agmEmailSubject} body={agmEmailBody} />
                                 </div>
                             </div>
                         </div>

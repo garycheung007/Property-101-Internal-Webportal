@@ -130,6 +130,21 @@ export const isLevyOutstanding = (bc: BodyCorporate, l: LevyInstalment): boolean
   return true;
 };
 
+/**
+ * The levy records with one status set on the given instalments. Older levies settled by one
+ * "done up to" date are recorded as dealt with first, because that date stops counting as soon
+ * as any levy has its own record.
+ */
+export const setLevyStatus = (
+  bc: BodyCorporate, dueDates: string[], entry: Omit<NonNullable<BodyCorporate['levyInstalmentStatuses']>[number], 'dueDate'>, now = new Date(),
+): NonNullable<BodyCorporate['levyInstalmentStatuses']> => {
+  const saved = bc.levyInstalmentStatuses || [];
+  const settled = saved.length ? [] : getLevyInstalments(bc, now)
+    .filter(l => l.dueDate < startOfDay(now) && !isLevyOutstanding(bc, l))
+    .map(l => ({ ...entry, dueDate: l.dueDateStr, status: 'resolved' as const, note: 'Dealt with earlier' }));
+  return [...[...saved, ...settled].filter(s => !dueDates.includes(s.dueDate)), ...dueDates.map(dueDate => ({ ...entry, dueDate }))];
+};
+
 export const getLtmpDue = (bc: BodyCorporate): Date | null => {
   const last = parseDate(bc.ltmpLastRenewalDate);
   return last && new Date(last.getFullYear() + LTMP_REVIEW_YEARS, last.getMonth(), last.getDate());

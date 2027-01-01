@@ -8,7 +8,7 @@ import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS } from '../con
 import StartAgmProcessModal from '../components/StartAgmProcessModal';
 import { useAgmHeld } from '../components/AgmHeldModal';
 import { toLocalISO, localToday, daysBetween, isSnoozeActive } from '../utils/dates';
-import { getAgmCycle } from '../utils/schedules';
+import { getAgmCycle, setLevyStatus } from '../utils/schedules';
 import { isCriticalAlert, snoozeChecker, useDashboardManager } from '../utils/dashboardFilter';
 import { useDialog } from '../contexts/DialogContext';
 import { useToast } from '../contexts/ToastContext';
@@ -460,9 +460,7 @@ const Dashboard: React.FC = () => {
   const handleLevyMarkDone = async (bcId: string, ...dueDates: string[]) => {
       const bc = complexes.find(c => c.id === bcId);
       if (!bc) return;
-      const existing = bc.levyInstalmentStatuses || [];
-      const updated = existing.filter(s => !dueDates.includes(s.dueDate));
-      dueDates.forEach(dueDate => updated.push({ dueDate, status: 'resolved' as const, lastUpdated: localToday(), updatedBy: user?.name || '' }));
+      const updated = setLevyStatus(bc, dueDates, { status: 'resolved', lastUpdated: localToday(), updatedBy: user?.name || '' });
       const lastDebtCollectionDate = [bc.lastDebtCollectionDate || '', ...dueDates].sort().pop();
       await patchComplex(bc, { lastDebtCollectionDate, levyInstalmentStatuses: updated });
   };
@@ -471,11 +469,9 @@ const Dashboard: React.FC = () => {
       if (!levyLogTarget || !levyLogAction) return;
       const bc = complexes.find(c => c.id === levyLogTarget.bcId);
       if (!bc) return;
-      const existing = bc.levyInstalmentStatuses || [];
-      const statusMap: Record<string, 'contacted' | 'letter_sent' | 'resolved' | 'escalated'> = { letter_sent: 'letter_sent', phone_call: 'contacted', owner_responded: 'contacted', waived: 'resolved' };
+      const statusMap: Record<string, 'contacted' | 'letter_sent' | 'resolved' | 'escalated'> = { letter_sent: 'letter_sent', phone_call: 'contacted', owner_responded: 'contacted', waived: 'resolved', nothing_outstanding: 'resolved' };
       const newStatus = statusMap[levyLogAction] ?? 'contacted';
-      const updated = existing.filter(s => s.dueDate !== levyLogTarget.dueDate);
-      updated.push({ dueDate: levyLogTarget.dueDate, status: newStatus, lastUpdated: localToday(), updatedBy: user?.name || '', note: levyLogNote || undefined });
+      const updated = setLevyStatus(bc, [levyLogTarget.dueDate], { status: newStatus, lastUpdated: localToday(), updatedBy: user?.name || '', note: levyLogNote || undefined });
       await patchComplex(bc, { levyInstalmentStatuses: updated });
       setLevyLogTarget(null); setLevyLogAction(''); setLevyLogNote('');
   };
@@ -1217,6 +1213,7 @@ const Dashboard: React.FC = () => {
           phone_call: 'Called owner regarding overdue levy.',
           owner_responded: 'Owner acknowledged debt and agreed to arrange payment.',
           waived: 'Debt waived — no further action required.',
+          nothing_outstanding: 'Checked. Nothing outstanding for this instalment.',
         };
         return (
           <div className="fixed inset-0 !mt-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setLevyLogTarget(null)}>
@@ -1253,8 +1250,9 @@ const Dashboard: React.FC = () => {
                       { val: 'phone_call', label: 'Phone Call', icon: <Phone size={13} /> },
                       { val: 'owner_responded', label: 'Owner Responded', icon: <MessageSquare size={13} /> },
                       { val: 'waived', label: 'Waived', icon: <Ban size={13} /> },
+                      { val: 'nothing_outstanding', label: 'Nothing outstanding', icon: <CheckCircle2 size={13} /> },
                     ].map(({ val, label, icon }) => (
-                      <button key={val} onClick={() => { setLevyLogAction(val); if (!levyLogNote) setLevyLogNote(noteSuggestions[val] || ''); }} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${levyLogAction === val ? 'bg-pink-600 text-white border-pink-600' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-pink-400 hover:text-pink-600'}`}>{icon}{label}</button>
+                      <button key={val} onClick={() => { setLevyLogAction(val); if (!levyLogNote || Object.values(noteSuggestions).includes(levyLogNote)) setLevyLogNote(noteSuggestions[val] || ''); }} className={`${val === 'nothing_outstanding' ? 'col-span-2 ' : ''}flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${levyLogAction === val ? 'bg-pink-600 text-white border-pink-600' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-pink-400 hover:text-pink-600'}`}>{icon}{label}</button>
                     ))}
                   </div>
                 </div>
