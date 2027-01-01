@@ -280,6 +280,7 @@ export interface BodyCorporate {
   writtenClaimByBC?: boolean;
   waterRateDescription?: string;
   waterRateContractorId?: string;
+  waterLastReadingDate?: string;
   operatingFundBalance?: string;
   reserveFundBalance?: string;
   remedialWorkDone?: boolean;

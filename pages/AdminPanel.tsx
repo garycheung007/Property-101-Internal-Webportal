@@ -1290,7 +1290,7 @@ const AdminPanel: React.FC = () => {
                                 <h2 className="text-sm font-bold uppercase tracking-widest flex items-center gap-2">
                                     <Droplets size={18} className="text-pink-600" /> Water Rate Options
                                 </h2>
-                                <p className="text-xs text-slate-400">Configure the water rate descriptions available for each complex. The first option is the default shown when no selection has been made.</p>
+                                <p className="text-xs text-slate-400">Configure the water rate descriptions available for each complex. Complexes with no selection show as "Not set". Keep the words "on-charged", "utility agent", "own meter" or "included in" in the wording, because the S147 uses them to tell how water is charged.</p>
                                 <div className="space-y-2">
                                     {localWaterRateOptions.map((opt, idx) => (
                                         <div key={idx} className="flex items-center gap-2 group">
@@ -1304,7 +1304,6 @@ const AdminPanel: React.FC = () => {
                                                     setLocalWaterRateOptions(next);
                                                 }}
                                             />
-                                            {idx === 0 && <span className="text-[10px] font-bold text-slate-400 uppercase whitespace-nowrap">Default</span>}
                                             {idx > 0 && (
                                                 <button
                                                     onClick={() => setLocalWaterRateOptions(localWaterRateOptions.filter((_, i) => i !== idx))}

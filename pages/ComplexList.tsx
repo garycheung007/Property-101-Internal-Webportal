@@ -14,6 +14,7 @@ import {
     Hash, Upload, AlertTriangle
 } from 'lucide-react';
 import { BodyCorporate, Meeting, InsuranceStepStatus, WorkflowStepConfig, MeetingChecklistItem, ConflictEntry, MeetingDateSettings, PostMeetingField, UnitEntry } from '../types';
+import { isWaterOnCharged, localToday } from '../utils/waterCharges';
 import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplates';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS, DEFAULT_POST_MEETING_FIELDS } from '../constants/defaults';
 import FieldHint from '../components/FieldHint';
@@ -531,7 +532,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     useEffect(() => {
         const initialForm = {
             ...complex,
-            waterRateDescription: complex.waterRateDescription || systemSettings.waterRateOptions?.[0] || '',
+            waterRateDescription: complex.waterRateDescription || '',
         };
         setForm(initialForm);
         setBaseline(initialForm);
@@ -3292,18 +3293,39 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     </div>
                                     <div>
                                         <h3 className="font-bold text-lg dark:text-white">Water Rate</h3>
-                                        <p className="text-xs text-slate-500">How water is charged for this complex. Used in the S146 disclosure.</p>
+                                        <p className="text-xs text-slate-500">How water is charged for this complex. Used in the S146 and S147 disclosures.</p>
                                     </div>
                                 </div>
                                 <select
                                     className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500"
-                                    value={form.waterRateDescription || (systemSettings.waterRateOptions?.[0] ?? '')}
+                                    value={form.waterRateDescription || ''}
                                     onChange={e => setForm(f => ({ ...f, waterRateDescription: e.target.value, waterRateContractorId: '' }))}
                                 >
-                                    {(systemSettings.waterRateOptions ?? ['Water rate not included in levy — unit has its own meter']).map((opt, i) => (
-                                        <option key={i} value={opt}>{opt}</option>
-                                    ))}
+                                    <option value="">— Not set —</option>
+                                    {(() => {
+                                        const opts = systemSettings.waterRateOptions ?? ['Water rate not included in levy — unit has its own meter'];
+                                        const current = form.waterRateDescription;
+                                        return (current && !opts.includes(current) ? [current, ...opts] : opts).filter(Boolean).map((opt, i) => (
+                                            <option key={i} value={opt}>{opt}</option>
+                                        ));
+                                    })()}
                                 </select>
+                                {!form.waterRateDescription && (
+                                    <p className="mt-2 text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1.5"><AlertCircle size={12} /> Not set. An S147 can't be downloaded for this complex until an option is chosen and saved.</p>
+                                )}
+                                {isWaterOnCharged(form.waterRateDescription) && (
+                                    <div className="mt-4 max-w-xs">
+                                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Last Water Reading Date</label>
+                                        <input
+                                            type="date"
+                                            max={localToday()}
+                                            className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500"
+                                            value={form.waterLastReadingDate || ''}
+                                            onChange={e => setForm(f => ({ ...f, waterLastReadingDate: e.target.value }))}
+                                        />
+                                        <p className="text-xs text-slate-500 mt-1">Update after each reading. The S147 fills this date in for you.</p>
+                                    </div>
+                                )}
                                 {(['third party', 'utility agent'].some(kw => (form.waterRateDescription || '').toLowerCase().includes(kw))) && (
                                     <div className="mt-3 space-y-2">
                                         <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Utility Agent</label>

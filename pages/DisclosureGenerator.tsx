@@ -10,6 +10,7 @@ import { db } from '../firebase';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Contractor, TemplateFileRecord } from '../types';
+import { MeteredAnswer, MeteredInput, buildMeteredStatement, defaultMeteredAnswer, getMeteredProblem, localToday } from '../utils/waterCharges';
 
 // Minimal 1×1 transparent GIF used as fallback when no signature is available
 const TRANSPARENT_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -127,9 +128,10 @@ const DisclosureGenerator: React.FC = () => {
   const [legalProceedings, setLegalProceedings] = useState<boolean>(false);
   const [ruleChangeAfterS146, setRuleChangeAfterS146] = useState(false);
   const [pcdsPreparationDate, setPcdsPreparationDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [waterReadingDate, setWaterReadingDate] = useState(() => new Date().toISOString().split('T')[0]);
+  // null = staff have not changed it, so the value saved on the complex applies
+  const [waterReadingDateEdit, setWaterReadingDateEdit] = useState<string | null>(null);
+  const [meteredAnswerChoice, setMeteredAnswerChoice] = useState<MeteredAnswer | null>(null);
   const [waterAmountOutstanding, setWaterAmountOutstanding] = useState('');
-  const [lastWaterMeterReading, setLastWaterMeterReading] = useState('');
   const [lastWaterCharge, setLastWaterCharge] = useState('');
   const [docxTemplates, setDocxTemplates] = useState<Partial<Record<string, TemplateFileRecord>>>({});
   const [previewHtml, setPreviewHtml] = useState('');
@@ -172,9 +174,23 @@ const DisclosureGenerator: React.FC = () => {
         !inv.deletedAt
       )
     : undefined;
-  const _wdesc = (selectedComplex?.waterRateDescription || '').toLowerCase();
-  const isBcOnCharged = (_wdesc.includes('on-charged') || _wdesc.includes('on charged')) &&
-    !_wdesc.includes('utility agent') && !_wdesc.includes('third party');
+  const meteredAnswer: MeteredAnswer = meteredAnswerChoice ?? defaultMeteredAnswer(selectedComplex?.waterRateDescription);
+  const waterReadingDate = waterReadingDateEdit ?? selectedComplex?.waterLastReadingDate ?? '';
+  const meteredInput: MeteredInput = {
+    description: selectedComplex?.waterRateDescription,
+    answer: meteredAnswer,
+    readingDate: waterReadingDate,
+    amountOutstanding: waterAmountOutstanding,
+    lastCharge: lastWaterCharge,
+  };
+  const meteredProblem = docType === 's147' && selectedComplex ? getMeteredProblem(meteredInput) : null;
+  // Water figures belong to one unit and one document, so they never carry over to another.
+  const resetWater = () => {
+    setMeteredAnswerChoice(null);
+    setWaterReadingDateEdit(null);
+    setWaterAmountOutstanding('');
+    setLastWaterCharge('');
+  };
   const levyHint = selectedComplex?.approvedBudget && selectedComplex?.units
     ? `= $${(Number(selectedComplex.approvedBudget) / Number(selectedComplex.units)).toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (budget ÷ units)`
     : null;
@@ -213,10 +229,7 @@ const DisclosureGenerator: React.FC = () => {
     setLegalProceedings(false);
     setRuleChangeAfterS146(false);
     setPcdsPreparationDate(new Date().toISOString().split('T')[0]);
-    setWaterReadingDate(new Date().toISOString().split('T')[0]);
-    setWaterAmountOutstanding('');
-    setLastWaterMeterReading('');
-    setLastWaterCharge('');
+    resetWater();
     setPreviewHtml('');
     setInvoiceEnabled(false);
     setInvoiceTierId('');
@@ -379,7 +392,8 @@ const DisclosureGenerator: React.FC = () => {
       levyOutstanding:      `$${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       legalProceedings:     legalProceedings ? 'has been' : 'has not been',
       ruleChangeAfterS146:  ruleChangeAfterS146 ? 'have' : 'have not',
-      meteredCharges:       isBcOnCharged ? 'are' : 'are not',
+      meteredCharges:       meteredAnswer === 'unpaid' ? 'are' : 'are not',
+      meteredStatement:     buildMeteredStatement(meteredInput),
       waterReadingDate:     (() => {
         if (!waterReadingDate) return '[Reading Date]';
         const d = new Date(waterReadingDate + 'T00:00:00');
@@ -388,7 +402,7 @@ const DisclosureGenerator: React.FC = () => {
         return `${day} ${month} ${d.getFullYear()}`;
       })(),
       waterAmountOutstanding: formatNZD(waterAmountOutstanding, '[Amount]'),
-      lastWaterMeterReading: lastWaterMeterReading || '',
+      lastWaterMeterReading: '',
       lastWaterCharge:      formatNZD(lastWaterCharge, ''),
       invoiceAmount:        formatNZD(invoiceAmount, '[Invoice Amount]'),
       pcdsPreparationDate:  (() => {
@@ -434,6 +448,7 @@ const DisclosureGenerator: React.FC = () => {
       PCDS_Preparation_Date: vals.pcdsPreparationDate,
       Insurance_Company: vals.insuranceUnderwriter,
       Metered_Charges: vals.meteredCharges,
+      Metered_Charges_Statement: vals.meteredStatement,
       Water_Reading_Date: vals.waterReadingDate,
       Water_Amount_Outstanding: vals.waterAmountOutstanding,
       Last_Water_Meter_Reading: vals.lastWaterMeterReading,
@@ -491,6 +506,7 @@ const DisclosureGenerator: React.FC = () => {
       pcds_preparation_date: vals.pcdsPreparationDate,
       insurance_company: vals.insuranceUnderwriter,
       metered_charges: vals.meteredCharges,
+      metered_charges_statement: vals.meteredStatement,
       water_reading_date: vals.waterReadingDate,
       water_amount_outstanding: vals.waterAmountOutstanding,
       last_water_meter_reading: vals.lastWaterMeterReading,
@@ -606,7 +622,8 @@ const DisclosureGenerator: React.FC = () => {
   };
 
   const handleDownloadDocx = async () => {
-    if (!currentTemplate || !selectedComplex) return;
+    // Checked here, before the invoice step, so a blocked S147 never raises an invoice.
+    if (!currentTemplate || !selectedComplex || meteredProblem) return;
     if (invoiceEnabled && invoiceAmount && parseFloat(invoiceAmount) > 0) {
       if (duplicateInvoice) {
         setPendingDownload('docx');
@@ -655,7 +672,7 @@ const DisclosureGenerator: React.FC = () => {
                 ] as const).map(type => (
                   <button
                     key={type.id}
-                    onClick={() => { setDocType(type.id); setPreviewHtml(''); setInvoiceEnabled(type.id === 'cpl'); setInvoiceTierId(''); setInvoiceCustomAmount(''); setInvoiceSuccess(false); }}
+                    onClick={() => { setDocType(type.id); resetWater(); setPreviewHtml(''); setInvoiceEnabled(type.id === 'cpl'); setInvoiceTierId(''); setInvoiceCustomAmount(''); setInvoiceSuccess(false); }}
                     className={`flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${docType === type.id ? 'border-pink-600 bg-pink-50 dark:bg-pink-900/10' : 'border-transparent bg-slate-50 dark:bg-slate-800/50 text-slate-500'}`}
                   >
                     <div className={`w-2 h-2 rounded-full ${docType === type.id ? 'bg-pink-600' : 'bg-slate-300'}`} />
@@ -723,6 +740,7 @@ const DisclosureGenerator: React.FC = () => {
                       onChange={e => {
                         const num = e.target.value;
                         setUnitNumber(num);
+                        resetWater();
                         if (num) {
                           const data = getUnitLevyData(num);
                           if (data) {
@@ -745,7 +763,7 @@ const DisclosureGenerator: React.FC = () => {
                       ))}
                     </select>
                   ) : (
-                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 5A" value={unitNumber} onChange={e => setUnitNumber(e.target.value)} />
+                    <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 5A" value={unitNumber} onChange={e => { setUnitNumber(e.target.value); resetWater(); }} />
                   )}
                 </div>
                 <div>
@@ -891,28 +909,46 @@ const DisclosureGenerator: React.FC = () => {
                       <p className="text-[10px] text-slate-400 mt-1.5">These descriptions populate <span className="font-mono">&#123;&#123;Levy_Item_1_Desc&#125;&#125;</span> … <span className="font-mono">&#123;&#123;Levy_Item_{levyItems.length}_Desc&#125;&#125;</span> in your template.</p>
                     </div>
                   ); })()}
-                  <div className="pt-3 border-t dark:border-slate-800 grid grid-cols-2 gap-3">
+                  <div className="pt-3 border-t dark:border-slate-800 space-y-3">
                     <div>
-                      <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Last Water Meter Reading (if any)</label>
-                      <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 1234" value={lastWaterMeterReading} onChange={e => setLastWaterMeterReading(e.target.value)} />
+                      <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Metered Charges (water)</label>
+                      <select
+                        className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500"
+                        value={meteredAnswer}
+                        onChange={e => setMeteredAnswerChoice(e.target.value as MeteredAnswer)}
+                      >
+                        {!defaultMeteredAnswer(selectedComplex?.waterRateDescription) && <option value="">— Select —</option>}
+                        <option value="none">No metered charges</option>
+                        <option value="paid">Nothing unpaid</option>
+                        <option value="unpaid">Unpaid</option>
+                      </select>
                     </div>
-                    <div>
-                      <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Last Water Charge ($) (if any)</label>
-                      <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 45.00" value={lastWaterCharge} onChange={e => setLastWaterCharge(e.target.value)} />
-                    </div>
+                    {(meteredAnswer === 'paid' || meteredAnswer === 'unpaid') && (
+                      <div className="space-y-3">
+                        <div>
+                          <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">
+                            Last Water Reading Date
+                            {waterReadingDateEdit === null && waterReadingDate ? <span className="ml-1 font-normal normal-case text-emerald-500">auto</span> : null}
+                          </label>
+                          <input type="date" max={localToday()} className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500" value={waterReadingDate} onChange={e => setWaterReadingDateEdit(e.target.value)} />
+                        </div>
+                        {meteredAnswer === 'unpaid' ? (
+                          <div>
+                            <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Amount Unpaid ($)</label>
+                            <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500" placeholder="e.g. 92.99" value={waterAmountOutstanding} onChange={e => setWaterAmountOutstanding(e.target.value)} />
+                          </div>
+                        ) : (
+                          <div>
+                            <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Last Water Charge ($)</label>
+                            <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500" placeholder="e.g. 92.99" value={lastWaterCharge} onChange={e => setLastWaterCharge(e.target.value)} />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {selectedComplex && !meteredProblem && (
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 italic">{buildMeteredStatement(meteredInput)}</p>
+                    )}
                   </div>
-                  {isBcOnCharged && (
-                    <div className="pt-3 border-t dark:border-slate-800 grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Last Water Reading Date</label>
-                        <input type="date" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500" value={waterReadingDate} onChange={e => setWaterReadingDate(e.target.value)} />
-                      </div>
-                      <div>
-                        <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Water Amount Outstanding ($)</label>
-                        <input type="text" className="w-full rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white p-2.5 text-sm" placeholder="e.g. 0" value={waterAmountOutstanding} onChange={e => setWaterAmountOutstanding(e.target.value)} />
-                      </div>
-                    </div>
-                  )}
                   <div>
                     <label className="block text-[8px] font-bold text-slate-500 uppercase mb-1">Legal Proceedings?</label>
                     <button
@@ -930,6 +966,12 @@ const DisclosureGenerator: React.FC = () => {
               )}
             </div>
 
+            {meteredProblem && (
+              <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1.5">
+                <AlertTriangle size={12} className="mt-0.5 shrink-0" /> <span><strong>Word download is on hold.</strong> {meteredProblem}</span>
+              </p>
+            )}
+
             {/* Action buttons */}
             <div className="flex gap-2">
               <button
@@ -942,7 +984,7 @@ const DisclosureGenerator: React.FC = () => {
               </button>
               <button
                 onClick={handleDownloadDocx}
-                disabled={!selectedBcId || !currentTemplate}
+                disabled={!selectedBcId || !currentTemplate || !!meteredProblem}
                 className="flex-1 flex items-center justify-center gap-2 py-3 bg-[#2b579a] hover:bg-[#1e3f72] text-white rounded-xl font-bold text-xs uppercase tracking-widest transition-all disabled:opacity-40"
               >
                 <Download size={16} /> Word
@@ -1061,7 +1103,8 @@ const DisclosureGenerator: React.FC = () => {
                 </div>
                 <button
                   onClick={handleDownloadDocx}
-                  className="bg-[#2b579a] hover:bg-[#1e3f72] text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all uppercase"
+                  disabled={!!meteredProblem}
+                  className="bg-[#2b579a] hover:bg-[#1e3f72] text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all uppercase disabled:opacity-40"
                 >
                   <Download size={14} /> Export to Word
                 </button>
