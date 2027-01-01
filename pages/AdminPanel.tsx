@@ -22,6 +22,7 @@ import FieldHint from '../components/FieldHint';
 import { useToast } from '../contexts/ToastContext';
 import { parseDate, localToday, daysBetween } from '../utils/dates';
 import { useDialog } from '../contexts/DialogContext';
+import { ComplexDetailsImport, UnitListsImport } from '../components/ComplexImport';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1', '#ec4899'];
 
@@ -169,110 +170,6 @@ const UserEditModal: React.FC<{ user: User | null; onClose: () => void; onSave: 
     );
 };
 
-// ── CSV Import/Export ──────────────────────────────────────────────────────
-
-interface CsvColumnDef { key: keyof BodyCorporate; header: string; type?: 'number' | 'boolean' | 'date'; }
-interface CsvChange { field: string; oldValue: string; newValue: string; }
-interface CsvPreviewRow { id: string; bcNumber: string; name: string; changes: CsvChange[]; updates: Partial<BodyCorporate>; }
-interface CsvNewRow { tempId: string; bcNumber: string; name: string; address: string; newData: Partial<BodyCorporate>; }
-interface CsvDuplicateWarning { rowNum: number; csvName: string; csvBcNumber: string; matchField: string; matchedName: string; matchedBcNumber: string; }
-
-const CSV_COLUMNS: CsvColumnDef[] = [
-    { key: 'bcNumber',                   header: 'BC Number' },
-    { key: 'name',                       header: 'Name' },
-    { key: 'address',                    header: 'Address' },
-    { key: 'units',                      header: 'Units',                        type: 'number' },
-    { key: 'type',                       header: 'Type' },
-    { key: 'managerName',                header: 'Manager Name' },
-    { key: 'managementFee',              header: 'Management Fee',               type: 'number' },
-    { key: 'managementStartDate',        header: 'Management Start Date',        type: 'date' },
-    { key: 'onboardingType',             header: 'Onboarding Type' },
-    { key: 'financialYearStart',         header: 'FY Start' },
-    { key: 'financialYearEnd',           header: 'FY End' },
-    { key: 'isGstRegistered',            header: 'GST Registered',               type: 'boolean' },
-    { key: 'insuranceExpiry',            header: 'Insurance Expiry',             type: 'date' },
-    { key: 'insuranceBroker',            header: 'Insurance Broker' },
-    { key: 'insuranceUnderwriter',       header: 'Insurance Underwriter' },
-    { key: 'lastInsuranceValuationDate', header: 'Last Valuation Date',          type: 'date' },
-    { key: 'insuranceValuer',             header: 'Last Valuer' },
-    { key: 'hasBwof',                    header: 'Has BWOF',                     type: 'boolean' },
-    { key: 'bwofExpiry',                 header: 'BWOF Expiry',                  type: 'date' },
-    { key: 'bwofLastCompletionDate',     header: 'BWOF Last Completion',         type: 'date' },
-    { key: 'bwofNextRenewalDate',        header: 'BWOF Next Renewal',            type: 'date' },
-    { key: 'complianceCompany',          header: 'BWOF Compliance Company' },
-    { key: 'complianceContactEmail',     header: 'BWOF Compliance Email' },
-    { key: 'hasLtmp',                    header: 'Has LTMP',                     type: 'boolean' },
-    { key: 'ltmpCompletedDate',          header: 'LTMP Completed Date',          type: 'date' },
-    { key: 'ltmpLastRenewalDate',        header: 'LTMP Last Renewal',            type: 'date' },
-    { key: 'ltmpNextRenewalDate',        header: 'LTMP Next Renewal',            type: 'date' },
-    { key: 'hasHsReport',               header: 'Has H&S Report',               type: 'boolean' },
-    { key: 'hsReportDate',              header: 'H&S Report Date',              type: 'date' },
-    { key: 'hasBuildingManager',         header: 'Has Building Manager',         type: 'boolean' },
-    { key: 'buildingManagerCompany',     header: 'BM Company' },
-    { key: 'buildingManagerName',        header: 'BM Name' },
-    { key: 'buildingManagerPhone',       header: 'BM Phone' },
-    { key: 'buildingManagerEmail',       header: 'BM Email' },
-    { key: 'bcAccountName',              header: 'BC Account Name' },
-    { key: 'bcAccountNumber',            header: 'BC Account Number' },
-    { key: 'levyInstalments',            header: 'Levy Instalments Per Year' },
-    { key: 'levyDueDates',              header: 'Levy Due Dates' },
-    { key: 'waterRateDescription',       header: 'Water Rate Description' },
-    { key: 'operatingFundBalance',       header: 'Operating Fund Balance' },
-    { key: 'reserveFundBalance',         header: 'Reserve Fund Balance' },
-    { key: 'fundBalancesAsAt',           header: 'Fund Balances As At',          type: 'date' },
-    { key: 'numberOfCommitteeMeetings',  header: 'Committee Meetings Per Year',  type: 'number' },
-    { key: 'notes',                      header: 'Notes' },
-];
-
-const parseCsvLine = (line: string): string[] => {
-    const result: string[] = [];
-    let current = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') {
-            if (inQuotes && line[i + 1] === '"') { current += '"'; i++; }
-            else inQuotes = !inQuotes;
-        } else if (ch === ',' && !inQuotes) { result.push(current); current = ''; }
-        else current += ch;
-    }
-    result.push(current);
-    return result;
-};
-
-const escapeCsvValue = (val: string): string => {
-    if (val.includes(',') || val.includes('"') || val.includes('\n')) return `"${val.replace(/"/g, '""')}"`;
-    return val;
-};
-
-const formatDateForCsv = (dateStr: string): string => {
-    const parts = dateStr.split('-');
-    if (parts.length === 3 && parts[0].length === 4) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-    return dateStr;
-};
-
-const parseDateFromCsv = (val: string): string => {
-    const parts = val.split('/');
-    if (parts.length === 3 && parts[2].length === 4) return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-    return val;
-};
-
-const formatValueForCsv = (value: any, type?: string): string => {
-    if (value === undefined || value === null || value === '') return '';
-    if (type === 'boolean') return value ? 'Yes' : 'No';
-    if (type === 'date') return formatDateForCsv(String(value));
-    return String(value);
-};
-
-const parseValueFromCsv = (val: string, type?: string): any => {
-    if (type === 'boolean') return val.toLowerCase() === 'yes' || val.toLowerCase() === 'true';
-    if (type === 'date') return parseDateFromCsv(val);
-    if (type === 'number') { const n = Number(val); return isNaN(n) ? val : n; }
-    return val;
-};
-
-// ──────────────────────────────────────────────────────────────────────────────
-
 const InsuranceExpiryRow: React.FC<{ bc: BodyCorporate; onSave: (bc: BodyCorporate, changes: Partial<BodyCorporate>) => Promise<void> }> = ({ bc, onSave }) => {
     const [value, setValue] = useState(bc.insuranceExpiry || '');
     const [isSaving, setIsSaving] = useState(false);
@@ -387,7 +284,7 @@ const AdminPanel: React.FC = () => {
         complexes, managers, users, contractors, systemSettings, loading: dataLoading,
         roles, rolesLoaded, addRole, updateRole, deleteRole, seedDefaultRoles,
         addUser, updateUser, deleteUser, updateSystemSettings, initializeDummyData, toggleArchiveComplex, patchComplex,
-        restoreData, bulkUpdateComplexes, addComplexes,
+        restoreData,
         pricingTiers, updateInvoicePricingTiers,
     } = useData();
 
@@ -474,15 +371,6 @@ const AdminPanel: React.FC = () => {
     const [savingTiers, setSavingTiers] = useState(false);
     const [tierAddError, setTierAddError] = useState('');
 
-    // Data tab — CSV
-    const [csvPreview, setCsvPreview] = useState<CsvPreviewRow[] | null>(null);
-    const [csvSelectedIds, setCsvSelectedIds] = useState<Set<string>>(new Set());
-    const [csvNewRows, setCsvNewRows] = useState<CsvNewRow[]>([]);
-    const [csvSelectedNewIds, setCsvSelectedNewIds] = useState<Set<string>>(new Set());
-    const [csvDuplicates, setCsvDuplicates] = useState<CsvDuplicateWarning[]>([]);
-    const [csvErrors, setCsvErrors] = useState<string[]>([]);
-    const [csvImporting, setCsvImporting] = useState(false);
-    const [csvSuccess, setCsvSuccess] = useState('');
     // Data tab — JSON backup
     const [jsonPreview, setJsonPreview] = useState<{ complexes: number; users: number; contractors: number; hasSettings: boolean; exportedAt: string } | null>(null);
     const [jsonParsed, setJsonParsed] = useState<any>(null);
@@ -655,163 +543,6 @@ const AdminPanel: React.FC = () => {
                 </div>
             </div>
         );
-    };
-
-    // ── CSV handlers ────────────────────────────────────────────────────────
-    const handleCsvExport = () => {
-        const headers = ['ID', ...CSV_COLUMNS.map(c => c.header)];
-        const rows = complexes.map(bc =>
-            [escapeCsvValue(bc.id), ...CSV_COLUMNS.map(col => escapeCsvValue(formatValueForCsv((bc as any)[col.key], col.type)))]
-        );
-        const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-        const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `complexes-${localToday()}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
-    };
-
-    const handleCsvImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        e.target.value = '';
-        setCsvPreview(null); setCsvNewRows([]); setCsvDuplicates([]);
-        setCsvErrors([]); setCsvSuccess(''); setCsvSelectedIds(new Set()); setCsvSelectedNewIds(new Set());
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-            const raw = ev.target?.result as string;
-            const text = raw.charCodeAt(0) === 0xFEFF ? raw.slice(1) : raw;
-            const rows: string[] = [];
-            let cur = '', inQ = false;
-            for (let i = 0; i < text.length; i++) {
-                const ch = text[i];
-                if (ch === '"') { inQ = !inQ; cur += ch; }
-                else if (!inQ && (ch === '\n' || ch === '\r')) {
-                    if (ch === '\r' && text[i + 1] === '\n') i++;
-                    const t = cur.trim(); if (t) rows.push(t); cur = '';
-                } else { cur += ch; }
-            }
-            const last = cur.trim(); if (last) rows.push(last);
-
-            if (rows.length < 2) { setCsvErrors(['CSV has no data rows.']); return; }
-            const headers = parseCsvLine(rows[0]);
-            const errors: string[] = [];
-            const updates: CsvPreviewRow[] = [];
-            const newRows: CsvNewRow[] = [];
-            const duplicates: CsvDuplicateWarning[] = [];
-
-            for (let i = 1; i < rows.length; i++) {
-                const vals = parseCsvLine(rows[i]);
-                const row: Record<string, string> = {};
-                headers.forEach((h, idx) => { row[h] = vals[idx] ?? ''; });
-
-                const rowId = row['ID']?.trim();
-                const bcNum = row['BC Number']?.trim();
-                const rowName = row['Name']?.trim();
-                const rowAddress = row['Address']?.trim();
-
-                // Match existing: by ID first, then by BC Number
-                let existing = rowId ? complexes.find(c => c.id === rowId) : null;
-                if (!existing && bcNum) existing = complexes.find(c => c.bcNumber === bcNum);
-
-                if (existing) {
-                    // UPDATE — all fields including BC Number are now editable
-                    const changes: CsvChange[] = [];
-                    const fieldUpdates: Partial<BodyCorporate> = {};
-                    for (const col of CSV_COLUMNS) {
-                        const csvVal = row[col.header]?.trim();
-                        if (!csvVal) continue;
-                        const currentDisplay = formatValueForCsv((existing as any)[col.key], col.type);
-                        if (csvVal === currentDisplay) continue;
-                        const newVal = parseValueFromCsv(csvVal, col.type);
-                        (fieldUpdates as any)[col.key] = newVal;
-                        changes.push({ field: col.header, oldValue: currentDisplay || '(blank)', newValue: csvVal });
-                    }
-                    if (changes.length > 0) updates.push({ id: existing.id, bcNumber: existing.bcNumber, name: existing.name, changes, updates: fieldUpdates });
-                } else {
-                    // CREATE — validate required fields
-                    if (!bcNum && !rowName) { errors.push(`Row ${i + 1}: Missing BC Number and Name — skipped.`); continue; }
-
-                    // Duplicate checks: BC Number, Name, Address
-                    const dupByBc = bcNum ? complexes.find(c => c.bcNumber.toLowerCase() === bcNum.toLowerCase()) : null;
-                    const dupByName = rowName ? complexes.find(c => c.name.toLowerCase() === rowName.toLowerCase()) : null;
-                    const dupByAddress = rowAddress ? complexes.find(c => c.address.toLowerCase().trim() === rowAddress.toLowerCase().trim()) : null;
-
-                    if (dupByBc || dupByName || dupByAddress) {
-                        const matched = (dupByBc || dupByName || dupByAddress)!;
-                        const matchField = dupByBc ? 'BC Number' : dupByName ? 'Name' : 'Address';
-                        duplicates.push({ rowNum: i + 1, csvName: rowName || '(no name)', csvBcNumber: bcNum || '(no number)', matchField, matchedName: matched.name, matchedBcNumber: matched.bcNumber });
-                        continue;
-                    }
-
-                    // Build new complex data from all CSV columns
-                    const newData: Partial<BodyCorporate> = {};
-                    for (const col of CSV_COLUMNS) {
-                        const csvVal = row[col.header]?.trim();
-                        if (!csvVal) continue;
-                        (newData as any)[col.key] = parseValueFromCsv(csvVal, col.type);
-                    }
-                    newRows.push({ tempId: `new_${i}_${Date.now()}`, bcNumber: bcNum || '', name: rowName || '', address: rowAddress || '', newData });
-                }
-            }
-
-            setCsvErrors(errors);
-            setCsvPreview(updates);
-            setCsvNewRows(newRows);
-            setCsvDuplicates(duplicates);
-            setCsvSelectedIds(new Set(updates.map(r => r.id)));
-            setCsvSelectedNewIds(new Set(newRows.map(r => r.tempId)));
-        };
-        reader.readAsText(file, 'utf-8');
-    };
-
-    const handleApplyCsvChanges = async () => {
-        const toUpdate = (csvPreview || []).filter(row => csvSelectedIds.has(row.id));
-        const toCreate = csvNewRows.filter(row => csvSelectedNewIds.has(row.tempId));
-        if (toUpdate.length === 0 && toCreate.length === 0) return;
-        const msg = [
-            toUpdate.length > 0 ? `update ${toUpdate.length} complex${toUpdate.length !== 1 ? 'es' : ''}` : '',
-            toCreate.length > 0 ? `create ${toCreate.length} new complex${toCreate.length !== 1 ? 'es' : ''}` : '',
-        ].filter(Boolean).join(' and ');
-        if (!await confirm({ title: 'Import this file?', message: `This will ${msg}.`, confirmLabel: 'Import' })) return;
-        setCsvImporting(true);
-        try {
-            if (toUpdate.length > 0) await bulkUpdateComplexes(toUpdate.map(row => ({
-                id: row.id,
-                // New balances without their own date must not keep the old one.
-                ...(row.updates.operatingFundBalance || row.updates.reserveFundBalance ? { fundBalancesAsAt: '' } : {}),
-                ...row.updates,
-            })));
-            if (toCreate.length > 0) {
-                const newComplexes: BodyCorporate[] = toCreate.map((row, idx) => ({
-                    id: `bc_${Date.now()}_${idx}`,
-                    bcNumber: row.bcNumber,
-                    name: row.name,
-                    address: row.address,
-                    units: 0,
-                    managerName: '',
-                    managementFee: 0,
-                    financialYearEnd: '',
-                    insuranceExpiry: '',
-                    meetings: [],
-                    ...row.newData,
-                }));
-                await addComplexes(newComplexes);
-            }
-            const parts = [
-                toUpdate.length > 0 ? `${toUpdate.length} complex${toUpdate.length !== 1 ? 'es' : ''} updated` : '',
-                toCreate.length > 0 ? `${toCreate.length} new complex${toCreate.length !== 1 ? 'es' : ''} created` : '',
-            ].filter(Boolean).join(', ');
-            setCsvSuccess(`${parts} successfully.`);
-            setCsvPreview(null); setCsvNewRows([]); setCsvDuplicates([]);
-            setCsvSelectedIds(new Set()); setCsvSelectedNewIds(new Set());
-        } catch {
-            setCsvErrors(['Failed to apply changes. Please try again.']);
-        } finally {
-            setCsvImporting(false);
-        }
     };
 
     // ── Bulk reassignment ────────────────────────────────────────────────────
@@ -2185,138 +1916,8 @@ const AdminPanel: React.FC = () => {
                     {activeTab === 'data' && (
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
-                            {/* CSV */}
-                            <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-5">
-                                <h2 className="text-sm font-bold flex items-center gap-2">
-                                    <FileText size={18} className="text-pink-600 dark:text-pink-400" /> Complex Data — CSV
-                                </h2>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">Export all complex details to a spreadsheet. Edit values or add new rows, then re-upload. Existing records are matched by ID (or BC Number as fallback). New rows without an ID are created. All fields including BC Number are editable on update.</p>
-
-                                <div>
-                                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-2">Export</p>
-                                    <button onClick={handleCsvExport} className="flex items-center gap-2 px-4 py-2.5 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-xl transition-colors">
-                                        <Download size={14} /> Download Complexes CSV
-                                    </button>
-                                    <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-1.5">{complexes.length} complexes · {CSV_COLUMNS.length + 1} columns (incl. ID)</p>
-                                </div>
-
-                                <div className="border-t dark:border-slate-800 pt-5 space-y-3">
-                                    <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Import / Update</p>
-                                    <label className="flex items-center justify-center gap-2 w-full p-3 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer hover:border-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/10 transition-all">
-                                        <Upload size={15} className="text-slate-500 dark:text-slate-400" />
-                                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Choose CSV File</span>
-                                        <input type="file" accept=".csv" className="hidden" onChange={handleCsvImportFile} />
-                                    </label>
-
-                                    {csvErrors.length > 0 && (
-                                        <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/30 rounded-xl space-y-1">
-                                            {csvErrors.map((err, i) => <p key={i} className="text-xs text-red-600 dark:text-red-400">{err}</p>)}
-                                        </div>
-                                    )}
-                                    {csvSuccess && (
-                                        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/30 rounded-xl">
-                                            <p className="text-xs text-emerald-700 dark:text-emerald-400 font-bold">{csvSuccess}</p>
-                                        </div>
-                                    )}
-                                    {csvPreview !== null && csvPreview.length === 0 && csvNewRows.length === 0 && csvDuplicates.length === 0 && !csvErrors.length && (
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 italic">No changes or new complexes detected in uploaded CSV.</p>
-                                    )}
-                                    {csvPreview !== null && (csvPreview.length > 0 || csvNewRows.length > 0 || csvDuplicates.length > 0) && (
-                                        <div className="space-y-4">
-
-                                            {/* Updates section */}
-                                            {csvPreview.length > 0 && (
-                                                <div className="space-y-2">
-                                                    <div className="flex items-center justify-between">
-                                                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Updates ({csvPreview.length})</p>
-                                                        <button onClick={() => setCsvSelectedIds(csvSelectedIds.size === csvPreview.length ? new Set() : new Set(csvPreview.map(r => r.id)))} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:underline">
-                                                            {csvSelectedIds.size === csvPreview.length ? 'Deselect All' : 'Select All'}
-                                                        </button>
-                                                    </div>
-                                                    <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
-                                                        {csvPreview.map(row => {
-                                                            const isSelected = csvSelectedIds.has(row.id);
-                                                            return (
-                                                                <div key={row.id} className={`rounded-xl p-3 border transition-all ${isSelected ? 'bg-slate-50 dark:bg-slate-800 border-transparent' : 'bg-white dark:bg-slate-900/50 border-slate-200 dark:border-slate-700 opacity-50'}`}>
-                                                                    <label className="flex items-start gap-2.5 cursor-pointer">
-                                                                        <input type="checkbox" checked={isSelected} onChange={(e) => { const next = new Set(csvSelectedIds); if (e.target.checked) next.add(row.id); else next.delete(row.id); setCsvSelectedIds(next); }} className="mt-0.5 accent-pink-600 shrink-0" />
-                                                                        <div className="flex-1 min-w-0">
-                                                                            <p className="text-xs font-bold text-slate-700 dark:text-slate-300">{row.name} <span className="font-normal text-slate-500 dark:text-slate-400">· {row.bcNumber}</span></p>
-                                                                            <div className="mt-1.5 space-y-1">
-                                                                                {row.changes.map(ch => (
-                                                                                    <div key={ch.field} className="flex items-baseline gap-1.5 text-[12px]">
-                                                                                        <span className="text-slate-500 dark:text-slate-400 shrink-0 w-36 truncate">{ch.field}</span>
-                                                                                        <span className="text-red-600 dark:text-red-400 line-through shrink-0">{ch.oldValue}</span>
-                                                                                        <span className="text-slate-500 dark:text-slate-400 shrink-0">→</span>
-                                                                                        <span className="text-emerald-700 dark:text-emerald-400">{ch.newValue}</span>
-                                                                                    </div>
-                                                                                ))}
-                                                                            </div>
-                                                                        </div>
-                                                                    </label>
-                                                                </div>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            )}
-
-                                            {/* New complexes section */}
-                                            {csvNewRows.length > 0 && (
-                                                <div className="space-y-2">
-                                                    <div className="flex items-center justify-between">
-                                                        <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400">New Complexes ({csvNewRows.length})</p>
-                                                        <button onClick={() => setCsvSelectedNewIds(csvSelectedNewIds.size === csvNewRows.length ? new Set() : new Set(csvNewRows.map(r => r.tempId)))} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:underline">
-                                                            {csvSelectedNewIds.size === csvNewRows.length ? 'Deselect All' : 'Select All'}
-                                                        </button>
-                                                    </div>
-                                                    <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
-                                                        {csvNewRows.map(row => {
-                                                            const isSelected = csvSelectedNewIds.has(row.tempId);
-                                                            return (
-                                                                <div key={row.tempId} className={`rounded-xl p-3 border transition-all ${isSelected ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/30' : 'bg-white dark:bg-slate-900/50 border-slate-200 dark:border-slate-700 opacity-50'}`}>
-                                                                    <label className="flex items-start gap-2.5 cursor-pointer">
-                                                                        <input type="checkbox" checked={isSelected} onChange={(e) => { const next = new Set(csvSelectedNewIds); if (e.target.checked) next.add(row.tempId); else next.delete(row.tempId); setCsvSelectedNewIds(next); }} className="mt-0.5 accent-pink-600 shrink-0" />
-                                                                        <div className="flex-1 min-w-0">
-                                                                            <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400">{row.name || '(no name)'}</p>
-                                                                            <p className="text-[12px] text-slate-500 dark:text-slate-400">{row.bcNumber && `BC: ${row.bcNumber}`}{row.address && ` · ${row.address}`}</p>
-                                                                        </div>
-                                                                        <span className="text-[12px] font-bold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-1.5 py-0.5 rounded shrink-0">New</span>
-                                                                    </label>
-                                                                </div>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            )}
-
-                                            {/* Duplicates section */}
-                                            {csvDuplicates.length > 0 && (
-                                                <div className="space-y-2">
-                                                    <p className="text-[12px] font-bold text-amber-700 dark:text-amber-400">Duplicate Warnings ({csvDuplicates.length}) — Skipped</p>
-                                                    <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
-                                                        {csvDuplicates.map((d, i) => (
-                                                            <div key={i} className="rounded-xl p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/30">
-                                                                <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Row {d.rowNum}: {d.csvName} <span className="font-normal">({d.csvBcNumber})</span></p>
-                                                                <p className="text-[12px] text-amber-700 dark:text-amber-400 mt-0.5">{d.matchField} matches existing: {d.matchedName} ({d.matchedBcNumber})</p>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )}
-
-                                            <button
-                                                onClick={handleApplyCsvChanges}
-                                                disabled={csvImporting || (csvSelectedIds.size === 0 && csvSelectedNewIds.size === 0)}
-                                                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors"
-                                            >
-                                                {csvImporting ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                                                Apply ({csvSelectedIds.size} update{csvSelectedIds.size !== 1 ? 's' : ''}{csvSelectedNewIds.size > 0 ? ` · ${csvSelectedNewIds.size} new` : ''})
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
+                            <ComplexDetailsImport />
+                            <UnitListsImport />
 
                             {/* One-time migration */}
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-4 lg:col-span-2">

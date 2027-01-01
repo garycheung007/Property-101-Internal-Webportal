@@ -142,6 +142,10 @@ const readCell = (raw: string, type: ColumnType = 'text'): string | number | boo
   }
 };
 
+/** The same detail written another way. Excel rewrites dates and amounts, and drops a 0 at the start of a phone number. */
+const sameCell = (current: string, raw: string, value: string | number | boolean, type?: ColumnType): boolean =>
+  current !== '' && (readCell(current, type) === value || (/^0+\d+$/.test(current) && current.replace(/^0+/, '') === raw));
+
 /** The due dates in a cell. Dates without a year go in the complex's current financial year. */
 const readLevyDates = (raw: string, bc: BodyCorporate, now: Date): string[] | null => {
   const dates = raw.split(/[,;\n]|\s+and\s+/i).map(p => p.trim()).filter(Boolean).map(part => {
@@ -183,7 +187,7 @@ const readRow = (row: Record<string, string>, bc: BodyCorporate, label: string, 
     if (raw === current) continue;
     const value = readCell(raw, col.type);
     if (value === null) { problem(col.header, `"${raw}" is not ${HELP[col.type!]}.`); continue; }
-    if (showCell({ ...bc, [col.key]: value }, col) === current) continue;
+    if (sameCell(current, raw, value, col.type)) continue;
     // New complexes start with 0 units and a fee of 0, so those count as blank too.
     const blank = !isFilled(current) || ((col.key === 'units' || col.key === 'managementFee') && Number(current) === 0);
     if (options.fillBlanksOnly && !blank) { plan.kept++; continue; }
@@ -289,8 +293,9 @@ export const planUnits = (rows: string[][], complexes: BodyCorporate[]): { lists
 
   withHeaders(rows).forEach((row, i) => {
     const number = row['BC Number'], unit = row['Unit'], interest = row['Utility Interest'].replace(/[,\s]/g, '');
-    const found = complexes.filter(c => number && (c.bcNumber || '').trim().toLowerCase() === number.toLowerCase());
-    if (found.length !== 1) { unknown.add(!number ? `Row ${i + 2} has no BC Number.` : found.length ? `${number}: more than one complex has this BC Number.` : `${number}: no complex has this BC Number.`); return; }
+    let found = complexes.filter(c => number && (c.bcNumber || '').trim().toLowerCase() === number.toLowerCase());
+    if (found.length > 1) found = found.filter(c => c.name.trim().toLowerCase() === (row['Name'] || '').toLowerCase());
+    if (found.length !== 1) { unknown.add(!number ? `Row ${i + 2} has no BC Number.` : `${number}: no complex has this BC Number, or several do and the name does not match.`); return; }
     const bc = found[0];
     if (!lists.has(bc.id)) lists.set(bc.id, { id: bc.id, bcNumber: bc.bcNumber, name: bc.name, units: [], saved: bc.unitRegister?.length || 0, expected: Number(bc.units) || 0, total: 0 });
     const list = lists.get(bc.id)!;
