@@ -212,7 +212,9 @@ const readRow = (row: Record<string, string>, bc: BodyCorporate, label: string, 
     const blank = !isFilled(current) || ((col.key === 'units' || col.key === 'managementFee') && Number(current) === 0);
     if (options.fillBlanksOnly && !blank) { plan.kept++; continue; }
     updates = { ...updates, [col.key]: value };
-    changes.push({ field: col.header, oldValue: current || '(blank)', newValue: showCell({ ...bc, [col.key]: value }, col) });
+    // An old file may still hold the date of earlier balances.
+    const check = col.key === 'fundBalancesAsAt' && !current && isFilled(bc.operatingFundBalance) ? ' (check this is the date of the saved balances)' : '';
+    changes.push({ field: col.header, oldValue: current || '(blank)', newValue: showCell({ ...bc, [col.key]: value }, col) + check });
   }
 
   const oldExpiry = parseDate(bc.insuranceExpiry), newExpiry = parseDate(updates.insuranceExpiry);
@@ -309,7 +311,7 @@ export const UNIT_HEADERS = ['BC Number', 'Name', 'Unit', 'Utility Interest'];
 export interface UnitPlanRow { id: string; bcNumber: string; name: string; units: UnitEntry[]; saved: number; expected: number; total: number }
 
 // Excel turns a unit such as 1/2 or 2-1 into a date.
-const LOOKS_LIKE_DATE = /^(\d{1,2}-[a-z]{3}(-\d{2,4})?|[a-z]{3}-\d{2,4}|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2})$/i;
+const LOOKS_LIKE_DATE = /^(\d{1,2}-(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(-\d{2,4})?|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)-\d{2,4}|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2})$/i;
 const unitKey = (unit: string): string => unit.replace(/\s/g, '').toLowerCase(); // as the disclosure matches them
 
 /** One list per complex. A complex with any bad row is left out, because part of a list gives wrong levies. */

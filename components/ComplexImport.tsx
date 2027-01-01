@@ -119,6 +119,8 @@ export const ComplexDetailsImport: React.FC = () => {
       if (updates.length) {
         await bulkUpdateComplexes(updates.map(u => ({ id: u.id, ...u.updates })));
         saved = `${plural(updates.length, 'complex', 'complexes')} updated`;
+        // If adding the new complexes fails, trying again must not touch these a second time.
+        setLeft(prev => new Set([...prev, ...updates.map(u => u.id)]));
       }
       if (created.length) {
         await addComplexes(created.map((c, i) => ({
