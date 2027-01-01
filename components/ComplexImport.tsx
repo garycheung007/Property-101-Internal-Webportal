@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { useDialog } from '../contexts/DialogContext';
 import { BodyCorporate } from '../types';
-import { IMPORT_COLUMNS, parseCsv, planImport, planUnits, showCell, toCsv, UNIT_HEADERS } from '../utils/complexImport';
+import { decodeCsv, IMPORT_COLUMNS, parseCsv, planImport, planUnits, showCell, toCsv, UNIT_HEADERS } from '../utils/complexImport';
 import { localToday } from '../utils/dates';
 
 const CARD = 'bg-white dark:bg-slate-900 p-6 rounded-2xl border dark:border-slate-800 shadow-sm space-y-5';
@@ -21,7 +21,7 @@ const download = (name: string, rows: string[][]) => {
   URL.revokeObjectURL(url);
 };
 
-const FileButton: React.FC<{ label: string; onFile: (rows: string[][]) => void }> = ({ label, onFile }) => (
+const FileButton: React.FC<{ label: string; onFile: (rows: string[][], oldFormat: boolean) => void }> = ({ label, onFile }) => (
   <label className="flex items-center justify-center gap-2 w-full p-3 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer hover:border-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/10 focus-within:ring-2 focus-within:ring-pink-500 transition-all">
     <Upload size={15} className="text-slate-500 dark:text-slate-400" />
     <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Choose CSV file</span>
@@ -30,10 +30,16 @@ const FileButton: React.FC<{ label: string; onFile: (rows: string[][]) => void }
       onChange={async e => {
         const file = e.target.files?.[0];
         e.target.value = '';
-        if (file) onFile(parseCsv(await file.text()));
+        if (!file) return;
+        const { text, oldFormat } = decodeCsv(await file.arrayBuffer());
+        onFile(parseCsv(text), oldFormat);
       }}
     />
   </label>
+);
+
+const OldFormatNote: React.FC = () => (
+  <p className="p-3 rounded-xl border bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/30 text-xs text-amber-800 dark:text-amber-400">This file was not saved as "CSV UTF-8", so check any names with macrons (ā, ē, ō). Excel may have changed them to a plain letter or a question mark.</p>
 );
 
 const Messages: React.FC<{ title: string; items: string[]; tone: 'red' | 'amber' }> = ({ title, items, tone }) => items.length === 0 ? null : (
@@ -87,6 +93,7 @@ export const ComplexDetailsImport: React.FC = () => {
   const { user } = useAuth();
   const { confirm } = useDialog();
   const [rows, setRows] = useState<string[][] | null>(null);
+  const [oldFormat, setOldFormat] = useState(false);
   const [fillBlanksOnly, setFillBlanksOnly] = useState(true);
   const [levyPast, setLevyPast] = useState<'' | 'done' | 'chase'>('');
   // What the admin unticked, so a changed option or a colleague's save never loses the choice.
@@ -99,7 +106,7 @@ export const ComplexDetailsImport: React.FC = () => {
   const created = plan?.created.filter(c => !left.has(c.id)) || [];
   const ids = [...(plan?.updates || []), ...(plan?.created || [])].map(r => r.id);
   const ticked = new Set(ids.filter(id => !left.has(id)));
-  const pick = (next: Set<string>) => setLeft(new Set(ids.filter(id => !next.has(id))));
+  const pick = (next: Set<string>) => setLeft(new Set([...[...left].filter(id => !ids.includes(id)), ...ids.filter(id => !next.has(id))]));
 
   const apply = async () => {
     const parts = [updates.length && `update ${plural(updates.length, 'complex', 'complexes')}`, created.length && `create ${plural(created.length, 'new complex', 'new complexes')}`].filter(Boolean).join(' and ');
@@ -123,7 +130,7 @@ export const ComplexDetailsImport: React.FC = () => {
       setResult({ text: `${saved}.`, failed: false });
       setRows(null);
     } catch {
-      setResult({ text: `${saved ? `${saved}, but the rest was not saved.` : 'Nothing was saved.'} Check your connection and press the button again.`, failed: true });
+      setResult({ text: `${saved ? `${saved}, but the rest was not saved.` : updates.length > 400 ? 'The import did not finish, so some complexes may not be saved.' : 'Nothing was saved.'} Check your connection and press the button again.`, failed: true });
     } finally {
       setBusy(false);
     }
@@ -132,7 +139,7 @@ export const ComplexDetailsImport: React.FC = () => {
   return (
     <div className={CARD}>
       <h2 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2"><FileText size={18} className="text-pink-600 dark:text-pink-400" /> Complex details</h2>
-      <p className="text-xs text-slate-500 dark:text-slate-400">Download the list, fill it in with Excel, save it as CSV and upload it here. Nothing changes until you check the list below and apply it. Blank cells are ignored. A row with no ID and a new BC Number adds a complex.</p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">Download the list, fill it in with Excel, save it as "CSV UTF-8" and upload it here. Nothing changes until you check the list below and apply it. Blank cells are ignored. A row with no ID and a new BC Number adds a complex.</p>
       <div>
         <DownloadButton label="Download complexes" onClick={() => download('complexes', [['ID', ...IMPORT_COLUMNS.map(c => c.header)], ...complexes.map(bc => [bc.id, ...IMPORT_COLUMNS.map(c => showCell(bc, c))])])} />
         <p className={`${NOTE} mt-1.5`}>{plural(complexes.length, 'complex', 'complexes')}, {IMPORT_COLUMNS.length + 1} columns</p>
@@ -143,11 +150,12 @@ export const ComplexDetailsImport: React.FC = () => {
           <label className="flex items-start gap-2 cursor-pointer"><input type="radio" name="import-mode" className="mt-0.5 accent-pink-600" checked={fillBlanksOnly} onChange={() => setFillBlanksOnly(true)} /> Fill blanks only. Details already saved stay as they are</label>
           <label className="flex items-start gap-2 cursor-pointer"><input type="radio" name="import-mode" className="mt-0.5 accent-pink-600" checked={!fillBlanksOnly} onChange={() => setFillBlanksOnly(false)} /> Also replace saved details with the ones in the file</label>
         </fieldset>
-        <FileButton label="Choose the complex details CSV file" onFile={r => { setRows(r); setLeft(new Set()); setLevyPast(''); setResult({ text: '', failed: false }); }} />
+        <FileButton label="Choose the complex details CSV file" onFile={(r, old) => { setRows(r); setOldFormat(old); setLeft(new Set()); setLevyPast(''); setResult({ text: '', failed: false }); }} />
         <p className={NOTE}>Dates: 31/03/2027. Year start and end: 31-Mar. Levy due dates: 1 Nov 2026, 1 Feb 2027.</p>
         <Result {...result} />
         {plan && (
           <div className="space-y-4">
+            {oldFormat && <OldFormatNote />}
             <Messages title="Left out, please check" items={plan.problems} tone="red" />
             <Messages title="Possible duplicates, not added" items={plan.duplicates} tone="amber" />
             {plan.kept > 0 && <p className={NOTE}>{plural(plan.kept, 'cell')} left alone because the portal already has a different detail.</p>}
@@ -182,6 +190,7 @@ export const UnitListsImport: React.FC = () => {
   const { complexes, bulkUpdateComplexes } = useData();
   const { confirm } = useDialog();
   const [rows, setRows] = useState<string[][] | null>(null);
+  const [oldFormat, setOldFormat] = useState(false);
   const [choice, setChoice] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState({ text: '', failed: false });
@@ -214,14 +223,15 @@ export const UnitListsImport: React.FC = () => {
   return (
     <div className={CARD}>
       <h2 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2"><FileText size={18} className="text-pink-600 dark:text-pink-400" /> Unit lists</h2>
-      <p className="text-xs text-slate-500 dark:text-slate-400">Add the units and utility interests for many complexes at once. Disclosures use them to work out each unit's levy. Use one row per unit, with the whole list for each complex.</p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">Add the units and utility interests for many complexes at once. Disclosures use them to work out each unit's levy. Use one row per unit, with the whole list for each complex, and save it as "CSV UTF-8".</p>
       <DownloadButton label="Download unit lists" onClick={template} />
       <div className="border-t dark:border-slate-800 pt-5 space-y-3">
-        <FileButton label="Choose the unit lists CSV file" onFile={r => { setRows(r); setChoice({}); setResult({ text: '', failed: false }); }} />
+        <FileButton label="Choose the unit lists CSV file" onFile={(r, old) => { setRows(r); setOldFormat(old); setChoice({}); setResult({ text: '', failed: false }); }} />
         <p className={NOTE}>Columns: {UNIT_HEADERS.join(', ')}.</p>
         <Result {...result} />
         {plan && (
           <div className="space-y-4">
+            {oldFormat && <OldFormatNote />}
             <Messages title="Left out, please check" items={plan.problems} tone="red" />
             {!lists.length && <p className="text-xs text-slate-600 dark:text-slate-300">There are no new unit lists in this file.</p>}
             <PickList title="Unit lists" ticked={ticked} onChange={next => setChoice(Object.fromEntries(lists.map(l => [l.id, next.has(l.id)])))} rows={lists.map(l => ({ id: l.id, content: (

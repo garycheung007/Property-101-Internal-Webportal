@@ -63,12 +63,19 @@ export const IMPORT_COLUMNS: Column[] = [
 
 // ── Spreadsheet text ────────────────────────────────────────────────────────
 
+/** Excel's plain "CSV" is not saved as UTF-8, and letters such as ā may already be lost from it. */
+export const decodeCsv = (bytes: ArrayBuffer): { text: string; oldFormat: boolean } => {
+  try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), oldFormat: false }; }
+  catch { return { text: new TextDecoder('windows-1252').decode(bytes), oldFormat: true }; }
+};
+
 /** Every row and cell of a CSV file. Quoted cells may hold commas, quotes and line breaks. */
+const tidy = (value: string): string => value.replace(/\r\n?/g, '\n').trim();
 export const parseCsv = (raw: string): string[][] => {
   const text = raw.replace(/^\uFEFF/, '');
   const rows: string[][] = [];
   let row: string[] = [], cell = '', quoted = false;
-  const endRow = () => { row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); row = []; cell = ''; };
+  const endRow = () => { row.push(tidy(cell)); rows.push(row); row = []; cell = ''; };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (quoted) {
@@ -76,20 +83,30 @@ export const parseCsv = (raw: string): string[][] => {
       else if (text[i + 1] === '"') { cell += '"'; i++; }
       else quoted = false;
     } else if (ch === '"') quoted = true;
-    else if (ch === ',') { row.push(cell.trim()); cell = ''; }
+    else if (ch === ',') { row.push(tidy(cell)); cell = ''; }
     else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; endRow(); }
     else cell += ch;
   }
   endRow();
+  while (rows.length && !rows[rows.length - 1].some(Boolean)) rows.pop();
   return rows;
 };
 export const toCsv = (rows: string[][]): string =>
   '\uFEFF' + rows.map(r => r.map(v => /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v).join(',')).join('\r\n');
 
-const withHeaders = (rows: string[][]): Record<string, string>[] =>
-  rows.slice(1).map(r => Object.fromEntries(rows[0].map((h, i) => [h, r[i] ?? ''])));
+/** The rows by column name, with the row number Excel shows. Blank rows are skipped. */
+const withHeaders = (rows: string[][]): { row: Record<string, string>; rowNumber: number }[] =>
+  rows.slice(1)
+    .map((r, i) => ({ row: Object.fromEntries(rows[0].map((h, c) => [h, r[c] ?? ''])), rowNumber: i + 2, blank: !r.some(Boolean) }))
+    .filter(r => !r.blank);
 
 // ── Cells ───────────────────────────────────────────────────────────────────
+
+/** A day and month that exist. readDayMonth is kinder to old records such as 31 April. */
+const readRealDayMonth = (value: string) => {
+  const d = readDayMonth(value);
+  return d && d.day <= new Date(2024, d.month + 1, 0).getDate() ? d : null;
+};
 
 /** 31/03/2027, 31/3/27, 31 March 2027, 31-Mar-27 or 2027-03-31, always day before month. */
 export const readDate = (value: string): string | null => {
@@ -135,25 +152,26 @@ const readCell = (raw: string, type: ColumnType = 'text'): string | number | boo
     case 'money': { const n = readMoney(raw); return n === null ? null : n.toFixed(2); }
     case 'number': { const v = raw.replace(/[$,\s]/g, ''); return /^\d+(\.\d+)?$/.test(v) ? Number(v) : null; }
     case 'boolean': return /^(yes|y|true)$/i.test(raw) ? true : /^(no|n|false)$/i.test(raw) ? false : null;
-    case 'dayMonth': { const d = readDayMonth(raw); return d ? `${d.day}-${SHORT_MONTHS[d.month]}` : null; }
+    case 'dayMonth': { const d = readRealDayMonth(raw); return d ? `${d.day}-${SHORT_MONTHS[d.month]}` : null; }
     case 'count': return /^\d+$/.test(raw) && +raw >= 1 && +raw <= 12 ? String(+raw) : null;
     case 'type': return ['Body Corporate', 'Incorporated Society'].find(t => t.toLowerCase() === raw.toLowerCase()) ?? null;
     default: return raw;
   }
 };
 
-/** The same detail written another way. Excel rewrites dates and amounts, and drops a 0 at the start of a phone number. */
+/** The same detail written another way. Excel rewrites dates and amounts, and drops a 0 or + at the start of a phone number. */
 const sameCell = (current: string, raw: string, value: string | number | boolean, type?: ColumnType): boolean =>
-  current !== '' && (readCell(current, type) === value || (/^0+\d+$/.test(current) && current.replace(/^0+/, '') === raw));
+  current !== '' && (readCell(current, type) === value || (/^(\+|0)\d+$/.test(current) && current.replace(/^\+?0*/, '') === raw));
 
 /** The due dates in a cell. Dates without a year go in the complex's current financial year. */
 const readLevyDates = (raw: string, bc: BodyCorporate, now: Date): string[] | null => {
   const dates = raw.split(/[,;\n]|\s+and\s+/i).map(p => p.trim()).filter(Boolean).map(part => {
     const full = readDate(part);
     if (full) return full;
-    const dm = readDayMonth(part);
+    const dm = readRealDayMonth(part);
     if (!dm) return null;
     const year = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]
+      .filter(y => new Date(y, dm.month, dm.day).getMonth() === dm.month)
       .map(y => toLocalISO(new Date(y, dm.month, dm.day)))
       .find(d => !/first|this financial year/.test(draftProblem(bc, 'levies', { ...startDraft(bc), levyCount: '1', levyDates: [d], levyPast: 'done' }, now)));
     return year ?? null;
@@ -175,7 +193,7 @@ export interface ImportPlan {
 }
 export interface ImportOptions { fillBlanksOnly: boolean; levyPast: '' | 'done' | 'chase'; userName: string }
 
-const readRow = (row: Record<string, string>, bc: BodyCorporate, label: string, options: ImportOptions, plan: ImportPlan, now: Date) => {
+const readRow = (row: Record<string, string>, bc: BodyCorporate, label: string, options: ImportOptions, plan: ImportPlan, complexes: BodyCorporate[], now: Date) => {
   const changes: ImportChange[] = [];
   let updates: Partial<BodyCorporate> = {};
   const problem = (header: string, text: string) => plan.problems.push(`${label}: ${header} ${text} It was left out.`);
@@ -183,11 +201,13 @@ const readRow = (row: Record<string, string>, bc: BodyCorporate, label: string, 
   for (const col of IMPORT_COLUMNS) {
     const raw = row[col.header];
     if (!raw || col.type === 'levies') continue;
-    const current = showCell(bc, col);
+    const current = tidy(showCell(bc, col));
     if (raw === current) continue;
     const value = readCell(raw, col.type);
     if (value === null) { problem(col.header, `"${raw}" is not ${HELP[col.type!]}.`); continue; }
     if (sameCell(current, raw, value, col.type)) continue;
+    if (col.key === 'fundBalancesAsAt' && (updates.operatingFundBalance || updates.reserveFundBalance)) continue; // below
+    if (col.key === 'bcNumber' && complexes.some(c => c.id !== bc.id && (c.bcNumber || '').trim().toLowerCase() === raw.toLowerCase())) { problem(col.header, `${raw} belongs to another complex.`); continue; }
     // New complexes start with 0 units and a fee of 0, so those count as blank too.
     const blank = !isFilled(current) || ((col.key === 'units' || col.key === 'managementFee') && Number(current) === 0);
     if (options.fillBlanksOnly && !blank) { plan.kept++; continue; }
@@ -201,37 +221,44 @@ const readRow = (row: Record<string, string>, bc: BodyCorporate, label: string, 
     changes.push({ field: 'Insurance steps', oldValue: 'This year', newValue: 'Start again for the new policy' });
   }
   if (updates.operatingFundBalance || updates.reserveFundBalance) {
-    // New balances never keep the date of the old ones.
-    const asAt = row['Fund Balances As At'] ? readDate(row['Fund Balances As At']) || '' : '';
-    if (asAt !== (updates.fundBalancesAsAt ?? bc.fundBalancesAsAt ?? '')) {
-      changes.push({ field: 'Fund Balances As At', oldValue: showDate(bc.fundBalancesAsAt || '') || '(blank)', newValue: showDate(asAt) || '(no date given)' });
+    // New balances never keep the date of the old ones, even when the downloaded date was left in the file.
+    const given = readDate(row['Fund Balances As At'] || '') || '';
+    const replaces = (updates.operatingFundBalance && isFilled(bc.operatingFundBalance)) || (updates.reserveFundBalance && isFilled(bc.reserveFundBalance));
+    const asAt = replaces && given === bc.fundBalancesAsAt ? '' : given;
+    if (asAt !== (bc.fundBalancesAsAt || '')) {
+      changes.push({ field: 'Fund Balances As At', oldValue: showDate(bc.fundBalancesAsAt || '') || '(blank)', newValue: showDate(asAt) || '(blank, enter the date of the new balances)' });
     }
     updates = { ...updates, fundBalancesAsAt: asAt };
   }
 
   const levies = IMPORT_COLUMNS.find(c => c.type === 'levies')!;
-  const raw = row[levies.header];
+  const raw = row[levies.header], current = tidy(showCell(bc, levies));
+  const savedCount = bc.levyInstalments?.trim() || '';
   const thisYear = getFinancialYearLevies(bc, now);
   const hasLevies = thisYear.levies.length > 0 && !thisYear.fromOtherYear;
-  if (raw && !(hasLevies && raw === showCell(bc, levies))) {
+  if (raw && !(hasLevies && raw === current)) {
     const after = { ...bc, ...updates };
     const dates = levyYearKnown(after) ? readLevyDates(raw, after, now) : null;
     const given = readCell(row['Levy Instalments Per Year'] || '', 'count');
     const unchanged = dates && hasLevies && JSON.stringify(dates) === JSON.stringify(thisYear.levies.map(l => toLocalISO(l.dueDate)));
     if (unchanged) { /* the same dates, written another way */ }
     else if (options.fillBlanksOnly && hasLevies) plan.kept++;
-    else if (!levyYearKnown(after)) { if (raw !== showCell(bc, levies)) problem(levies.header, 'need the FY Start and FY End first.'); }
-    else if (!dates) { if (raw !== showCell(bc, levies)) problem(levies.header, `"${raw}" can't be read. Write them like 1 Nov 2026, 1 Feb 2027.`); }
+    else if (!levyYearKnown(after)) { if (raw !== current) problem(levies.header, 'need the FY Start and FY End first.'); }
+    else if (!dates) { if (raw !== current) problem(levies.header, `"${raw}" can't be read. Write them like 1 Nov 2026, 1 Feb 2027.`); }
     else if (given && +given !== dates.length) problem(levies.header, `has ${dates.length} dates but Levy Instalments Per Year says ${given}.`);
+    else if (options.fillBlanksOnly && isFilled(savedCount) && +savedCount !== dates.length) { if (raw !== current) problem(levies.header, `has ${dates.length} dates but the portal says ${savedCount} instalments a year.`); }
     else {
       const draft = { ...startDraft(after), levyCount: String(dates.length), levyDates: dates, levyPast: options.levyPast || 'done' as const };
       const reason = draftProblem(after, 'levies', draft, now);
       // Dates from another year, in a file downloaded earlier, are old rather than wrong.
-      if (reason) { if (raw !== showCell(bc, levies)) problem(levies.header, `can't be used. ${reason}`); }
+      if (reason) { if (raw !== current) problem(levies.header, `can't be used. ${reason}`); }
       else {
         if (hasPastLevyDates(draft, now)) plan.asksAboutLevies = true;
         updates = { ...updates, ...draftChanges(after, 'levies', draft, options.userName, now).changes };
-        changes.push({ field: levies.header, oldValue: showCell(bc, levies) || '(blank)', newValue: dates.map(showDate).join(', ') });
+        if (isFilled(savedCount) && +savedCount !== dates.length && !changes.some(c => c.field === 'Levy Instalments Per Year')) {
+          changes.push({ field: 'Levy Instalments Per Year', oldValue: savedCount, newValue: String(dates.length) });
+        }
+        changes.push({ field: levies.header, oldValue: current || '(blank)', newValue: dates.map(showDate).join(', ') });
       }
     }
   }
@@ -250,9 +277,9 @@ export const planImport = (rows: string[][], complexes: BodyCorporate[], options
   const same = (a: string, b?: string) => !!a && a.toLowerCase() === (b || '').trim().toLowerCase();
   const seen = new Set<string>();
 
-  withHeaders(rows).forEach((row, i) => {
+  withHeaders(rows).forEach(({ row, rowNumber }) => {
     const id = row['ID'], bcNumber = row['BC Number'] || '', name = row['Name'] || '', address = row['Address'] || '';
-    const label = `Row ${i + 2}${name || bcNumber ? ` (${name || bcNumber})` : ''}`;
+    const label = `Row ${rowNumber}${name || bcNumber ? ` (${name || bcNumber})` : ''}`;
     const byId = id ? complexes.find(c => c.id === id) : undefined;
     const byNumber = byId || !bcNumber ? [] : complexes.filter(c => same(bcNumber, c.bcNumber));
     if (byNumber.length > 1) { plan.problems.push(`${label}: ${byNumber.length} complexes share this BC Number. Use the ID column. The row was left out.`); return; }
@@ -260,7 +287,7 @@ export const planImport = (rows: string[][], complexes: BodyCorporate[], options
     if (bc) {
       if (seen.has(bc.id)) { plan.problems.push(`${label}: this complex is in the file more than once. Only the first row is used.`); return; }
       seen.add(bc.id);
-      const { changes, updates } = readRow(row, bc, label, options, plan, now);
+      const { changes, updates } = readRow(row, bc, label, options, plan, complexes, now);
       if (changes.length) plan.updates.push({ id: bc.id, bcNumber: bc.bcNumber, name: bc.name, changes, updates });
       return;
     }
@@ -271,7 +298,7 @@ export const planImport = (rows: string[][], complexes: BodyCorporate[], options
     if (seen.has(key)) { plan.problems.push(`${label}: this new complex is in the file more than once. Only the first row is used.`); return; }
     seen.add(key);
     const blank = { id: '', bcNumber: '', name: '', address: '', units: 0, managerName: '', managementFee: 0, financialYearEnd: '', insuranceExpiry: '', meetings: [] } as unknown as BodyCorporate;
-    plan.created.push({ id: `row-${i + 2}`, bcNumber, name, address, data: readRow(row, blank, label, options, plan, now).updates });
+    plan.created.push({ id: `row-${rowNumber}`, bcNumber, name, address, data: readRow(row, blank, label, options, plan, complexes, now).updates });
   });
   return plan;
 };
@@ -281,9 +308,12 @@ export const planImport = (rows: string[][], complexes: BodyCorporate[], options
 export const UNIT_HEADERS = ['BC Number', 'Name', 'Unit', 'Utility Interest'];
 export interface UnitPlanRow { id: string; bcNumber: string; name: string; units: UnitEntry[]; saved: number; expected: number; total: number }
 
+// Excel turns a unit such as 1/2 or 2-1 into a date.
+const LOOKS_LIKE_DATE = /^(\d{1,2}-[a-z]{3}(-\d{2,4})?|[a-z]{3}-\d{2,4}|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2})$/i;
+const unitKey = (unit: string): string => unit.replace(/\s/g, '').toLowerCase(); // as the disclosure matches them
+
 /** One list per complex. A complex with any bad row is left out, because part of a list gives wrong levies. */
 export const planUnits = (rows: string[][], complexes: BodyCorporate[]): { lists: UnitPlanRow[]; problems: string[] } => {
-  const problems: string[] = [];
   if (rows.length < 2) return { lists: [], problems: ['The file has no rows to import.'] };
   const absent = ['BC Number', 'Unit', 'Utility Interest'].filter(h => !rows[0].includes(h));
   if (absent.length) return { lists: [], problems: [`The first row must have these columns: ${absent.join(', ')}.`] };
@@ -291,20 +321,27 @@ export const planUnits = (rows: string[][], complexes: BodyCorporate[]): { lists
   const bad = new Map<string, string>();
   const unknown = new Set<string>();
 
-  withHeaders(rows).forEach((row, i) => {
+  withHeaders(rows).forEach(({ row, rowNumber }) => {
     const number = row['BC Number'], unit = row['Unit'], interest = row['Utility Interest'].replace(/[,\s]/g, '');
     let found = complexes.filter(c => number && (c.bcNumber || '').trim().toLowerCase() === number.toLowerCase());
     if (found.length > 1) found = found.filter(c => c.name.trim().toLowerCase() === (row['Name'] || '').toLowerCase());
-    if (found.length !== 1) { unknown.add(!number ? `Row ${i + 2} has no BC Number.` : `${number}: no complex has this BC Number, or several do and the name does not match.`); return; }
+    if (found.length !== 1) {
+      // The rest of this complex's list would be saved without this unit.
+      complexes.filter(c => row['Name'] && c.name.trim().toLowerCase() === row['Name'].toLowerCase())
+        .forEach(c => { if (!bad.has(c.id)) bad.set(c.id, `${c.name}: row ${rowNumber} has ${number ? 'a different' : 'no'} BC Number. The whole list was left out.`); });
+      unknown.add(!number ? `Row ${rowNumber} has no BC Number.` : `${number}: no complex has this BC Number, or several do and the name does not match.`);
+      return;
+    }
     const bc = found[0];
     if (!lists.has(bc.id)) lists.set(bc.id, { id: bc.id, bcNumber: bc.bcNumber, name: bc.name, units: [], saved: bc.unitRegister?.length || 0, expected: Number(bc.units) || 0, total: 0 });
     const list = lists.get(bc.id)!;
     const wrong = !unit && !interest ? null
       : !unit ? 'has no unit number'
       : !(/^\d+(\.\d+)?$/.test(interest) && Number(interest) > 0) ? `has the utility interest "${row['Utility Interest']}", which is not a number above 0`
-      : list.units.some(u => u.unitNumber.toLowerCase() === unit.toLowerCase()) ? `repeats unit ${unit}` : '';
+      : LOOKS_LIKE_DATE.test(unit) ? `has the unit "${unit}", which looks like a date. Excel changes units such as 1/2 into dates, so format that column as Text and type it again`
+      : list.units.some(u => unitKey(u.unitNumber) === unitKey(unit)) ? `repeats unit ${unit}` : '';
     if (wrong === null) return; // a complex downloaded without a list yet
-    if (wrong) { if (!bad.has(bc.id)) bad.set(bc.id, `${bc.name}: row ${i + 2} ${wrong}. The whole list was left out.`); return; }
+    if (wrong) { if (!bad.has(bc.id)) bad.set(bc.id, `${bc.name}: row ${rowNumber} ${wrong}. The whole list was left out.`); return; }
     list.units.push({ unitNumber: unit, utilityInterest: Number(interest) });
   });
 
