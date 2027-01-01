@@ -3,7 +3,7 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ShieldCheck, Calendar, FileCheck, DollarSign, Clock, MessageCircle, Send, Trash2, X, Filter, CheckCircle2, ClipboardList, ExternalLink, ChevronRight, BellOff, Play, FileText, Mail, Phone, MessageSquare, Ban } from 'lucide-react';
-import { Reminder, ReminderType } from '../types';
+import { Meeting, Reminder, ReminderType } from '../types';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
 import StartAgmProcessModal from '../components/StartAgmProcessModal';
 import AgmHeldModal from '../components/AgmHeldModal';
@@ -466,9 +466,9 @@ const Dashboard: React.FC = () => {
     const shown = new Date(date + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
     try {
       // Meetings are loaded once at login, so a colleague may have entered this AGM since.
-      const live = (await getDocs(collection(db, 'complexes', bc.id, 'meetings'))).docs.map(d => d.data());
-      const found = live.find(m => m.type === 'AGM' && m.date >= agmHeldReminder.dueDate);
-      if (found) {
+      const live = (await getDocs(collection(db, 'complexes', bc.id, 'meetings'))).docs.map(d => ({ ...d.data(), id: d.id } as Meeting));
+      const alert = getAgmCycle({ ...bc, meetings: live })?.alert;
+      if (alert?.kind !== 'overdue' || toLocalISO(alert.yearEnd) !== agmHeldReminder.dueDate) {
         setAgmHeldReminder(null);
         showToast(`${bc.name}: a colleague has already entered an AGM for this year. Press F5 to see it.`, 'info');
         return;

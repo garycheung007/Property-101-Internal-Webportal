@@ -2318,7 +2318,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Type</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.type || 'AGM'} onChange={e => setMeetingForm({...meetingForm, type: e.target.value as any})}><option value="AGM">AGM</option><option value="EGM">EGM</option><option value="SGM">SGM</option><option value="Committee">Committee</option></select></div>
                                                 <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Date</label><input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.date || ''} onChange={e => {
                                                         const newDate = e.target.value;
-                                                        setMeetingForm({ ...meetingForm, date: newDate, ...(meetingForm.noiNotApplicable ? {} : { noiResponseDueDate: getNoiResponseDue(form, systemSettings, newDate) }) });
+                                                        setMeetingForm({ ...meetingForm, date: newDate, ...(meetingForm.recordedAfterwards && newDate >= localToday() ? { recordedAfterwards: undefined, minutesIssued: undefined, minutesIssuedDate: undefined } : {}), ...(meetingForm.noiNotApplicable ? {} : { noiResponseDueDate: getNoiResponseDue(form, systemSettings, newDate) }) });
                                                     }} /></div>
                                                 <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Time</label><input type="time" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.time || ''} onChange={e => setMeetingForm({...meetingForm, time: e.target.value})} /></div>
                                                 <div>
@@ -2386,7 +2386,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         {meetingForm.recordedAfterwards && (
                                             <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
                                                 <p className="text-sm text-slate-600 dark:text-slate-300">This AGM was entered after it was held, so only the minutes are tracked.{meetingForm.minutesIssued && ' The minutes have been sent.'}</p>
-                                                {!meetingForm.minutesIssued && <button onClick={() => handleMarkIssued('AFTER_MEETING', true)} className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-pink-600 hover:bg-pink-700 text-white transition-colors"><Check size={14} /> Minutes have been sent</button>}
+                                                {!meetingForm.minutesIssued && <button onClick={() => setMeetingForm({ ...meetingForm, minutesIssued: true })} className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-pink-600 hover:bg-pink-700 text-white transition-colors"><Check size={14} /> Minutes have been sent</button>}
                                             </div>
                                         )}
 
@@ -2503,7 +2503,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             )}
 
                                             {/* Key dates strip */}
-                                            {meetingForm.date && meetingForm.type !== 'Committee' && (() => {
+                                            {meetingForm.date && meetingForm.type !== 'Committee' && !meetingForm.recordedAfterwards && (() => {
                                                 const _today = new Date(); _today.setHours(0,0,0,0);
                                                 const isPast = (d: string) => new Date(d) < _today;
                                                 const fmt = (d: string) => new Date(d).toLocaleDateString('en-NZ');

@@ -123,7 +123,7 @@ const MeetingCalendar: React.FC = () => {
     if (!showKeyDates) return {} as Record<number, KeyDate[]>;
     const map: Record<number, KeyDate[]> = {};
     filtered.forEach(cm => {
-      if (!cm.meeting.date || cm.meeting.type === 'Committee') return;
+      if (!cm.meeting.date || cm.meeting.type === 'Committee' || cm.meeting.recordedAfterwards) return;
       const bc = complexes.find(c => c.id === cm.bcId);
       const typeKey = bc?.type === 'Incorporated Society' ? 'rs' : 'bc';
       const sysDefault = systemSettings?.meetingDateSettings?.[typeKey] || DEFAULT_MEETING_DATE_SETTINGS[typeKey];
