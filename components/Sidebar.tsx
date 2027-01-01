@@ -13,6 +13,16 @@ import { useSidebar } from '../contexts/SidebarContext';
 import { useDialog } from '../contexts/DialogContext';
 import { isCriticalAlert, snoozeChecker, useDashboardManager } from '../utils/dashboardFilter';
 
+const NavGroup: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => {
+  const { collapsed } = useSidebar();
+  return (
+    <div role="group" aria-label={label} className={`pt-2 mt-2 space-y-0.5 ${collapsed ? 'border-t border-pink-800 dark:border-slate-800' : ''}`}>
+      {!collapsed && <p className="px-3 text-[12px] font-semibold text-pink-100 dark:text-slate-400">{label}</p>}
+      {children}
+    </div>
+  );
+};
+
 const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
   const { logout, user, isAuthenticated, hasPermission } = useAuth();
   const { loading, syncError, reminders, snoozedAlerts, complexes } = useData();
@@ -27,7 +37,7 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
 
   const getNavClass = (path: string) => {
     const isActive = path === '/' ? location.pathname === '/' : location.pathname.startsWith(path);
-    const base = `flex items-center gap-3 px-3 py-3 rounded-lg transition-colors`;
+    const base = `flex items-center gap-3 px-3 py-2.5 lg:py-1.5 text-[15px] rounded-lg transition-colors`;
     const active = `shadow-sm bg-pink-800 dark:bg-pink-600 text-white`;
     const inactive = `text-pink-50 dark:text-slate-300 hover:text-white hover:bg-pink-800/50 dark:hover:bg-slate-800`;
     return `${base} ${isActive ? active : inactive} ${collapsed ? 'justify-center' : ''}`;
@@ -113,11 +123,11 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
         )}
 
         {/* Nav */}
-        <nav className={`flex-1 ${collapsed ? 'px-2' : 'px-4'} space-y-1 mt-2 overflow-y-auto`}>
+        <nav className={`flex-1 ${collapsed ? 'px-2' : 'px-4'} space-y-0.5 mt-1 overflow-y-auto`} style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.35) transparent' }}>
           <button
             onClick={onSearchOpen}
             title="Search (Ctrl+K)"
-            className={`flex items-center gap-3 px-3 py-3 rounded-lg transition-colors text-pink-50 dark:text-slate-300 hover:text-white hover:bg-pink-800/50 dark:hover:bg-slate-800 w-full ${collapsed ? 'justify-center' : ''}`}
+            className={`flex items-center gap-3 px-3 py-2.5 lg:py-1.5 rounded-lg transition-colors text-pink-50 dark:text-slate-300 hover:text-white hover:bg-pink-800/50 dark:hover:bg-slate-800 w-full ${collapsed ? 'justify-center' : ''}`}
           >
             <Search size={20} className="flex-shrink-0" />
             {!collapsed && (
@@ -129,58 +139,52 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
           </button>
           <NavLink to="/"           icon={<LayoutDashboard size={20} />} label="Dashboard"          badge={criticalCount} />
           <NavLink to="/complexes"    icon={<Building2 size={20} />}       label="Complexes" />
-          <NavLink to="/new-business" icon={<TrendingUp size={20} />}    label="New Business" />
           <NavLink to="/calendar"   icon={<Calendar size={20} />}        label="Meeting Calendar" />
-          <NavLink to="/reports"    icon={<BarChart3 size={20} />}       label="Reports" />
-          <NavLink to="/document-preparation" icon={<FileText size={20} />} label="Meeting Docs" />
-          <NavLink to="/disclosure" icon={<FileSignature size={20} />}   label="Disclosures" />
-          <NavLink to="/contractors" icon={<HardHat size={20} />}        label="Contractors" />
-          <NavLink to="/response-library" icon={<MessageSquare size={20} />} label="Response Library" />
-          <NavLink to="/financial"  icon={<Receipt size={20} />}         label="Financial" />
-          <NavLink to="/help"       icon={<BookOpen size={20} />}        label="User Guide" />
+
+          <NavGroup label="Documents">
+            <NavLink to="/document-preparation" icon={<FileText size={20} />} label="Meeting Docs" />
+            <NavLink to="/disclosure" icon={<FileSignature size={20} />}   label="Disclosures" />
+            <NavLink to="/response-library" icon={<MessageSquare size={20} />} label="Response Library" />
+          </NavGroup>
+
+          <NavGroup label="Business">
+            <NavLink to="/financial"  icon={<Receipt size={20} />}         label="Financial" />
+            <NavLink to="/contractors" icon={<HardHat size={20} />}        label="Contractors" />
+            <NavLink to="/new-business" icon={<TrendingUp size={20} />}    label="New Business" />
+            <NavLink to="/reports"    icon={<BarChart3 size={20} />}       label="Reports" />
+            <NavLink to="/help"       icon={<BookOpen size={20} />}        label="User Guide" />
+          </NavGroup>
 
           {(hasPermission('admin_panel') || hasPermission('view_portfolio_overview')) && (
-            <div className={`pt-3 mt-3 border-t border-pink-800 dark:border-slate-800 space-y-1`}>
-              {!collapsed && (
-                <p className="px-3 text-[12px] font-semibold text-pink-100 dark:text-slate-400 mb-1">Administration</p>
-              )}
+            <NavGroup label="Administration">
               {hasPermission('view_portfolio_overview') && <NavLink to="/financials" icon={<DollarSign size={20} />} label="Portfolio" />}
               {hasPermission('admin_panel') && <NavLink to="/admin"      icon={<Settings size={20} />}   label="Admin Panel" />}
-            </div>
+            </NavGroup>
           )}
         </nav>
 
         {/* Footer */}
         <div className={`${collapsed ? 'px-2' : 'px-4'} pb-4 border-t border-pink-800 dark:border-slate-800 space-y-2 pt-3`}>
-          {/* Collapse toggle */}
-          <button
-            onClick={toggleCollapsed}
-            className={`hidden lg:flex items-center w-full px-3 py-2 bg-pink-800 dark:bg-slate-800 hover:bg-pink-900 dark:hover:bg-slate-700 rounded-lg text-sm text-pink-50 dark:text-slate-300 transition-colors ${collapsed ? 'justify-center' : 'gap-3'}`}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {collapsed ? <ChevronRight size={16} /> : <><ChevronLeft size={16} /><span>Collapse</span></>}
-          </button>
+          <div className={collapsed ? 'space-y-2' : 'flex gap-2'}>
+            {/* Collapse toggle */}
+            <button
+              onClick={toggleCollapsed}
+              className="hidden lg:flex items-center justify-center gap-2 flex-1 w-full px-2 py-2 bg-pink-800 dark:bg-slate-800 hover:bg-pink-900 dark:hover:bg-slate-700 rounded-lg text-[13px] text-pink-50 dark:text-slate-300 transition-colors"
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {collapsed ? <ChevronRight size={16} /> : <><ChevronLeft size={16} /><span>Collapse</span></>}
+            </button>
 
-          {/* Theme toggle */}
-          <button
-            onClick={toggleTheme}
-            className={`flex items-center w-full px-3 py-2 bg-pink-800 dark:bg-slate-800 hover:bg-pink-900 dark:hover:bg-slate-700 rounded-lg text-sm text-pink-50 dark:text-slate-300 transition-colors ${collapsed ? 'justify-center' : 'justify-between'}`}
-            title={collapsed ? (theme === 'light' ? 'Dark mode' : 'Light mode') : undefined}
-          >
-            {collapsed ? (
-              theme === 'light' ? <Moon size={18} /> : <Sun size={18} />
-            ) : (
-              <>
-                <span className="flex items-center gap-3">
-                  {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-                  <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
-                </span>
-                <div className={`w-10 h-5 rounded-full p-1 transition-colors ${theme === 'dark' ? 'bg-pink-600' : 'bg-pink-400 dark:bg-slate-600'}`}>
-                  <div className={`w-3 h-3 bg-white rounded-full transition-transform ${theme === 'dark' ? 'translate-x-5' : 'translate-x-0'}`} />
-                </div>
-              </>
-            )}
-          </button>
+            {/* Theme toggle */}
+            <button
+              onClick={toggleTheme}
+              className="flex items-center justify-center gap-2 flex-1 w-full px-2 py-2 bg-pink-800 dark:bg-slate-800 hover:bg-pink-900 dark:hover:bg-slate-700 rounded-lg text-[13px] text-pink-50 dark:text-slate-300 transition-colors whitespace-nowrap"
+              title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            >
+              {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+              {!collapsed && <span>{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>}
+            </button>
+          </div>
 
           {/* User info */}
           {!collapsed && (

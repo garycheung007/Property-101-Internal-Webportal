@@ -49,7 +49,7 @@ const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) 
       >
         <Menu size={20} />
       </button>
-      <main className={`flex-1 min-w-0 ${mainMargin} transition-all duration-300 p-8 pt-16 lg:pt-8`}>
+      <main className={`flex-1 min-w-0 ${mainMargin} transition-all duration-300 p-4 sm:p-8 pt-16 sm:pt-16 lg:pt-8`}>
         <ErrorBoundary>
           {children}
         </ErrorBoundary>

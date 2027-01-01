@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { X, Calendar, FileText, AlertCircle } from 'lucide-react';
 import { BodyCorporate, SystemSettings } from '../types';
-import { toLocalISO, addDays } from '../utils/dates';
+import { toLocalISO, addDays, parseDate } from '../utils/dates';
+import { getLastAgmDetails } from '../utils/meetingDefaults';
 
 interface Props {
   bc: BodyCorporate;
@@ -22,17 +23,17 @@ const StartAgmProcessModal: React.FC<Props> = ({ bc, systemSettings, fyeYear, up
   const beforeYearEnd = !!agmDate && agmDate < toLocalISO(upcomingFYE);
   const [financialsBy, setFinancialsBy] = useState(toLocalISO(defaultFinancialsDate));
   const [notes, setNotes] = useState('');
+  const last = getLastAgmDetails(bc);
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async () => {
     if (!agmDate) return;
     setSaving(true);
-    await onConfirm(agmDate, financialsBy, notes);
-    setSaving(false);
+    try { await onConfirm(agmDate, financialsBy, notes); } finally { setSaving(false); }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 !mt-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
       <div
         className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md"
         onClick={e => e.stopPropagation()}
@@ -103,6 +104,12 @@ const StartAgmProcessModal: React.FC<Props> = ({ bc, systemSettings, fyeYear, up
             />
           </div>
         </div>
+
+        {last.venue && (
+          <p className="mx-6 mb-4 text-[12px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 rounded-lg px-3 py-2">
+            Also filled in from the last AGM ({parseDate(last.prefilledFrom)?.toLocaleDateString('en-NZ')}): {last.time ? `${last.time}, ` : ''}{last.venue}. You can change these on the next screen.
+          </p>
+        )}
 
         <div className="flex gap-2 px-6 py-4 border-t border-slate-100 dark:border-slate-800">
           <button

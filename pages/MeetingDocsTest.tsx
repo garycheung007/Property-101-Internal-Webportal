@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
@@ -13,6 +13,8 @@ import { BodyCorporate, Meeting, TemplateFileRecord } from '../types';
 import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplates';
 import { isPortalUpdatedError, PORTAL_UPDATED_MESSAGE } from '../utils/portalUpdated';
 import { useDialog } from '../contexts/DialogContext';
+import { useToast } from '../contexts/ToastContext';
+import { localToday } from '../utils/dates';
 
 type TemplateKey = 'noiCoverLetter' | 'responseForm' | 'debtCollectionFlowchart' | 'noticeOfDelegation' | 'aigAssociationLiabilityBc' | 'noiCoverLetterIsoc' | 'responseFormIsoc' | 'debtCollectionFlowchartIsoc' | 'declarationFormIsoc' | 'aigAssociationLiabilityIsoc';
 
@@ -137,9 +139,12 @@ const buildIframeSrcDoc = (html: string) =>
   })();</script></body></html>`;
 
 const MeetingDocsTest: React.FC = () => {
-  const { complexes, managers, systemSettings } = useData();
+  const { complexes, managers, systemSettings, meetingsLoaded, patchMeeting } = useData();
   const { user, hasPermission } = useAuth();
-  const { notice } = useDialog();
+  const { notice, confirm } = useDialog();
+  const { showToast } = useToast();
+  const [searchParams] = useSearchParams();
+  const openedFromLink = useRef(false);
   const canManageTemplates = hasPermission('manage_templates');
 
   const [templates, setTemplates] = useState<Partial<Record<TemplateKey, TemplateFileRecord>>>({});
@@ -175,6 +180,37 @@ const MeetingDocsTest: React.FC = () => {
       setTemplates(loaded);
     });
   }, []);
+
+  // Opened from a complex or from a Dashboard job: choose that complex and its meeting.
+  const linkedBcId = searchParams.get('bc');
+  useEffect(() => {
+    if (openedFromLink.current || !linkedBcId || !meetingsLoaded) return;
+    const bc = complexes.find(c => c.id === linkedBcId && !c.isArchived);
+    if (!bc) return;
+    openedFromLink.current = true;
+    const next = (bc.meetings || []).filter(m => m.type !== 'Committee' && m.date >= localToday()).sort((a, b) => a.date.localeCompare(b.date))[0];
+    setSelectedBcId(bc.id);
+    setSearchQuery(`${bc.bcNumber} — ${bc.name}`);
+    setSelectedMeetingId(bc.meetings?.find(m => m.id === searchParams.get('meeting'))?.id || next?.id || '');
+  }, [linkedBcId, meetingsLoaded, complexes]);
+
+  /** After a good NOI cover letter, offers to record it so nobody has to open the meeting again. */
+  const offerMarkIssued = async (key: TemplateKey) => {
+    if (key !== 'noiCoverLetter' && key !== 'noiCoverLetterIsoc') return;
+    const meeting = selectedMeeting, bc = selectedComplex;
+    if (!bc || !meeting?.date || meeting.date < localToday() || meeting.noiIssued || meeting.noiNotApplicable || !hasPermission('create_edit_meetings')) return;
+    const date = new Date(meeting.date + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
+    const yes = await confirm({
+      title: 'Mark the NOI as issued today?',
+      message: `${bc.name}, ${meeting.type} on ${date}.\n\nChoose "Mark as issued" only if you are sending it to owners today. You can also do this later on the Meetings tab.`,
+      confirmLabel: 'Mark as issued', cancelLabel: 'Not yet',
+    });
+    if (!yes) return;
+    try {
+      await patchMeeting(bc.id, meeting, { noiIssued: true, noiIssuedDate: localToday() });
+      showToast('NOI marked as issued today.', 'success');
+    } catch { /* patchMeeting has already told the person */ }
+  };
 
   const filteredComplexes = complexes.filter(c => !c.isArchived && (
     !searchQuery ||
@@ -318,6 +354,7 @@ const MeetingDocsTest: React.FC = () => {
       a.download = filename;
       a.click();
       URL.revokeObjectURL(a.href);
+      offerMarkIssued(key);
     } catch (err: any) {
       // Any error — fall back to downloading the raw template file
       console.warn('Template merge failed, falling back to raw download. Error:', err?.message, err?.properties);
@@ -370,6 +407,7 @@ const MeetingDocsTest: React.FC = () => {
       win.document.close();
       win.focus();
       setTimeout(() => win.print(), 400);
+      offerMarkIssued(key);
     } catch (e) {
       notice({ title: 'The PDF could not be made', message: isPortalUpdatedError(e) ? PORTAL_UPDATED_MESSAGE : 'The uploaded template could not be read. Check that it is a Word .docx file.' });
     }

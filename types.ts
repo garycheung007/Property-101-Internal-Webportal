@@ -67,6 +67,8 @@ export interface Meeting {
   checklistDates?: Record<string, string>;
   postMeetingUpdateDismissed?: boolean;
   postMeetingUpdateSaved?: boolean;
+  // Date of the AGM that the time and venue were copied from, until staff have checked them
+  prefilledFrom?: string;
 }
 
 export interface Invoice {
@@ -454,6 +456,9 @@ export interface Reminder {
   dueDate: string;
   message: string;
   severity: 'high' | 'medium' | 'low';
+  doBy?: string; // when we aim to do it, if earlier than the legal deadline in dueDate
+  meetingId?: string;
+  insurance?: { stepId?: string; stepLabel?: string; enterExpiry?: boolean };
 }
 
 export interface TemplateFileRecord {

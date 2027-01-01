@@ -1,6 +1,7 @@
 import { BodyCorporate, Reminder, ReminderType, InsuranceSettings, MeetingChecklistItem, MeetingDateSettings, SystemSettings } from '../types';
-import { DEFAULT_INSURANCE_SETTINGS, DEFAULT_WORKFLOW, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
+import { DEFAULT_INSURANCE_SETTINGS, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
 import { parseDate, toLocalISO, addDays, daysBetween, parseFyeDate } from './dates';
+import { getInsuranceJob, INSURANCE_ALERT_DAYS } from './insurance';
 import { getAgmCycle, getLevyInstalments, getLtmpDue, getRenewalState, isLevyOutstanding, levyReminderDate } from './schedules';
 
 const subtractWorkingDays = (date: Date, n: number): Date => {
@@ -20,7 +21,7 @@ type MeetingDateConfig = { bc: MeetingDateSettings; rs: MeetingDateSettings; };
 export function generateReminders(complexes: BodyCorporate[], settings: InsuranceSettings = DEFAULT_INSURANCE_SETTINGS, checklistTemplates?: ChecklistTemplates, meetingDateConfig?: MeetingDateConfig, systemSettings?: SystemSettings, meetingsLoaded = true): Reminder[] {
   const reminders: Reminder[] = [];
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const workflowSteps = settings.workflowSteps || DEFAULT_WORKFLOW;
+  const nzDate = (d: Date) => d.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' });
 
   const getDateSettings = (bc: BodyCorporate): MeetingDateSettings => {
     const typeKey = bc.type === 'Incorporated Society' ? 'rs' : 'bc';
@@ -29,53 +30,30 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
   };
 
   complexes.filter(c => !c.isArchived).forEach(bc => {
-    const progress = bc.insuranceWorkflowProgress || {};
-
-    if (bc.insuranceExpiry) {
-      const insDate = parseDate(bc.insuranceExpiry);
-      if (insDate) { const diffDays = daysBetween(today, insDate);
-
-      const lastPriorStep = workflowSteps
-        .filter(s => s.type === 'prior' && s.id && !(s.isBcOnly && bc.type !== 'Body Corporate'))
-        .sort((a, b) => a.offsetDays - b.offsetDays)[0];
-      const lastPriorStepDone = lastPriorStep ? !!progress[lastPriorStep.id!]?.completed : false;
-
-      const insDueDateStr = toLocalISO(insDate);
-      if (diffDays < 0) {
-        // Stays until the new expiry date is entered, even when some steps are ticked.
-        reminders.push({ id: `ins-exp-${bc.id}`, bcId: bc.id, bcName: bc.name, type: ReminderType.INSURANCE, dueDate: insDueDateStr, message: `EXPIRED: Insurance on ${bc.insuranceExpiry}`, severity: 'high' });
-      } else if (diffDays <= 90) {
-        if (!lastPriorStepDone) {
-          reminders.push({ id: `ins-${bc.id}`, bcId: bc.id, bcName: bc.name, type: diffDays < 30 ? ReminderType.INSURANCE : ReminderType.UPCOMING_ACTION, dueDate: insDueDateStr, message: `Insurance due in ${diffDays} days.`, severity: diffDays < 30 ? 'high' : 'medium' });
-        }
-      }
-
-      if (!bc.insuranceCycleComplete) workflowSteps.forEach(step => {
-        if (step.isBcOnly && bc.type !== 'Body Corporate') return;
-        if (step.id && progress[step.id]?.completed) return;
-
-        const triggerDate = new Date(insDate);
-        if (step.type === 'prior') triggerDate.setDate(triggerDate.getDate() - step.offsetDays);
-        else triggerDate.setDate(triggerDate.getDate() + step.offsetDays);
-
-        if (today >= triggerDate) {
-          if (step.isValuationCheck && bc.lastInsuranceValuationDate) {
-            const valDate = parseDate(bc.lastInsuranceValuationDate);
-            if (!valDate) return;
-            const valAge = (insDate.getTime() - valDate.getTime()) / (1000 * 60 * 60 * 24 * 365.25);
-            if (valAge < settings.valuationValidityYears) return;
-          }
-          const daysUntilTrigger = daysBetween(today, triggerDate);
-          reminders.push({
-            id: `wf-${step.id || Math.random()}-${bc.id}`, bcId: bc.id, bcName: bc.name,
-            type: step.isValuationCheck ? ReminderType.INSURANCE_VALUATION : step.type === 'after' ? ReminderType.INSURANCE : daysUntilTrigger < 0 ? ReminderType.INSURANCE : ReminderType.UPCOMING_ACTION,
-            dueDate: toLocalISO(triggerDate),
-            message: `INSURANCE: ${step.label}`,
-            severity: daysUntilTrigger < 0 ? 'high' : 'medium'
-          });
-        }
+    // Insurance: one line per complex, showing the next step that is due.
+    const job = getInsuranceJob(bc, settings, today);
+    if (job && (job.daysLeft < 0 || job.next || job.daysLeft <= INSURANCE_ALERT_DAYS)) {
+      const { daysLeft, next, later, allDone, likelyRenewed } = job;
+      const expired = daysLeft < 0;
+      const what = likelyRenewed ? 'If it has been renewed, enter the new expiry date'
+        : next ? next.step.label
+        : allDone ? 'All steps are done. Enter the new expiry date'
+        : later ? `Nothing due until ${nzDate(later.dueDate)}: ${later.step.label}` : 'Renewal coming up';
+      const expiry = `Expires ${nzDate(job.expiry)}, ${daysLeft === 0 ? 'today' : `in ${daysLeft} day${daysLeft !== 1 ? 's' : ''}`}`;
+      const overdue = !!next && next.dueDate < today;
+      reminders.push({
+        // EXPIRED has its own id, so snoozing a step never hides it.
+        id: expired ? `ins-exp-${bc.id}` : next ? `wf-${next.step.id}-${bc.id}` : `ins-${bc.id}`,
+        bcId: bc.id, bcName: bc.name,
+        type: next?.step.isValuationCheck && !expired ? ReminderType.INSURANCE_VALUATION
+          : expired || overdue || daysLeft < 30 ? ReminderType.INSURANCE : ReminderType.UPCOMING_ACTION,
+        dueDate: toLocalISO(expired ? job.expiry : next ? next.dueDate : later ? later.dueDate : job.expiry),
+        message: expired
+          ? `EXPIRED: Insurance on ${nzDate(job.expiry)}. ${next && !likelyRenewed ? 'Next: ' : ''}${what} (${job.done} of ${job.total} done)`
+          : `INSURANCE: ${what}. ${expiry} (${job.done} of ${job.total} done)`,
+        severity: expired || overdue || daysLeft < 30 ? 'high' : 'medium',
+        insurance: { stepId: next?.step.id, stepLabel: next?.step.label, enterExpiry: allDone || likelyRenewed },
       });
-      } // end if (insDate)
     }
 
     // NOI/NOM reminders — upcoming meetings only
@@ -100,8 +78,10 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
           bcId: bc.id, bcName: bc.name,
           type: isOverdue ? ReminderType.AGM : ReminderType.UPCOMING_ACTION,
           dueDate: toLocalISO(deadDate),
-          message: `${isOverdue ? 'OVERDUE' : 'ACTION'}: Issue ${type} for ${meeting.type} (Mtg: ${meeting.date}). ${isOverdue ? 'Passed Preferred Date: ' + prefDate.toLocaleDateString('en-NZ') : 'Target: ' + prefDate.toLocaleDateString('en-NZ')}`,
-          severity: isOverdue ? 'high' : 'medium'
+          message: `${isOverdue ? 'OVERDUE' : 'ACTION'}: Issue ${type} for the ${meeting.type} on ${nzDate(mtgDate)}. ${isOverdue ? 'We aimed for' : 'Aim for'} ${nzDate(prefDate)}, deadline ${nzDate(deadDate)}`,
+          severity: isOverdue ? 'high' : 'medium',
+          doBy: toLocalISO(prefDate),
+          meetingId: meeting.id,
         });
       };
 
@@ -131,8 +111,9 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
         bcId: bc.id, bcName: bc.name,
         type: isOverdue ? ReminderType.AGM : ReminderType.UPCOMING_ACTION,
         dueDate: toLocalISO(minDead),
-        message: `${isOverdue ? 'OVERDUE' : 'ACTION'}: Issue minutes for ${meeting.type} (Mtg: ${meeting.date}). ${isOverdue ? 'Deadline: ' + minDead.toLocaleDateString('en-NZ') : 'Due by: ' + minDead.toLocaleDateString('en-NZ')}`,
+        message: `${isOverdue ? 'OVERDUE' : 'ACTION'}: Issue minutes for the ${meeting.type} on ${nzDate(mtgDate)}. ${isOverdue ? 'The deadline was' : 'Due by'} ${nzDate(minDead)}`,
         severity: isOverdue ? 'high' : 'medium',
+        meetingId: meeting.id,
       });
     });
   });
@@ -162,6 +143,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
               dueDate: dueDateStr,
               message: msg,
               severity: daysUntilDue <= 1 ? 'high' : 'medium',
+              meetingId: meeting.id,
             });
           });
         });
@@ -188,6 +170,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
         dueDate: meeting.noiResponseDueDate,
         message: `${isOverdue ? 'OVERDUE' : 'ACTION'}: Check nominations for ${meeting.type} — response due ${formattedDate}${timeStr}`,
         severity: isOverdue ? 'high' : 'medium',
+        meetingId: meeting.id,
       });
     });
   });

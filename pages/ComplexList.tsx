@@ -12,9 +12,9 @@ import {
     User, Building, HardHat, Contact, Phone, Mail, ClipboardCheck,
     Briefcase, Shield, UserCircle, PartyPopper, CalendarRange, Sparkles,
     FileSignature, Activity, AlertOctagon, Info, Pencil, ChevronRight, Droplets, Download, Edit2, Settings2, Copy,
-    Hash, Upload, AlertTriangle
+    Hash, Upload, AlertTriangle, FileText
 } from 'lucide-react';
-import { BodyCorporate, Meeting, InsuranceStepStatus, WorkflowStepConfig, MeetingChecklistItem, ConflictEntry, MeetingDateSettings, PostMeetingField, UnitEntry } from '../types';
+import { BodyCorporate, Meeting, MeetingChecklistItem, ConflictEntry, MeetingDateSettings, PostMeetingField, UnitEntry } from '../types';
 import { isWaterOnCharged } from '../utils/waterCharges';
 import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplates';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS, DEFAULT_POST_MEETING_FIELDS } from '../constants/defaults';
@@ -23,6 +23,21 @@ import { useToast } from '../contexts/ToastContext';
 import { sameValue, mergeRemote, mergeMeetings } from '../utils/recordChanges';
 import { getLevyInstalments, getRenewalState, isLevyOutstanding } from '../utils/schedules';
 import { parseDate, toLocalISO, localToday, addDays, daysBetween } from '../utils/dates';
+import { finishInsuranceCycle, getInsuranceJob, getInsuranceTicks, isValuationCurrent, setInsuranceStep, suggestNextExpiry } from '../utils/insurance';
+import { compareJobs, jobRank, jobTab, jobText, jobTiming } from '../utils/jobs';
+import { snoozeChecker } from '../utils/dashboardFilter';
+import { getLastAgmDetails, getNoiResponseDue } from '../utils/meetingDefaults';
+import FinishInsuranceCycle from '../components/FinishInsuranceCycle';
+
+const HEADER_BTN = 'flex items-center gap-1.5 px-2.5 py-2 md:px-3 rounded-lg text-xs font-bold text-pink-700 dark:text-pink-400 bg-pink-50 dark:bg-pink-900/20 border border-pink-200 dark:border-pink-900/50 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors whitespace-nowrap';
+const PILL = 'flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-opacity hover:opacity-75 whitespace-nowrap flex-shrink-0';
+const PILL_TONE = {
+    red: 'bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/30',
+    amber: 'bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/30',
+    green: 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/30',
+    blue: 'bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900/30',
+    grey: 'bg-slate-50 dark:bg-slate-800/40 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+};
 
 /**
  * Formats a date string to NZ standard (DD/MM/YYYY).
@@ -197,13 +212,31 @@ const ComplexList: React.FC = () => {
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border dark:border-slate-800 overflow-hidden transition-colors">
         <div className="p-4 border-b dark:border-slate-800 flex flex-col md:flex-row gap-4 items-center">
             <div className="relative flex-1 w-full md:max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={18} /><input type="text" placeholder="Search..." className="w-full pl-10 pr-4 py-2 rounded-lg border dark:border-slate-700 dark:bg-slate-800 dark:text-white text-sm outline-none transition-all" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}/></div>
-            <div className="flex gap-2 w-full md:w-auto">
+            <div className="flex flex-wrap gap-2 w-full md:w-auto">
                  <select className="flex-1 md:flex-none py-2 px-3 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm outline-none transition-all" value={filterManager} onChange={(e) => setFilterManager(e.target.value)}><option value="all">All Managers</option>{managers.map(m => <option key={m.id} value={m.name}>{m.name}</option>)}</select>
                  <select className="flex-1 md:flex-none py-2 px-3 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm outline-none transition-all" value={filterType} onChange={(e) => setFilterType(e.target.value)}><option value="all">All Types</option><option value="Body Corporate">Body Corporate</option><option value="Incorporated Society">Incorporated Society</option></select>
                  <select className="flex-1 md:flex-none py-2 px-3 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm outline-none transition-all" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value as any)}><option value="active">Active</option><option value="archived">Archived</option><option value="all">All</option></select>
             </div>
         </div>
-        <div className="overflow-x-auto">
+        {/* Cards on phones, a table on anything wider */}
+        <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {pagedComplexes.map(bc => (
+                <li key={bc.id}>
+                    <button onClick={() => openComplex(bc.id)} className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                        <span className="flex-1 min-w-0">
+                            <span className="block font-semibold text-slate-800 dark:text-white">{bc.name}</span>
+                            <span className="block text-[13px] text-slate-500 dark:text-slate-400"><span className="font-mono">{bc.bcNumber}</span>{bc.managerName ? ` · ${bc.managerName}` : ''}</span>
+                            <span className={`flex items-center gap-1.5 text-[13px] mt-0.5 ${isInsuranceValid(bc.insuranceExpiry) ? 'text-slate-500 dark:text-slate-400' : 'font-semibold text-red-700 dark:text-red-400'}`}>
+                                {isInsuranceValid(bc.insuranceExpiry) ? <ShieldCheck size={14} className="text-emerald-700 dark:text-emerald-400" /> : <ShieldAlert size={14} />}
+                                {!bc.insuranceExpiry ? 'Insurance expiry not recorded' : `Insurance ${isInsuranceValid(bc.insuranceExpiry) ? 'to' : 'expired'} ${formatDateNZ(bc.insuranceExpiry)}`}
+                            </span>
+                        </span>
+                        <ChevronRight size={18} className="text-slate-500 dark:text-slate-400 flex-shrink-0" />
+                    </button>
+                </li>
+            ))}
+        </ul>
+        <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm text-slate-600 dark:text-slate-400">
                 <thead className="bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
                     <tr><th className="px-6 py-4">Number</th><th className="px-6 py-4">Name</th><th className="px-6 py-4">Manager</th><th className="px-6 py-4">Insurance Expiry</th><th className="px-6 py-4 text-right">Actions</th></tr>
@@ -242,7 +275,7 @@ const ComplexList: React.FC = () => {
           </div>
         )}
       </div>
-      {selectedComplex && <EditComplexModal key={selectedComplex.id} complex={selectedComplex} onClose={handleCloseModal} onSave={handleUpdate} initialTab={initialModalTab} dirtyRef={modalDirtyRef} />}
+      {selectedComplex && <EditComplexModal key={selectedComplex.id} complex={selectedComplex} onClose={handleCloseModal} onSave={handleUpdate} initialTab={initialModalTab} initialMeetingId={searchParams.get('meeting') || undefined} dirtyRef={modalDirtyRef} />}
       {showAddModal && <AddComplexModal managers={managers} onClose={() => setShowAddModal(false)} onSave={async (bc) => { await addComplex(bc); setShowAddModal(false); }} />}
     </div>
   );
@@ -309,7 +342,7 @@ const AddComplexModal: React.FC<{ managers: import('../types').User[]; onClose: 
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 !mt-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b dark:border-slate-700 flex-shrink-0">
@@ -453,8 +486,8 @@ function buildMonthlySchedule(n: number, startMonth: number, day: number, startY
     });
 }
 
-const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (before: BodyCorporate, after: BodyCorporate, deletedMeetingIds: string[]) => Promise<boolean>; initialTab?: 'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'; dirtyRef: React.MutableRefObject<boolean> }> = ({ complex, onClose, onSave, initialTab = 'details', dirtyRef }) => {
-    const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded, reminders, patchComplex } = useData();
+const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; onSave: (before: BodyCorporate, after: BodyCorporate, deletedMeetingIds: string[]) => Promise<boolean>; initialTab?: 'details' | 'levy' | 'units' | 'insurance' | 'meetings' | 'compliance' | 'disclosure' | 'logs'; initialMeetingId?: string; dirtyRef: React.MutableRefObject<boolean> }> = ({ complex, onClose, onSave, initialTab = 'details', initialMeetingId, dirtyRef }) => {
+    const { contractors, actionComments, addActionComment, systemSettings, managers, loadMeetings, meetingsLoaded, reminders, snoozedAlerts, patchComplex } = useData();
     const { user: currentUser, hasPermission } = useAuth();
     const canEditAdminFields = hasPermission('edit_complex_admin_fields');
     const canEditUnits = hasPermission('edit_complex_units');
@@ -475,7 +508,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const [agmEmailSubject, setAgmEmailSubject] = useState('');
     const [agmEmailBody, setAgmEmailBody] = useState('');
     const [agmEmailCopied, setAgmEmailCopied] = useState(false);
-    const [renewalPrompt, setRenewalPrompt] = useState<{ show: boolean, nextExpiry: string }>({ show: false, nextExpiry: '' });
+    const [showRenewalPrompt, setShowRenewalPrompt] = useState(false);
     const [bwofRenewalPrompt, setBwofRenewalPrompt] = useState<{ show: boolean, pendingDate: string }>({ show: false, pendingDate: '' });
     const [feeEditing, setFeeEditing] = useState(false);
     const [balanceEditing, setBalanceEditing] = useState(false);
@@ -497,10 +530,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const isDirtyRef = useRef(false);
     const deletedMeetingIds = useRef<Set<string>>(new Set());
     const newMeetingId = useRef('');
+    const newMeetingStart = useRef<Partial<Meeting>>({});
     // History entries wait here until the save succeeds, so a discarded change leaves no record.
     const pendingLogs = useRef<{ id: string; text: string }[]>([]);
     const initialPostMeeting = useRef<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
+    const [showJobs, setShowJobs] = useState(false);
     const postMeetingCardRef = useRef<HTMLDivElement>(null);
     const [postMeetingFormData, setPostMeetingFormData] = useState<Record<string, string>>({});
     const [postMeetingSchedule, setPostMeetingSchedule] = useState<Array<{month: number; day: number; year?: number}>>([]);
@@ -584,7 +619,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         if (activeTab !== 'meetings') { hasAutoSelectedMeeting.current = false; return; }
         if (hasAutoSelectedMeeting.current || selectedMeetingId) return;
         hasAutoSelectedMeeting.current = true;
-        const upcoming = [...(form.meetings || [])]
+        const upcoming = (form.meetings || []).find(m => m.id === initialMeetingId) || [...(form.meetings || [])]
             .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
             .find(m => !isMeetingPassed(m.date));
         if (upcoming) { setMeetingForm({ ...upcoming }); setSelectedMeetingId(upcoming.id); }
@@ -596,7 +631,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         if (!isMeetingDirty()) return { updatedForm: form, resolvedId: mId === 'new' ? null : mId };
         const currentMeetings = form.meetings || [];
         const resolvedId = mId === 'new' ? newMeetingId.current : mId;
-        const finalMeeting = { id: resolvedId, type: mForm.type || 'AGM', date: mForm.date || '', time: mForm.time || '10:00', venue: mForm.venue || 'TBC', ...mForm } as Meeting;
+        // Saving the meeting counts as having checked the details copied from the last AGM.
+        const finalMeeting = { id: resolvedId, type: mForm.type || 'AGM', date: mForm.date || '', time: mForm.time || '10:00', venue: mForm.venue || 'TBC', ...mForm, prefilledFrom: undefined } as Meeting;
         let updatedMeetings = [...currentMeetings];
         if (mId === 'new') updatedMeetings.push(finalMeeting);
         else updatedMeetings = currentMeetings.map(m => m.id === mId ? finalMeeting : m);
@@ -615,7 +651,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
     const isMeetingDirty = () => {
         if (!selectedMeetingId) return false;
-        if (selectedMeetingId === 'new') return !!(meetingForm.date || meetingForm.venue);
+        // Details the portal filled in are not typing, so leaving them asks nothing.
+        if (selectedMeetingId === 'new') return !!meetingForm.date || (!!meetingForm.venue && !sameValue(meetingForm, newMeetingStart.current));
         const orig = (form.meetings || []).find(m => m.id === selectedMeetingId);
         return !sameValue(withMeetingDefaults(meetingForm), withMeetingDefaults(orig || {}));
     };
@@ -625,7 +662,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
             setSelectedMeetingId(null); setMeetingForm({}); setMeetingDeleteConfirm(null); hasAutoSelectedMeeting.current = false;
         } else if (target === 'new') {
             newMeetingId.current = `mtg_${Date.now()}`;
-            setMeetingForm(withMeetingDefaults({ type: 'AGM', date: '', time: '10:00', venue: '', checklistProgress: {} }));
+            const last = getLastAgmDetails(form);
+            const start = withMeetingDefaults({ type: 'AGM', date: '', checklistProgress: {}, ...last, time: last.time || '10:00', venue: last.venue || '' });
+            newMeetingStart.current = start;
+            setMeetingForm(start);
             setVenueOther(false); setSelectedMeetingId('new');
         } else {
             const m = (form.meetings || []).find(x => x.id === target);
@@ -715,7 +755,16 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const nextMeeting = [...(form.meetings || [])]
         .filter(m => !isMeetingPassed(m.date))
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0];
-    const alertCount = reminders.filter(r => r.bcId === complex.id).length;
+    const isSnoozed = snoozeChecker(snoozedAlerts);
+    const jobs = reminders.filter(r => r.bcId === complex.id && !isSnoozed(r))
+        .sort((a, b) => compareJobs({ ...a, rank: jobRank(a) }, { ...b, rank: jobRank(b) }));
+    const levyDebt = (() => {
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const overdue = getLevyInstalments(form).filter(l => l.dueDate < today && isLevyOutstanding(form, l));
+        if (!overdue.length) return null;
+        const worst = Math.max(...overdue.map(l => daysBetween(l.dueDate, today)));
+        return { count: overdue.length, stage: worst > 60 ? 'Legal' : worst > 30 ? 'Final Notice' : worst > 14 ? 'Follow Up' : 'Initial Notice' };
+    })();
     // The last AGM date fills itself in from the meetings, so on its own it is not an unsaved edit.
     const autoAgmDate = !!calculatedAgmDate && form.previousAgmDate === calculatedAgmDate;
     const isDirty = !sameValue(autoAgmDate ? { ...form, previousAgmDate: baseline.previousAgmDate } : form, baseline) || isMeetingDirty();
@@ -827,52 +876,22 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     };
 
     const workflowSteps = systemSettings.insuranceSettings?.workflowSteps || [];
-    const insuranceProgress: Record<string, InsuranceStepStatus> = form.insuranceWorkflowProgress || {};
+    const insuranceProgress = getInsuranceTicks(form);
+    const insuranceJob = getInsuranceJob(form, systemSettings.insuranceSettings);
+    const valuationCurrent = isValuationCurrent(form, systemSettings.insuranceSettings);
 
     const toggleInsuranceStep = (stepId: string) => {
         if (!currentUser || !stepId) return;
-        
-        const currentIsCompleted = insuranceProgress[stepId]?.completed;
-        const updatedProgress = { 
-            ...insuranceProgress, 
-            [stepId]: { 
-                completed: !currentIsCompleted, 
-                date: !currentIsCompleted ? new Date().toISOString() : undefined, 
-                userId: currentUser.id, 
-                userName: currentUser.name 
-            } 
-        };
-
-        const activeSteps = workflowSteps.filter(s => !s.isBcOnly || form.type === 'Body Corporate');
-        const totalSteps = activeSteps.length;
-        const allNowComplete = !currentIsCompleted &&
-            activeSteps.every(s => s.id === stepId || updatedProgress[s.id]?.completed);
-
-        if (allNowComplete) {
-            let nextExpiryStr = '';
-            const currentExpiry = parseDate(form.insuranceExpiry);
-            if (currentExpiry) {
-                const d = new Date(currentExpiry);
-                d.setFullYear(d.getFullYear() + 1);
-                nextExpiryStr = toLocalISO(d);
-            }
-            setRenewalPrompt({ show: true, nextExpiry: nextExpiryStr });
-        }
-
-        setForm({
-            ...form,
-            insuranceWorkflowProgress: updatedProgress,
-            insuranceCycleComplete: allNowComplete ? true : currentIsCompleted ? false : form.insuranceCycleComplete,
-        });
+        const { allDone, changes } = setInsuranceStep(form, systemSettings.insuranceSettings, stepId, !insuranceProgress[stepId]?.completed, currentUser);
+        if (allDone) setShowRenewalPrompt(true);
+        setForm({ ...form, ...changes });
     };
 
-    const confirmRenewal = () => {
-        if (!renewalPrompt.nextExpiry) return;
-        const oldExpiry = form.insuranceExpiry;
-        const newExpiry = renewalPrompt.nextExpiry;
-        pendingLogs.current.push({ id: `ren-${Date.now()}`, text: `Insurance Renewal Completed. Portfolio advanced from ${oldExpiry} to ${newExpiry}. Workflow checklist reset for next cycle.` });
-        setForm(f => ({ ...f, insuranceExpiry: newExpiry, insuranceWorkflowProgress: {}, insuranceCycleComplete: false }));
-        setRenewalPrompt({ show: false, nextExpiry: '' });
+    const confirmRenewal = (newExpiry: string) => {
+        const { changes, log } = finishInsuranceCycle(form, newExpiry);
+        pendingLogs.current.push({ id: `ren-${Date.now()}`, text: log });
+        setForm(f => ({ ...f, ...changes }));
+        setShowRenewalPrompt(false);
     };
 
     const handleBwofDateChange = (newDate: string) => {
@@ -1037,200 +1056,99 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 !mt-0 z-50 bg-black/60 flex items-center justify-center p-4">
             <div ref={modalRef} tabIndex={-1} className="relative bg-white dark:bg-slate-900 w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl rounded-2xl outline-none">
                 <div className="p-5 border-b dark:border-slate-800 flex justify-between bg-slate-50 dark:bg-slate-950 flex-shrink-0">
                     <div>
                         <h2 className="text-xl font-bold dark:text-white">{form.name}</h2>
                         <p className="text-slate-500 dark:text-slate-400 text-xs font-mono">{form.bcNumber} • {form.address}</p>
                     </div>
+                    <div className="flex items-start gap-2 flex-shrink-0 ml-3">
+                    {!complex.isArchived && hasPermission('generate_documents') && <button onClick={() => navigate(`/document-preparation?bc=${complex.id}`)} aria-label="Meeting documents" title="Meeting documents" className={HEADER_BTN}><FileText size={14} /><span className="hidden md:inline">Meeting documents</span></button>}
+                    {!complex.isArchived && hasPermission('generate_disclosure') && <button onClick={() => navigate(`/disclosure?bc=${complex.id}`)} aria-label="Create disclosure" title="Create disclosure" className={HEADER_BTN}><FileSignature size={14} /><span className="hidden md:inline">Create disclosure</span></button>}
                     <button onClick={isDirty ? () => setShowDiscardConfirm(true) : onClose} aria-label="Close" className="p-2 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full transition-colors"><X size={20} /></button>
+                    </div>
                 </div>
 
-                {/* Status strip */}
-                <div className="flex gap-2 flex-wrap items-center px-6 py-2.5 border-b dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0">
-                    <button onClick={() => setActiveTab('insurance')} className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-colors ${insuranceExpired ? 'bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/30 hover:bg-red-100' : 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/30'}`}>
-                        {insuranceExpired ? <ShieldAlert size={11} /> : <ShieldCheck size={11} />}
-                        {insuranceExpired ? `Insurance expired ${formatDateNZ(form.insuranceExpiry)}` : `Insurance valid to ${formatDateNZ(form.insuranceExpiry)}`}
+                {/* Status strip: every key date, once */}
+                <div className="flex gap-2 overflow-x-auto md:flex-wrap items-center px-5 py-2.5 border-b dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0">
+                    <button onClick={() => setActiveTab('insurance')} className={`${PILL} ${insuranceDaysFromNow === null ? PILL_TONE.amber : insuranceExpired ? PILL_TONE.red : insuranceDaysFromNow <= 30 ? PILL_TONE.amber : PILL_TONE.green}`}>
+                        {insuranceExpired ? <ShieldAlert size={12} /> : <ShieldCheck size={12} />}
+                        {insuranceDaysFromNow === null ? 'Insurance expiry not recorded'
+                            : insuranceExpired ? `Insurance expired ${formatDateNZ(form.insuranceExpiry)}`
+                            : `Insurance to ${formatDateNZ(form.insuranceExpiry)} (${insuranceDaysFromNow} day${insuranceDaysFromNow !== 1 ? 's' : ''})`}
                     </button>
                     {(form.hasBwof || form.bwofExpiry) && (
-                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${bwofState === 'expired' ? 'bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/30' : bwofState === 'ok' ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/30' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40'}`}>
-                            <ShieldCheck size={11} />
+                        <button onClick={() => setActiveTab('compliance')} className={`${PILL} ${bwofState === 'expired' ? PILL_TONE.red : bwofState === 'ok' ? PILL_TONE.green : PILL_TONE.amber}`}>
+                            <ClipboardCheck size={12} />
                             BWOF {{ ok: 'valid to', due: 'due', expired: 'expired', none: '' }[bwofState]} {bwofState === 'none' ? 'date not recorded' : formatDateNZ(form.bwofExpiry)}
-                        </div>
+                        </button>
                     )}
-                    {nextMeeting && (
-                        <button onClick={() => setActiveTab('meetings')} className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-950/40 transition-colors">
-                            <Calendar size={11} />
-                            Next {nextMeeting.type}: {formatDateNZ(nextMeeting.date)}
+                    {meetingsLoaded && (
+                        <button onClick={() => setActiveTab('meetings')} className={`${PILL} ${nextMeeting ? PILL_TONE.blue : PILL_TONE.grey}`}>
+                            <Calendar size={12} />
+                            {nextMeeting ? `Next ${nextMeeting.type}: ${formatDateNZ(nextMeeting.date)}` : 'No meeting scheduled'}
+                        </button>
+                    )}
+                    <button onClick={() => setActiveTab('meetings')} className={`${PILL} ${PILL_TONE.grey}`}>
+                        <History size={12} /> Last AGM {form.previousAgmDate ? formatDateNZ(form.previousAgmDate) : 'not recorded'}
+                    </button>
+                    {levyDebt && (
+                        <button onClick={() => setActiveTab('levy')} className={`${PILL} ${PILL_TONE.red}`}>
+                            <DollarSign size={12} /> Levies overdue: {levyDebt.count} ({levyDebt.stage})
                         </button>
                     )}
                 </div>
+
+                {/* The next job, with the rest one click away */}
+                {jobs.length > 0 && (
+                    <div className="border-b dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex-shrink-0">
+                        <div className="flex items-center gap-3 px-5 py-2">
+                            {jobTiming(jobs[0]) === 'now' ? <AlertTriangle size={15} className="text-red-600 dark:text-red-400 flex-shrink-0" /> : <Clock size={15} className="text-amber-700 dark:text-amber-400 flex-shrink-0" />}
+                            <p className="flex-1 min-w-0 text-[13px] leading-snug text-slate-700 dark:text-slate-200"><span className="font-bold">Next job:</span> {jobText(jobs[0])}</p>
+                            {jobTab(jobs[0]) !== activeTab && <button onClick={() => setActiveTab(jobTab(jobs[0]))} className="text-xs font-bold text-pink-700 dark:text-pink-400 hover:underline whitespace-nowrap">Go to it</button>}
+                            {jobs.length > 1 && <button onClick={() => setShowJobs(s => !s)} aria-expanded={showJobs} className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:underline whitespace-nowrap">{showJobs ? 'Hide jobs' : `All ${jobs.length} jobs`}</button>}
+                        </div>
+                        {showJobs && jobs.length > 1 && (
+                            <ul className="max-h-40 overflow-y-auto border-t dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+                                {jobs.slice(1).map(r => (
+                                    <li key={r.id}><button onClick={() => { setActiveTab(jobTab(r)); setShowJobs(false); }} className="w-full text-left px-5 py-1.5 text-[13px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2">
+                                        <span className={`w-2 h-2 rounded-full flex-shrink-0 ${jobTiming(r) === 'now' ? 'bg-red-500' : 'bg-amber-500'}`} />{jobText(r)}
+                                    </button></li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                )}
 
                 <div className="flex border-b dark:border-slate-800 px-6 overflow-x-auto bg-white dark:bg-slate-900 transition-colors flex-shrink-0">
                     {([
                         { id: 'details', label: 'Property', icon: Building },
                         { id: 'meetings', label: 'Meetings', icon: Calendar, count: upcomingMeetingsCount },
-                        { id: 'insurance', label: 'Insurance', icon: ShieldCheck, alert: insuranceExpired },
+                        { id: 'insurance', label: 'Insurance', icon: ShieldCheck },
                         { id: 'levy', label: 'Levy & Debt', icon: DollarSign },
                         { id: 'units', label: 'Units', icon: Hash },
                         { id: 'compliance', label: 'Compliance', icon: ClipboardCheck },
                         { id: 'disclosure', label: 'Disclosure', icon: FileSignature },
                         { id: 'logs', label: 'History', icon: History }
-                    ] as Array<{ id: string; label: string; icon: React.ElementType; alert?: boolean; count?: number }>).map(tab => {
+                    ] as Array<{ id: string; label: string; icon: React.ElementType; count?: number }>).map(tab => {
                         const Icon = tab.icon;
+                        const tabJobs = jobs.filter(r => jobTab(r) === tab.id);
+                        const overdue = tabJobs.some(r => jobTiming(r) === 'now') || (tab.id === 'insurance' && insuranceDaysFromNow !== null && insuranceExpired);
                         return (
                             <button key={tab.id} onClick={() => setActiveTab(tab.id as any)} className={`py-3.5 mr-3 text-xs font-bold border-b-[3px] transition-colors whitespace-nowrap flex items-center gap-1.5 ${activeTab === tab.id ? 'border-pink-600 text-pink-600 dark:text-pink-400' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}>
                                 <Icon size={14} /><span>{tab.label}</span>
-                                {tab.alert && <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />}
-                                {!tab.alert && tab.count !== undefined && tab.count > 0 && <span className="px-1.5 py-0.5 rounded-full text-[12px] font-bold leading-none bg-pink-100 dark:bg-pink-900/30 text-pink-700 dark:text-pink-400">{tab.count}</span>}
+                                {(overdue || tabJobs.length > 0) && <span role="img" aria-label={overdue ? 'Has overdue work' : 'Has work coming up'} title={overdue ? 'Has overdue work' : 'Has work coming up'} className={`w-2 h-2 rounded-full flex-shrink-0 ${overdue ? 'bg-red-500' : 'bg-amber-500'}`} />}
+                                {tab.count !== undefined && tab.count > 0 && <span className="px-1.5 py-0.5 rounded-full text-[12px] font-bold leading-none bg-pink-100 dark:bg-pink-900/30 text-pink-700 dark:text-pink-400">{tab.count}</span>}
                             </button>
                         );
                     })}
                 </div>
 
-                {(() => {
-                    const bannerToday = new Date(); bannerToday.setHours(0, 0, 0, 0);
-                    const bcReminders = reminders.filter(r => r.bcId === complex.id);
-                    const overdueRems = bcReminders.filter(r => new Date(r.dueDate + 'T00:00:00') < bannerToday).length;
-                    const upcomingRems = bcReminders.filter(r => new Date(r.dueDate + 'T00:00:00') >= bannerToday).length;
-                    if (!overdueRems && !upcomingRems) return null;
-                    return (
-                        <div className="flex items-center gap-4 px-6 py-1.5 bg-slate-50 dark:bg-slate-900/60 border-b dark:border-slate-800 text-[12px] flex-shrink-0">
-                            {overdueRems > 0 && <span className="flex items-center gap-1 text-red-600 dark:text-red-400 font-bold"><AlertTriangle size={10} /> {overdueRems} overdue</span>}
-                            {upcomingRems > 0 && <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400"><Clock size={10} /> {upcomingRems} upcoming</span>}
-                        </div>
-                    );
-                })()}
-
                 <div className={`flex-1 min-h-0 transition-colors relative ${activeTab === 'meetings' ? 'overflow-hidden flex' : 'overflow-y-auto p-8 bg-slate-50/30 dark:bg-slate-950/30'}`}>
                     {activeTab === 'details' && (
                         <div className="space-y-5">
-                        {/* Zone 1: At a Glance */}
                         <div>
-                            <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">At a Glance</p>
-                            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-                                {/* Insurance card */}
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveTab('insurance')}
-                                    className={`flex flex-col items-start gap-1 p-4 rounded-2xl border text-left transition-opacity hover:opacity-75 ${insuranceExpired ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900/40' : insuranceDaysFromNow !== null && insuranceDaysFromNow <= 30 ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/40' : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/40'}`}
-                                >
-                                    <div className={`flex items-center gap-1.5 text-[12px] font-bold ${insuranceExpired ? 'text-red-600 dark:text-red-400' : insuranceDaysFromNow !== null && insuranceDaysFromNow <= 30 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                                        <Shield size={11} /> Insurance
-                                    </div>
-                                    <p className={`text-xs font-bold leading-tight ${insuranceExpired ? 'text-red-600 dark:text-red-400' : insuranceDaysFromNow !== null && insuranceDaysFromNow <= 30 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                                        {form.insuranceExpiry ? formatDateNZ(form.insuranceExpiry) : 'Not set'}
-                                    </p>
-                                    <p className={`text-[12px] leading-tight ${insuranceExpired ? 'text-red-600 dark:text-red-400' : insuranceDaysFromNow !== null && insuranceDaysFromNow <= 30 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                                        {insuranceExpired ? 'Expired' : insuranceDaysFromNow !== null ? `${insuranceDaysFromNow}d left` : 'View details →'}
-                                    </p>
-                                </button>
-                                {/* Next Meeting card */}
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveTab('meetings')}
-                                    className="flex flex-col items-start gap-1 p-4 rounded-2xl border text-left transition-opacity hover:opacity-75 bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-900/40"
-                                >
-                                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-blue-600 dark:text-blue-400">
-                                        <Calendar size={11} /> Next Meeting
-                                    </div>
-                                    <p className="text-xs font-bold text-blue-700 dark:text-blue-400 leading-tight">
-                                        {nextMeeting ? formatDateNZ(nextMeeting.date) : 'None scheduled'}
-                                    </p>
-                                    <p className="text-[12px] text-blue-600 dark:text-blue-400 leading-tight">
-                                        {nextMeeting ? (nextMeeting.type || 'Meeting') : 'View calendar →'}
-                                    </p>
-                                </button>
-                                {/* BWOF card */}
-                                <div className={`flex flex-col items-start gap-1 p-4 rounded-2xl border ${bwofState === 'expired' ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40' : bwofState === 'due' ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40' : form.bwofExpiry ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/40' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'}`}>
-                                    <div className={`flex items-center gap-1.5 text-[12px] font-bold ${bwofState === 'expired' ? 'text-red-600 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                                        <ClipboardCheck size={11} /> BWOF
-                                    </div>
-                                    <p className={`text-xs font-bold leading-tight ${bwofState === 'expired' ? 'text-red-700 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                                        {form.bwofExpiry ? formatDateNZ(form.bwofExpiry) : form.hasBwof ? 'Not recorded' : 'Not applicable'}
-                                    </p>
-                                    <p className={`text-[12px] leading-tight ${bwofState === 'expired' ? 'text-red-600 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                                        {{ ok: 'Current', due: 'Due soon', expired: 'Expired', none: '—' }[bwofState]}
-                                    </p>
-                                </div>
-                                {/* Last AGM card */}
-                                <div className="flex flex-col items-start gap-1 p-4 rounded-2xl border bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700">
-                                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-slate-500 dark:text-slate-400">
-                                        <History size={11} /> Last AGM
-                                    </div>
-                                    <p className="text-xs font-bold text-slate-700 dark:text-slate-300 leading-tight">
-                                        {form.previousAgmDate ? formatDateNZ(form.previousAgmDate) : 'Not recorded'}
-                                    </p>
-                                    <p className="text-[12px] text-slate-500 dark:text-slate-400 leading-tight">
-                                        {form.previousAgmDate ? (() => {
-                                            const d = parseDate(form.previousAgmDate);
-                                            if (!d) return '—';
-                                            const days = daysBetween(d, new Date());
-                                            return days === 0 ? 'Today' : `${days}d ago`;
-                                        })() : '—'}
-                                    </p>
-                                </div>
-                                {/* Open Alerts card */}
-                                <button
-                                    type="button"
-                                    onClick={() => navigate('/')}
-                                    disabled={alertCount === 0}
-                                    className={`flex flex-col items-start gap-1 p-4 rounded-2xl border text-left transition-opacity hover:opacity-75 ${alertCount > 0 ? 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-900/40' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'}`}
-                                >
-                                    <div className={`flex items-center gap-1.5 text-[12px] font-bold ${alertCount > 0 ? 'text-orange-700 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                                        <AlertCircle size={11} /> Open Alerts
-                                    </div>
-                                    <p className={`text-2xl font-black leading-none ${alertCount > 0 ? 'text-orange-700 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                                        {alertCount}
-                                    </p>
-                                    <p className={`text-[12px] leading-tight ${alertCount > 0 ? 'text-orange-700 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                                        {alertCount > 0 ? 'View on Dashboard →' : 'All clear'}
-                                    </p>
-                                </button>
-                                {/* Debt Collection card — only when levy schedule exists */}
-                                {(() => {
-                                    const schedule = form.levyDueDateSchedule || [];
-                                    if (!schedule.length) return null;
-                                    const todayDC = new Date(); todayDC.setHours(0,0,0,0);
-                                    const overdueInstalments = getLevyInstalments(form).filter(l => l.dueDate < todayDC && isLevyOutstanding(form, l));
-                                    const overdueCount = overdueInstalments.length;
-                                    // Worst escalation stage across overdue instalments
-                                    let worstDays = 0;
-                                    overdueInstalments.forEach(l => {
-                                        const days = daysBetween(l.dueDate, todayDC);
-                                        if (days > worstDays) worstDays = days;
-                                    });
-                                    const stage = worstDays > 60 ? { label: 'Legal', cls: 'text-red-600 dark:text-red-400' }
-                                        : worstDays > 30 ? { label: 'Final Notice', cls: 'text-orange-700 dark:text-orange-400' }
-                                        : worstDays > 14 ? { label: 'Follow Up', cls: 'text-amber-700 dark:text-amber-400' }
-                                        : overdueCount > 0 ? { label: 'Initial Notice', cls: 'text-blue-600 dark:text-blue-400' }
-                                        : null;
-                                    const hasDebt = overdueCount > 0;
-                                    return (
-                                        <div className={`flex flex-col items-start gap-1 p-4 rounded-2xl border ${hasDebt ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'}`}>
-                                            <div className={`flex items-center gap-1.5 text-[12px] font-bold ${hasDebt ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                                                <DollarSign size={11} /> Debt Collection
-                                            </div>
-                                            {hasDebt && stage ? (
-                                                <>
-                                                    <p className={`text-[12px] font-bold leading-none mt-1 ${stage.cls}`}>● {stage.label}</p>
-                                                    <p className="text-[12px] leading-tight text-red-600 dark:text-red-400">{overdueCount} instalment{overdueCount !== 1 ? 's' : ''} overdue</p>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <p className="text-sm font-bold text-slate-500 dark:text-slate-400 leading-none mt-1">Clear</p>
-                                                    <p className="text-[12px] leading-tight text-slate-500 dark:text-slate-400">No overdue instalments</p>
-                                                </>
-                                            )}
-                                        </div>
-                                    );
-                                })()}
-                            </div>
-                        </div>
-                        {/* Zone 2: Details */}
-                        <div>
-                            <p className="text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2 after:content-[''] after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-800">Details</p>
                             <div className="space-y-4">
                                 {canEditAdminFields && (
                                     <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
@@ -1993,7 +1911,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             <p className="text-[12px] text-slate-500 dark:text-slate-400 -mt-2">CSV format: column 1 = unit number, column 2 = utility interest. No header row required. Importing replaces the entire register.</p>
 
                             {unitImportPreview && (
-                                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+                                <div className="fixed inset-0 !mt-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
                                     <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-sm shadow-2xl border dark:border-slate-800 p-6 space-y-4">
                                         <h3 className="font-bold text-slate-800 dark:text-white">Confirm CSV Import</h3>
                                         <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4 space-y-2 text-sm">
@@ -2032,8 +1950,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         <div className="space-y-5">
                         {/* Status bar */}
                         {(() => {
-                            const completedSteps = workflowSteps.filter(s => (!s.isBcOnly || form.type === 'Body Corporate') && insuranceProgress[s.id]?.completed).length;
-                            const totalSteps = workflowSteps.filter(s => !s.isBcOnly || form.type === 'Body Corporate').length;
+                            const completedSteps = insuranceJob?.done ?? 0;
+                            const totalSteps = insuranceJob?.total ?? workflowSteps.length;
                             const pct = totalSteps > 0 ? Math.round((completedSteps / totalSteps) * 100) : 0;
                             let barClass = '';
                             let icon: React.ReactNode;
@@ -2176,7 +2094,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <RefreshCw size={16} className="text-pink-600 dark:text-pink-400" /> Renewal Workflow
                                     </h3>
                                     <span className="text-[12px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full">
-                                        {Object.values(insuranceProgress).filter(p => p.completed).length}/{workflowSteps.filter(s => !s.isBcOnly || form.type === 'Body Corporate').length} Steps
+                                        {insuranceJob?.done ?? 0}/{insuranceJob?.total ?? workflowSteps.length} Steps
                                     </span>
                                 </div>
                                 <div className="space-y-2 overflow-y-auto max-h-[500px] pr-2 custom-scrollbar">
@@ -2197,6 +2115,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                         <span className={`text-sm font-bold ${isCompleted ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200'}`}>
                                                             {step.label}
                                                         </span>
+                                                        {!isCompleted && step.isValuationCheck && valuationCurrent && (
+                                                            <span className="text-[12px] text-emerald-700 dark:text-emerald-400">Valuation of {formatDateNZ(form.lastInsuranceValuationDate)} is still current, so no tick is needed</span>
+                                                        )}
                                                         {isCompleted && status.date && (
                                                             <span className="text-[12px] font-bold text-emerald-600/60">Completed: {new Date(status.date).toLocaleDateString()}</span>
                                                         )}
@@ -2210,32 +2131,13 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     })}
                                 </div>
 
-                                {renewalPrompt.show && (
+                                {showRenewalPrompt && (
                                     <div className="absolute inset-0 z-20 bg-pink-600/95 flex flex-col items-center justify-center p-8 text-center animate-in fade-in slide-in-from-bottom-8 duration-300">
                                         <PartyPopper size={48} className="text-white mb-4 animate-bounce" />
                                         <h3 className="text-xl font-bold text-white mb-2">Workflow 100% Complete!</h3>
                                         <p className="text-pink-100 text-sm mb-6 max-w-xs">All statutory steps for this cycle are finished. Confirm the new policy expiry date to finalize renewal.</p>
                                         
-                                        <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-4">
-                                            <div className="text-left">
-                                                <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1.5 flex items-center gap-1.5">
-                                                    <CalendarRange size={14} className="text-pink-600 dark:text-pink-400" /> New Expiry Date
-                                                </label>
-                                                <input 
-                                                    type="date" 
-                                                    className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-3 text-sm focus:ring-2 focus:ring-pink-500 outline-none"
-                                                    value={renewalPrompt.nextExpiry}
-                                                    onChange={e => setRenewalPrompt({ ...renewalPrompt, nextExpiry: e.target.value })}
-                                                />
-                                                <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-2 italic">* This will advance the complex and clear the checklist for next year.</p>
-                                            </div>
-                                            <div className="flex gap-2 pt-2">
-                                                <button onClick={() => setRenewalPrompt({ show: false, nextExpiry: '' })} className="flex-1 py-3 text-slate-500 dark:text-slate-400 font-bold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors">Cancel</button>
-                                                <button onClick={confirmRenewal} className="flex-1 bg-pink-600 hover:bg-pink-700 text-white py-3 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-2">
-                                                    <ShieldCheck size={16} /> Finish Cycle
-                                                </button>
-                                            </div>
-                                        </div>
+                                        <FinishInsuranceCycle suggestedExpiry={suggestNextExpiry(form)} onFinish={confirmRenewal} onCancel={() => setShowRenewalPrompt(false)} />
                                     </div>
                                 )}
                             </div>
@@ -2253,7 +2155,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         <>
                             {/* ── SWITCH PROMPT ── */}
                             {meetingSwitchPrompt && (
-                                <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4">
+                                <div className="fixed inset-0 !mt-0 z-[60] bg-black/40 flex items-center justify-center p-4">
                                     <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6 max-w-sm w-full border dark:border-slate-700">
                                         <h4 className="font-bold text-slate-800 dark:text-white mb-1">Unsaved meeting changes</h4>
                                         <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">Save your changes to this meeting before switching?</p>
@@ -2412,10 +2314,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Type</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.type || 'AGM'} onChange={e => setMeetingForm({...meetingForm, type: e.target.value as any})}><option value="AGM">AGM</option><option value="EGM">EGM</option><option value="SGM">SGM</option><option value="Committee">Committee</option></select></div>
                                                 <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Date</label><input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.date || ''} onChange={e => {
                                                         const newDate = e.target.value;
-                                                        const tk = form.type === 'Incorporated Society' ? 'rs' : 'bc';
-                                                        const days = form.meetingDateSettings?.noiDeadlineDays ?? systemSettings.meetingDateSettings?.[tk]?.noiDeadlineDays ?? DEFAULT_MEETING_DATE_SETTINGS[tk].noiDeadlineDays;
-                                                        const responseDue = parseDate(newDate) ? toLocalISO(addDays(parseDate(newDate)!, -days)) : '';
-                                                        setMeetingForm({ ...meetingForm, date: newDate, noiResponseDueDate: responseDue });
+                                                        setMeetingForm({ ...meetingForm, date: newDate, ...(meetingForm.noiNotApplicable ? {} : { noiResponseDueDate: getNoiResponseDue(form, systemSettings, newDate) }) });
                                                     }} /></div>
                                                 <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Time</label><input type="time" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.time || ''} onChange={e => setMeetingForm({...meetingForm, time: e.target.value})} /></div>
                                                 <div>
@@ -2434,6 +2333,13 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     )}
                                                 </div>
                                             </fieldset>
+                                            {meetingForm.prefilledFrom && (
+                                                <div className="mt-3 flex items-center gap-2 rounded-xl px-3 py-2 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-[13px] text-amber-800 dark:text-amber-300">
+                                                    <AlertCircle size={14} className="flex-shrink-0" />
+                                                    <span className="flex-1">Please check the time, venue and nominations due date. They were filled in from the AGM on {formatDateNZ(meetingForm.prefilledFrom)} and your meeting settings.</span>
+                                                    <button onClick={() => setMeetingForm({ ...meetingForm, prefilledFrom: undefined })} className="font-bold hover:underline whitespace-nowrap">Checked</button>
+                                                </div>
+                                            )}
                                             {/* Draft email button — AGM / EGM / SGM only, existing meetings */}
                                             {selectedMeetingId !== 'new' && meetingForm.type !== 'Committee' && meetingForm.date && (
                                                 <div className="mt-3 pt-3 border-t dark:border-slate-800 flex justify-end">
@@ -2869,7 +2775,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     {/* AGM email draft modal */}
                     {agmEmailModal && (
                         <div
-                            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+                            className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-black/50 p-4"
                             onClick={e => { if (e.target === e.currentTarget) { setAgmEmailModal(false); setAgmEmailCopied(false); } }}
                         >
                             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-lg">
@@ -3546,15 +3452,15 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     )}
                 </div>
 
-                <div className="p-5 border-t dark:border-slate-800 bg-white dark:bg-slate-900 flex justify-between items-center transition-colors flex-shrink-0">
+                <div className="p-3 sm:p-5 border-t dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap gap-2 justify-between items-center transition-colors flex-shrink-0">
                     {isDirty ? (
                         <div className="text-[12px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-2"><AlertCircle size={14} /> You have unsaved changes.</div>
                     ) : (
                         <div className="text-[12px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-2"><CheckCircle2 size={14} /> No unsaved changes.</div>
                     )}
-                    <div className="flex gap-3">
+                    <div className="flex gap-3 ml-auto">
                         <button onClick={isDirty ? () => setShowDiscardConfirm(true) : onClose} className="px-6 py-2.5 text-slate-600 dark:text-slate-300 font-bold text-sm border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Discard</button>
-                        <button onClick={handleSaveWithLogs} disabled={saving || (!isDirty && !(showPostMeetingCard && !hasRequiredPostMeetingMissing))} className={`px-8 py-2.5 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 transition-all ${(isDirty || (showPostMeetingCard && !hasRequiredPostMeetingMissing)) ? 'bg-pink-600 hover:bg-pink-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-not-allowed shadow-none'}`}><Save size={18} /> Save Changes</button>
+                        <button onClick={handleSaveWithLogs} disabled={saving || (!isDirty && !(showPostMeetingCard && !hasRequiredPostMeetingMissing))} className={`px-5 sm:px-8 py-2.5 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 whitespace-nowrap transition-all ${(isDirty || (showPostMeetingCard && !hasRequiredPostMeetingMissing)) ? 'bg-pink-600 hover:bg-pink-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-not-allowed shadow-none'}`}><Save size={18} /> Save Changes</button>
                     </div>
                 </div>
 

@@ -1,6 +1,6 @@
 
-import React, { useState, useEffect } from 'react';
-import { Navigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
@@ -231,6 +231,17 @@ const DisclosureGenerator: React.FC = () => {
   const yearLevies = selectedComplex ? getFinancialYearLevies(selectedComplex) : { levies: [], fromOtherYear: false };
   const standardTier = findStandardTier(pricingTiers, docType);
   const outstandingTotal = outstandingItems.reduce((sum, item) => sum + (readAmount(item.amount) || 0), 0);
+
+  // Opened with "Create disclosure" on a complex: choose that complex.
+  const linkedBcId = useSearchParams()[0].get('bc');
+  const openedFromLink = useRef(false);
+  useEffect(() => {
+    const bc = complexes.find(c => c.id === linkedBcId);
+    if (!bc || openedFromLink.current) return;
+    openedFromLink.current = true;
+    setSelectedBcId(bc.id);
+    setComplexSearch(`${bc.bcNumber} - ${bc.name}`);
+  }, [linkedBcId, complexes]);
 
   const filteredComplexes = complexSearch
     ? complexes.filter(c => c.name.toLowerCase().includes(complexSearch.toLowerCase()) || c.bcNumber.toLowerCase().includes(complexSearch.toLowerCase()))

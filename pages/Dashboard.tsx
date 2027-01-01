@@ -2,8 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { AlertTriangle, ShieldCheck, Calendar, FileCheck, DollarSign, Clock, MessageCircle, Send, Trash2, X, History, Filter, User, CheckCircle2, ClipboardList, ArrowRightCircle, ExternalLink, ChevronRight, ChevronDown, ChevronUp, BellOff, Play, FileText, Mail, Phone, MessageSquare, Ban } from 'lucide-react';
+import { AlertTriangle, ShieldCheck, Calendar, FileCheck, DollarSign, Clock, MessageCircle, Send, Trash2, X, Filter, CheckCircle2, ClipboardList, ExternalLink, ChevronRight, BellOff, Play, FileText, Mail, Phone, MessageSquare, Ban } from 'lucide-react';
 import { Reminder, ReminderType } from '../types';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
 import StartAgmProcessModal from '../components/StartAgmProcessModal';
@@ -11,6 +10,11 @@ import { toLocalISO, localToday, daysBetween, isSnoozeActive } from '../utils/da
 import { getAgmCycle } from '../utils/schedules';
 import { isCriticalAlert, snoozeChecker, useDashboardManager } from '../utils/dashboardFilter';
 import { useDialog } from '../contexts/DialogContext';
+import { useToast } from '../contexts/ToastContext';
+import FinishInsuranceCycle from '../components/FinishInsuranceCycle';
+import { finishInsuranceCycle, getInsuranceJob, setInsuranceStep, suggestNextExpiry } from '../utils/insurance';
+import { CHECKLIST_RANK, compareJobs, jobLink, jobRank, jobText, jobTiming } from '../utils/jobs';
+import { getLastAgmDetails, getNoiResponseDue } from '../utils/meetingDefaults';
 
 type DashboardCat = 'MEETING' | 'COMPLIANCE' | 'INSURANCE' | 'DEBT' | 'OTHER';
 const ALL_CATS: DashboardCat[] = ['MEETING', 'COMPLIANCE', 'INSURANCE', 'DEBT', 'OTHER'];
@@ -28,6 +32,9 @@ type PropertyCard = {
   overdueCount: number; weekCount: number;
 };
 
+// Rows shown in each to-do group before "Show all".
+const TODO_ROWS = 8;
+
 const subtractWorkingDays = (date: Date, days: number): Date => {
   const result = new Date(date);
   let remaining = days;
@@ -41,24 +48,23 @@ const subtractWorkingDays = (date: Date, days: number): Date => {
 
 const Dashboard: React.FC = () => {
   const { complexes, reminders, actionComments, addActionComment, removeActionComment, snoozedAlerts, snoozeAlert, unsnoozeAlert, managers, patchComplex, patchMeeting, systemSettings, loadMeetings, loading } = useData();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const upcomingActionsRef = useRef<HTMLDivElement>(null);
   const criticalAlertsRef = useRef<HTMLDivElement>(null);
-  const hasInitializedSections = useRef(false);
 
   const { confirm } = useDialog();
   const [selectedManager, setSelectedManager] = useDashboardManager();
   const [selectedReminder, setSelectedReminder] = useState<Reminder | null>(null);
   const [snoozeTarget, setSnoozeTarget] = useState<Reminder | null>(null);
-  const [showSnoozed, setShowSnoozed] = useState(false);
-  const [showSnoozedActions, setShowSnoozedActions] = useState(false);
-  const [openSections, setOpenSections] = useState<Set<string>>(new Set());
   const [snoozeGroupItems, setSnoozeGroupItems] = useState<Reminder[]>([]);
-  const [selectedAlerts, setSelectedAlerts] = useState<Set<string>>(new Set());
   const [agmModalReminder, setAgmModalReminder] = useState<Reminder | null>(null);
   const [showAgmRemainingModal, setShowAgmRemainingModal] = useState(false);
-  const [dashUrgencyTab, setDashUrgencyTab] = useState<'overdue' | 'week' | 'all' | 'snoozed'>('overdue');
+  const [dashUrgencyTab, setDashUrgencyTab] = useState<'todo' | 'all' | 'snoozed'>('todo');
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  const [finishBcId, setFinishBcId] = useState<string | null>(null);
+  const tickBusy = useRef(new Set<string>());
   const [dashCatFilter, setDashCatFilter] = useState<'all' | DashboardCat>('all');
   const [selectedBcId, setSelectedBcId] = useState<string | null>(null);
   const [levyLogTarget, setLevyLogTarget] = useState<{ bcId: string; dueDate: string; instalmentLabel: string; bcName: string } | null>(null);
@@ -66,21 +72,6 @@ const Dashboard: React.FC = () => {
   const [levyLogNote, setLevyLogNote] = useState('');
 
   useEffect(() => { loadMeetings(); }, [loadMeetings]);
-
-  useEffect(() => {
-    if (hasInitializedSections.current || reminders.length === 0) return;
-    hasInitializedSections.current = true;
-    const toOpen = new Set<string>(reminders
-      .filter(r => r.type !== ReminderType.UPCOMING_ACTION && r.type !== ReminderType.LEVY && r.type !== ReminderType.FINANCIALS_READY)
-      .map(r => {
-        if (r.type === ReminderType.INSURANCE || r.type === ReminderType.INSURANCE_VALUATION) return 'INSURANCE';
-        if (r.type === ReminderType.BWOF || r.type === ReminderType.LTMP || r.type === ReminderType.COMPLIANCE) return 'COMPLIANCE';
-        if (r.type === ReminderType.AGM || r.type === ReminderType.AGM_DUE || r.message.includes('NOI') || r.message.includes('NOM') || r.message.toLowerCase().includes('notice') || r.message.toLowerCase().includes('minutes')) return 'MEETING';
-        return 'OTHER';
-      })
-    );
-    setOpenSections(toOpen);
-  }, [reminders]);
 
   const activeComplexes = complexes.filter(c => !c.isArchived);
 
@@ -283,15 +274,6 @@ const Dashboard: React.FC = () => {
     return { label: new Date(dueDate + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' }), cls: 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700' };
   };
 
-  const categorySections = ALL_CATS.map(cat => {
-    const catAlerts = criticalAlerts.filter(r => getCatForAlert(r.type, r.message) === cat);
-    const catActions = cat === 'DEBT'
-      ? levyReminders
-      : upcomingActions.filter(r => getCatForAction(r.message) === cat);
-    const catChecklist = cat === 'MEETING' ? meetingChecklistItems : [];
-    return { cat, alerts: catAlerts, actions: catActions, checklistItems: catChecklist };
-  }).filter(s => s.alerts.length > 0 || s.actions.length > 0 || s.checklistItems.length > 0);
-
   // Build per-complex property cards for the new grid view
   const nextWeek = new Date(today); nextWeek.setDate(nextWeek.getDate() + 7);
   const cardMap: Record<string, PropertyCard> = {};
@@ -339,8 +321,6 @@ const Dashboard: React.FC = () => {
     const order: Record<string, number> = { overdue: 0, week: 1, future: 2, clear: 3 };
     return (order[a.urgencyTier] - order[b.urgencyTier]) || a.bcName.localeCompare(b.bcName);
   });
-  const overdueTabCount = propertyCards.filter(c => c.urgencyTier === 'overdue').length;
-  const weekTabCount = propertyCards.filter(c => c.urgencyTier === 'overdue' || c.urgencyTier === 'week').length;
   const snoozedAll = [...snoozedCriticalAlerts, ...snoozedUpcomingActions, ...snoozedLevyReminders];
 
   const actionCatCounts: Record<DashboardCat, number> = {
@@ -453,7 +433,13 @@ const Dashboard: React.FC = () => {
     const bc = complexes.find(c => c.id === agmModalReminder.bcId);
     if (!bc) return;
     const alertYear = new Date(agmModalReminder.dueDate + 'T00:00:00').getFullYear();
-    const meetings = [...(bc.meetings || []), { id: `agm-${Date.now()}`, type: 'AGM' as const, date: agmDate, time: '', venue: '' }];
+    const responseDue = getNoiResponseDue(bc, systemSettings, agmDate);
+    const meetings = [...(bc.meetings || []), {
+      id: `agm-${Date.now()}`, type: 'AGM' as const, date: agmDate, time: '', venue: '',
+      ...getLastAgmDetails(bc),
+      // A date that has already passed would only raise an overdue alert straight away.
+      ...(responseDue >= localToday() ? { noiResponseDueDate: responseDue, noiResponseDueTime: systemSettings.meetingDateSettings?.[bc.type === 'Incorporated Society' ? 'rs' : 'bc']?.noiResponseDueTime || undefined } : {}),
+    }];
     // An overdue AGM may be booked for after the next year end: accounts then prepare that year.
     const cycle = getAgmCycle({ ...bc, meetings, agmCycleYear: alertYear });
     await patchComplex(bc, {
@@ -517,31 +503,86 @@ const Dashboard: React.FC = () => {
       return { label: labels[inst.status] ?? inst.status, cls: cfg[inst.status] ?? cfg.new };
   };
 
-  const toggleSection = (cat: string) => {
-    setOpenSections(prev => { const n = new Set(prev); n.has(cat) ? n.delete(cat) : n.add(cat); return n; });
+  const canTickInsurance = hasPermission('edit_complex_insurance');
+
+  const handleInsuranceTick = async (rem: Reminder) => {
+    const bc = complexes.find(c => c.id === rem.bcId);
+    const stepId = rem.insurance?.stepId;
+    // The next step appears under the same button, so a double click must not tick that one too.
+    if (!bc || !stepId || !user || tickBusy.current.has(bc.id)) return;
+    tickBusy.current.add(bc.id);
+    try {
+      const { allDone, changes } = setInsuranceStep(bc, systemSettings.insuranceSettings, stepId, true, user);
+      await patchComplex(bc, changes);
+      showToast(`${bc.name}: "${rem.insurance?.stepLabel}" ticked. To undo it, open the Insurance tab.`, 'success');
+      if (allDone) setFinishBcId(bc.id);
+    } catch { /* patchComplex has already told the person */ }
+    setTimeout(() => tickBusy.current.delete(bc.id), 1200);
   };
 
-  const navigateToProperty = (bcId: string, reminderType: ReminderType, message: string) => {
-      if (message.startsWith('BWOF')) { navigate(`/complexes?id=${bcId}&tab=compliance&from=dashboard`); return; }
-      if (message.startsWith('LTMP')) { navigate(`/complexes?id=${bcId}&tab=disclosure&from=dashboard`); return; }
-      // Determine tab based on type or message content
-      const isMeeting = reminderType === ReminderType.AGM || message.includes('Notice') || message.includes('NOI') || message.includes('NOM');
-      const isComplianceOrInsurance = reminderType === ReminderType.INSURANCE || 
-                                     reminderType === ReminderType.INSURANCE_VALUATION || 
-                                     reminderType === ReminderType.BWOF ||
-                                     reminderType === ReminderType.COMPLIANCE ||
-                                     message.toLowerCase().includes('insurance') || 
-                                     message.toLowerCase().includes('valuation') ||
-                                     message.toLowerCase().includes('bwof');
-      
-      if (isMeeting) {
-          navigate(`/complexes?id=${bcId}&tab=meetings&from=dashboard`);
-      } else if (isComplianceOrInsurance) {
-          navigate(`/complexes?id=${bcId}&tab=details&from=dashboard`);
-      } else {
-          navigate(`/complexes?id=${bcId}&tab=details&from=dashboard`);
-      }
+  const handleFinishInsurance = async (newExpiry: string) => {
+    const bc = complexes.find(c => c.id === finishBcId);
+    if (!bc || !user) return;
+    try {
+      const { changes, log } = finishInsuranceCycle(bc, newExpiry);
+      await patchComplex(bc, changes);
+      setFinishBcId(null);
+      showToast(`${bc.name}: insurance renewed.`, 'success');
+      await addActionComment(`ren-${Date.now()}`, bc.id, log, user);
+    } catch { /* patchComplex has already told the person */ }
   };
+
+  const handleChecklistTick = async (ci: any) => {
+    const meeting = complexes.find(c => c.id === ci.bcId)?.meetings?.find(m => m.id === ci.meetingId);
+    if (!meeting) { navigate(`/complexes?id=${ci.bcId}&tab=meetings&from=dashboard`); return; }
+    await patchMeeting(ci.bcId, meeting, { checklistProgress: { ...(meeting.checklistProgress || {}), [ci.item.id]: true }, checklistDates: { ...(meeting.checklistDates || {}), [ci.item.id]: localToday() } });
+  };
+
+  const openLevyLog = (rem: Reminder) => {
+    setLevyLogTarget({ bcId: rem.bcId, dueDate: rem.dueDate, instalmentLabel: jobText(rem), bcName: rem.bcName });
+    setLevyLogAction(''); setLevyLogNote('');
+  };
+
+  const checklistText = (ci: any) => `${ci.stage === 'PRIOR_TO_MEETING' ? 'Before the' : 'After the'} ${ci.meetingType}: ${ci.item.label}`;
+  const itemText = (item: PropertyItem) => item.kind === 'checklist' ? checklistText(item.ci) : jobText(item.rem);
+  const itemOrder = (item: PropertyItem) => item.kind === 'checklist'
+    ? { rank: CHECKLIST_RANK, dueDate: item.dueDate } : { rank: jobRank(item.rem), dueDate: item.dueDate, doBy: item.rem.doBy };
+  const byOrder = (a: PropertyItem, b: PropertyItem) => compareJobs(itemOrder(a), itemOrder(b));
+
+  /** The one button that moves a job along. Without the right permission it only opens the complex. */
+  const getJobAction = (item: PropertyItem): { label: string; icon?: React.ReactNode; run: () => void } => {
+    if (item.kind === 'checklist') return { label: 'Tick done', icon: <CheckCircle2 size={13} />, run: () => handleChecklistTick(item.ci) };
+    const { rem } = item;
+    const checklistPrefix = `chk-${rem.bcId}-${rem.meetingId}-`;
+    if (rem.id.startsWith(checklistPrefix)) return { label: 'Tick done', icon: <CheckCircle2 size={13} />, run: () => handleChecklistTick({ bcId: rem.bcId, meetingId: rem.meetingId, item: { id: rem.id.slice(checklistPrefix.length) } }) };
+    if (rem.insurance && canTickInsurance) {
+      if (rem.insurance.enterExpiry) return { label: 'Enter new expiry', icon: <ShieldCheck size={13} />, run: () => setFinishBcId(rem.bcId) };
+      if (rem.insurance.stepId) return { label: 'Tick done', icon: <CheckCircle2 size={13} />, run: () => handleInsuranceTick(rem) };
+    }
+    if (rem.id.startsWith('agm-due-')) return { label: 'Start AGM', icon: <Play size={11} />, run: () => setAgmModalReminder(rem) };
+    if (rem.type === ReminderType.LEVY) return { label: 'Log action', icon: <FileText size={13} />, run: () => openLevyLog(rem) };
+    if (rem.id.startsWith('noi-task-') && hasPermission('generate_documents')) return { label: 'Make NOI', icon: <FileText size={13} />, run: () => navigate(`/document-preparation?bc=${rem.bcId}&meeting=${rem.meetingId}`) };
+    return { label: rem.id.startsWith('fye-missing-') ? 'Enter year end' : 'Open', icon: <ExternalLink size={12} />, run: () => navigate(jobLink(rem)) };
+  };
+
+  // The to-do list. A complex that needs an AGM is listed there as well, so other work never hides it.
+  const inCategory = (i: PropertyItem) => dashCatFilter === 'all' || i.cat === dashCatFilter;
+  const isAgmItem = (i: PropertyItem) => i.kind !== 'checklist' && /^(agm-due|fye-missing)-/.test(i.rem.id);
+  type TodoRow = { card: PropertyCard; next: PropertyItem; more: number };
+  const todoRows = (wanted: (i: PropertyItem) => boolean): TodoRow[] => propertyCards
+    .map(card => {
+      const jobs = card.items.filter(i => inCategory(i) && wanted(i)).sort(byOrder);
+      return { card, next: jobs[0], more: jobs.length - 1 };
+    })
+    .filter(r => r.next)
+    .sort((a, b) => byOrder(a.next, b.next) || a.card.bcName.localeCompare(b.card.bcName));
+  const workRows = todoRows(i => !isAgmItem(i) && jobTiming(itemOrder(i)) !== 'later');
+  const todoGroups: { key: string; label: string; hint: string; tone: string; rows: TodoRow[] }[] = [
+    { key: 'first', label: 'Do first', hint: 'overdue or due today', tone: 'bg-red-500', rows: workRows.filter(r => jobTiming(itemOrder(r.next)) === 'now') },
+    { key: 'week', label: 'This week', hint: 'due in the next 7 days', tone: 'bg-amber-500', rows: workRows.filter(r => jobTiming(itemOrder(r.next)) === 'week') },
+    { key: 'agm', label: 'AGMs to schedule', hint: 'no AGM booked for the financial year', tone: 'bg-blue-500', rows: todoRows(isAgmItem) },
+  ];
+  const todoIds = [...new Set(todoGroups.flatMap(g => g.rows.map(r => r.card.bcId)))];
 
   if (loading) return (
     <div className="space-y-6 animate-pulse">
@@ -556,10 +597,10 @@ const Dashboard: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row justify-between items-end gap-4">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white transition-colors">Dashboard</h1>
-          <p className="text-slate-500 dark:text-slate-400">Work due across the complexes you manage</p>
+          <p className="text-slate-500 dark:text-slate-400">Your to-do list, most urgent first</p>
         </div>
         
         <div className="flex items-center gap-4">
@@ -580,15 +621,15 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 md:gap-4">
         {[
           { label: 'Upcoming Actions', val: upcomingActions.length + meetingChecklistItems.length + levyReminders.length, icon: <ClipboardList />, color: 'pink', onClick: () => upcomingActionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
           { label: 'Critical Alerts', val: criticalAlerts.length, icon: <AlertTriangle />, color: 'amber', onClick: () => criticalAlertsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
           { label: 'AGMs Remaining This Year', val: agmsRemainingThisYear, icon: <Calendar />, color: 'blue', onClick: () => setShowAgmRemainingModal(true) }
         ].map((stat, i) => (
-          <div key={i} onClick={stat.onClick} className="cursor-pointer hover:shadow-md bg-white dark:bg-slate-900 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 transition-all text-left group">
+          <div key={i} onClick={stat.onClick} className="cursor-pointer hover:shadow-md bg-white dark:bg-slate-900 p-3 md:px-5 md:py-4 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 transition-all text-left group">
             <div className="flex items-center gap-4">
-              <div className={`p-3 rounded-lg ${
+              <div className={`hidden md:block p-2.5 rounded-lg ${
                 stat.color === 'pink' ? 'bg-pink-50 text-pink-700 dark:text-pink-400 dark:bg-pink-900/20' :
                 stat.color === 'emerald' ? 'bg-emerald-50 text-emerald-700 dark:text-emerald-400 dark:bg-emerald-900/20' :
                 stat.color === 'blue' ? 'bg-blue-50 text-blue-700 dark:text-blue-400 dark:bg-blue-900/20' :
@@ -597,17 +638,17 @@ const Dashboard: React.FC = () => {
                 {stat.icon}
               </div>
               <div className="flex-1">
-                <p className="text-sm text-slate-500 dark:text-slate-400">{stat.label}</p>
+                <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400">{stat.label}</p>
                 <p className="text-2xl font-bold text-slate-800 dark:text-white">{stat.val}</p>
               </div>
-              <ChevronRight size={18} className="text-slate-200 dark:text-slate-700 group-hover:text-pink-500 group-hover:translate-x-0.5 transition-all" />
+              <ChevronRight size={18} className="hidden md:block text-slate-200 dark:text-slate-700 group-hover:text-pink-500 group-hover:translate-x-0.5 transition-all" />
             </div>
             {(i === 0 || i === 1) && (() => {
               const counts = i === 0 ? actionCatCounts : alertCatCounts;
               const nonZero = ALL_CATS.filter(cat => counts[cat] > 0);
               if (nonZero.length === 0) return null;
               return (
-                <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5">
+                <div className="hidden md:flex mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex-wrap gap-1.5">
                   {nonZero.map(cat => (
                     <span key={cat} className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                       {CAT_CONFIG[cat].icon}
@@ -618,7 +659,7 @@ const Dashboard: React.FC = () => {
               );
             })()}
             {i === 2 && (
-              <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
+              <div className="hidden md:flex mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 px-2.5 py-1 rounded-full">
                   <CheckCircle2 size={11} />
                   {groupA.length} scheduled
@@ -658,8 +699,8 @@ const Dashboard: React.FC = () => {
         )}
 
         {/* ── Cards + Meetings side by side ── */}
-        <div className="flex gap-4 items-start">
-        <div className="flex-1 min-w-0"
+        <div className="flex flex-col lg:flex-row gap-4 items-start">
+        <div className="flex-1 min-w-0 w-full"
           ref={(el) => {
             (upcomingActionsRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
             (criticalAlertsRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
@@ -670,8 +711,7 @@ const Dashboard: React.FC = () => {
             <div className="flex items-center flex-wrap gap-2">
               <div className="flex bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-1 gap-0.5 shadow-sm">
                 {([
-                  { key: 'overdue' as const, label: 'Overdue + Today', count: overdueTabCount,       chipCls: 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' },
-                  { key: 'week'    as const, label: 'This Week',        count: weekTabCount,          chipCls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400' },
+                  { key: 'todo'    as const, label: 'To do',            count: todoIds.length,        chipCls: 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' },
                   { key: 'all'     as const, label: 'All Complexes',   count: propertyCards.length,  chipCls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
                   { key: 'snoozed' as const, label: 'Snoozed',          count: snoozedAll.length,     chipCls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
                 ]).map(tab => (
@@ -738,16 +778,57 @@ const Dashboard: React.FC = () => {
             </div>
           )}
 
-          {/* Property card grid */}
-          {dashUrgencyTab !== 'snoozed' && (() => {
-            const filteredCards = propertyCards.filter(card => {
-              const urgencyMatch =
-                dashUrgencyTab === 'all' ||
-                (dashUrgencyTab === 'overdue' && card.urgencyTier === 'overdue') ||
-                (dashUrgencyTab === 'week'    && (card.urgencyTier === 'overdue' || card.urgencyTier === 'week'));
-              const catMatch = dashCatFilter === 'all' || card.cats.includes(dashCatFilter as DashboardCat);
-              return urgencyMatch && catMatch;
-            });
+          {/* To-do list */}
+          {dashUrgencyTab === 'todo' && (todoIds.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-10 text-center flex flex-col items-center gap-2 shadow-sm">
+              <CheckCircle2 size={28} className="text-emerald-700 dark:text-emerald-400 opacity-60" />
+              <p className="text-sm text-slate-500 dark:text-slate-400">Nothing due this week.</p>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {todoGroups.filter(g => g.rows.length > 0).map(group => {
+                const showAll = openGroups.has(group.key) || group.rows.length <= TODO_ROWS + 2;
+                return (
+                  <section key={group.key} aria-label={group.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <div className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40">
+                      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${group.tone}`} />
+                      <h2 className="text-sm font-bold text-slate-800 dark:text-white">{group.label}</h2>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">{group.rows.length} complex{group.rows.length !== 1 ? 'es' : ''}<span className="hidden sm:inline">, {group.hint}</span></span>
+                    </div>
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {(showAll ? group.rows : group.rows.slice(0, TODO_ROWS)).map(({ card, next, more }) => {
+                        const chip = getDueChip(next.dueDate);
+                        const action = getJobAction(next);
+                        return (
+                          <div key={card.bcId} onClick={() => setSelectedBcId(card.bcId)} className="flex items-center gap-3 px-4 py-2.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                            <span className="hidden sm:flex w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 items-center justify-center flex-shrink-0" title={CAT_CONFIG[next.cat].label}>{CAT_CONFIG[next.cat].icon}</span>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <button onClick={e => { e.stopPropagation(); setSelectedBcId(card.bcId); }} className="text-sm font-semibold text-slate-800 dark:text-white text-left hover:underline">{card.bcName}</button>
+                                {!(next.kind !== 'checklist' && next.rem.id.startsWith('fye-missing-')) && <span className={`text-[12px] font-bold px-1.5 rounded border whitespace-nowrap ${chip.cls}`}>{chip.label}</span>}
+                                {more > 0 && <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">+{more} more</span>}
+                              </div>
+                              <p className="text-[13px] leading-snug text-slate-600 dark:text-slate-300 mt-0.5">{itemText(next)}</p>
+                            </div>
+                            <button onClick={e => { e.stopPropagation(); action.run(); }} aria-label={`${action.label}: ${card.bcName}`} className="flex-shrink-0 flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg border border-pink-200 dark:border-pink-900/50 bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors whitespace-nowrap">{action.icon}{action.label}</button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {group.rows.length > TODO_ROWS + 2 && (
+                      <button onClick={() => setOpenGroups(prev => { const n = new Set(prev); if (!n.delete(group.key)) n.add(group.key); return n; })} className="w-full py-2.5 text-xs font-bold text-pink-700 dark:text-pink-400 border-t border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                        {showAll ? 'Show fewer' : `Show all ${group.rows.length}`}
+                      </button>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          ))}
+
+          {/* Every complex, as cards */}
+          {dashUrgencyTab === 'all' && (() => {
+            const filteredCards = propertyCards.filter(card => dashCatFilter === 'all' || card.cats.includes(dashCatFilter));
 
             const renderSection = (tier: 'overdue' | 'week' | 'future' | 'clear', sectionLabel: string) => {
               const cards = filteredCards.filter(c => c.urgencyTier === tier);
@@ -813,17 +894,10 @@ const Dashboard: React.FC = () => {
 
             return (
               <div className="space-y-5">
-                {dashUrgencyTab === 'all' ? (<>
-                  {renderSection('overdue', '● Overdue')}
-                  {renderSection('week',    '▲ Due This Week')}
-                  {renderSection('future',  '◆ Upcoming')}
-                  {renderSection('clear',   '✓ All Clear')}
-                </>) : dashUrgencyTab === 'overdue' ? (
-                  renderSection('overdue', '● Overdue + Today')
-                ) : (<>
-                  {renderSection('overdue', '● Overdue')}
-                  {renderSection('week',    '▲ Due This Week')}
-                </>)}
+                {renderSection('overdue', '● Overdue')}
+                {renderSection('week',    '▲ Due This Week')}
+                {renderSection('future',  '◆ Upcoming')}
+                {renderSection('clear',   '✓ All Clear')}
               </div>
             );
           })()}
@@ -831,7 +905,7 @@ const Dashboard: React.FC = () => {
         </div>
 
         {/* Meetings Sidebar */}
-        <div className="w-72 xl:w-80 flex-shrink-0 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 sticky top-4 flex flex-col overflow-hidden" style={{ maxHeight: 'calc(100vh - 120px)' }}>
+        <div className="w-full lg:w-72 xl:w-80 flex-shrink-0 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 lg:sticky top-4 flex flex-col overflow-hidden" style={{ maxHeight: 'calc(100vh - 120px)' }}>
           <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2 flex-shrink-0">
             <Clock className="text-pink-600 dark:text-pink-400 flex-shrink-0" size={16} />
             <div className="flex-1 min-w-0">
@@ -909,32 +983,33 @@ const Dashboard: React.FC = () => {
       {selectedBcId && (() => {
         const card = propertyCards.find(c => c.bcId === selectedBcId);
         if (!card) return null;
-        const overdueItems = card.items.filter(i => new Date(i.dueDate + 'T00:00:00') < today);
-        const upcomingItems = card.items.filter(i => new Date(i.dueDate + 'T00:00:00') >= today);
+        const items = [...card.items].sort(byOrder);
+        const overdueItems = items.filter(i => new Date(i.dueDate + 'T00:00:00') < today);
+        const upcomingItems = items.filter(i => new Date(i.dueDate + 'T00:00:00') >= today);
         const allSnoozeableRems = card.items
           .filter(i => i.kind === 'alert' || i.kind === 'action')
           .map(i => (i as any).rem as Reminder);
+        const nextTodoId = todoIds.find(id => id !== selectedBcId);
         const nextCard = propertyCards.find(c =>
           c.bcId !== selectedBcId &&
           c.items.length > 0 &&
-          (dashUrgencyTab === 'all' || dashUrgencyTab === 'snoozed' ||
-           (dashUrgencyTab === 'overdue' && c.urgencyTier === 'overdue') ||
-           (dashUrgencyTab === 'week' && (c.urgencyTier === 'overdue' || c.urgencyTier === 'week'))) &&
-          (dashCatFilter === 'all' || c.cats.includes(dashCatFilter as DashboardCat))
+          (dashUrgencyTab === 'todo' ? c.bcId === nextTodoId : dashCatFilter === 'all' || c.cats.includes(dashCatFilter))
         );
         const renderDrawerItem = (item: PropertyItem) => {
           const chip = getDueChip(item.dueDate);
+          const action = getJobAction(item);
+          const actionButton = action.label !== 'Open' && (
+            <button onClick={e => { e.stopPropagation(); action.run(); }} className="shrink-0 flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded bg-pink-600 text-white hover:bg-pink-700 transition-colors">{action.icon}{action.label}</button>
+          );
           if (item.kind === 'alert') {
             return (
               <div key={item.id} className="flex items-start gap-2 px-4 py-2.5 border-l-2 border-red-400 dark:border-red-600 hover:bg-red-50/40 dark:hover:bg-red-950/10 cursor-pointer group transition-colors"
-                onClick={() => item.rem.type === ReminderType.AGM_DUE ? setAgmModalReminder(item.rem) : navigateToProperty(item.rem.bcId, item.rem.type, item.rem.message)}>
+                onClick={() => item.rem.type === ReminderType.AGM_DUE ? setAgmModalReminder(item.rem) : navigate(jobLink(item.rem))}>
                 <div className="flex-1 min-w-0">
                   <div className="text-[12px] text-slate-600 dark:text-slate-300 line-clamp-3 leading-snug">{item.rem.message}</div>
                   <span className={`inline-block text-[12px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
                 </div>
-                {item.rem.type === ReminderType.AGM_DUE && (
-                  <button onClick={e => { e.stopPropagation(); setAgmModalReminder(item.rem); }} className="shrink-0 flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded bg-pink-600 text-white hover:bg-pink-700 transition-colors"><Play size={9} /> Start AGM</button>
-                )}
+                {actionButton}
                 <div className="flex gap-0.5 shrink-0 items-center">
                   <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="p-1 rounded text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20" title="Snooze"><BellOff size={12} /></button>
                   <button onClick={e => { e.stopPropagation(); setSelectedReminder(item.rem); }} className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/20" title="Audit Trail"><MessageCircle size={12} /></button>
@@ -946,10 +1021,10 @@ const Dashboard: React.FC = () => {
           if (item.kind === 'levy') {
             const levyStatusChip = getLevyStatusChip(item.rem.bcId, item.rem.dueDate);
             const escStage = getEscalationStage(item.rem.dueDate);
-            const cleanLabel = item.rem.message.replace('DEBT COLLECTION: ', '');
+            const cleanLabel = jobText(item.rem);
             return (
               <div key={item.id} className="px-4 py-3 border-l-2 border-amber-400 dark:border-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                <div className="flex items-start gap-2 cursor-pointer" onClick={() => navigate(`/complexes?id=${item.rem.bcId}&tab=details&from=dashboard`)}>
+                <div className="flex items-start gap-2 cursor-pointer" onClick={() => navigate(jobLink(item.rem))}>
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">{item.rem.bcName}</div>
                     <div className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{cleanLabel}</div>
@@ -963,7 +1038,7 @@ const Dashboard: React.FC = () => {
                 </div>
                 <div className="flex gap-1.5 mt-2.5">
                   <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40 border border-amber-200 dark:border-amber-800/40 transition-colors"><BellOff size={10} /> Snooze</button>
-                  <button onClick={e => { e.stopPropagation(); setLevyLogTarget({ bcId: item.rem.bcId, dueDate: item.rem.dueDate, instalmentLabel: cleanLabel, bcName: item.rem.bcName }); setLevyLogAction(''); setLevyLogNote(''); }} className="flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 border border-blue-200 dark:border-blue-800/40 transition-colors"><FileText size={10} /> Log Action</button>
+                  <button onClick={e => { e.stopPropagation(); openLevyLog(item.rem); }} className="flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 border border-blue-200 dark:border-blue-800/40 transition-colors"><FileText size={10} /> Log Action</button>
                   <button onClick={e => { e.stopPropagation(); handleLevyMarkDone(item.rem.bcId, item.rem.dueDate); }} className="flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/40 transition-colors"><CheckCircle2 size={10} /> Resolve</button>
                 </div>
               </div>
@@ -973,14 +1048,12 @@ const Dashboard: React.FC = () => {
             const isAgmDue = item.rem.message.startsWith('AGM DUE:');
             return (
               <div key={item.id} className="flex items-start gap-2 px-4 py-2.5 border-l-2 border-amber-400 dark:border-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer group transition-colors"
-                onClick={() => isAgmDue ? setAgmModalReminder(item.rem) : navigateToProperty(item.rem.bcId, item.rem.type, item.rem.message)}>
+                onClick={() => isAgmDue ? setAgmModalReminder(item.rem) : navigate(jobLink(item.rem))}>
                 <div className="flex-1 min-w-0">
                   <div className="text-[12px] text-slate-500 dark:text-slate-400 line-clamp-3 leading-snug">{item.rem.message}</div>
                   <span className={`inline-block text-[12px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
                 </div>
-                {isAgmDue && (
-                  <button onClick={e => { e.stopPropagation(); setAgmModalReminder(item.rem); }} className="shrink-0 flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded bg-pink-600 text-white hover:bg-pink-700 transition-colors"><Play size={9} /> Start AGM</button>
-                )}
+                {actionButton}
                 <div className="flex gap-0.5 shrink-0 items-center">
                   <button onClick={e => { e.stopPropagation(); setSnoozeTarget(item.rem); setSnoozeGroupItems([item.rem]); }} className="p-1 rounded text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20" title="Snooze"><BellOff size={12} /></button>
                   <button onClick={e => { e.stopPropagation(); setSelectedReminder(item.rem); }} className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/20" title="Log Details"><MessageCircle size={12} /></button>
@@ -990,18 +1063,11 @@ const Dashboard: React.FC = () => {
             );
           }
           // checklist
-          const stageLabel = item.ci.stage === 'PRIOR_TO_MEETING' ? 'Prior to Meeting' : 'After Meeting';
-          const handleChecklistTick = async (e: React.MouseEvent) => {
-            e.stopPropagation();
-            const meeting = complexes.find(c => c.id === item.ci.bcId)?.meetings?.find(m => m.id === item.ci.meetingId);
-            if (!meeting) { navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`); return; }
-            await patchMeeting(item.ci.bcId, meeting, { checklistProgress: { ...(meeting.checklistProgress || {}), [item.ci.item.id]: true } });
-          };
           return (
             <div key={item.id} className="flex items-start gap-2 px-4 py-2.5 border-l-2 border-amber-400 dark:border-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 group transition-colors">
-              <button onClick={handleChecklistTick} className="mt-0.5 shrink-0 w-4 h-4 rounded border-2 border-amber-400 dark:border-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30 flex items-center justify-center transition-colors" title="Mark done" />
+              <button onClick={e => { e.stopPropagation(); handleChecklistTick(item.ci); }} aria-label={`Mark done: ${item.ci.item.label}`} className="mt-0.5 shrink-0 w-4 h-4 rounded border-2 border-amber-400 dark:border-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30 flex items-center justify-center transition-colors" title="Mark done" />
               <div className="flex-1 min-w-0 cursor-pointer" onClick={() => navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`)}>
-                <div className="text-[12px] text-slate-500 dark:text-slate-400 line-clamp-3 leading-snug">{stageLabel}: {item.ci.item.label}</div>
+                <div className="text-[12px] text-slate-500 dark:text-slate-400 line-clamp-3 leading-snug">{itemText(item)}</div>
                 <span className={`inline-block text-[12px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
               </div>
               <ExternalLink size={12} className="opacity-0 group-hover:opacity-100 transition-opacity text-pink-600 dark:text-pink-400 shrink-0 mt-1 cursor-pointer" onClick={() => navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`)} />
@@ -1009,8 +1075,8 @@ const Dashboard: React.FC = () => {
           );
         };
         return (
-          <div className="fixed inset-0 z-40 flex justify-end" onClick={() => setSelectedBcId(null)}>
-            <div className="fixed inset-0 bg-black/30 backdrop-blur-sm" />
+          <div className="fixed inset-0 !mt-0 z-40 flex justify-end" onClick={() => setSelectedBcId(null)}>
+            <div className="fixed inset-0 !mt-0 bg-black/30 backdrop-blur-sm" />
             <div className="relative z-10 w-full max-w-sm bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden border-l border-slate-200 dark:border-slate-700" onClick={e => e.stopPropagation()}>
               {/* Drawer header */}
               <div className="flex items-start gap-3 px-4 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900">
@@ -1087,7 +1153,9 @@ const Dashboard: React.FC = () => {
       {selectedReminder && (
           <CommentModal
             reminder={selectedReminder}
-            comments={actionComments.filter(c => c.reminderId === selectedReminder.id || c.reminderId === selectedReminder.legacyId)}
+            // The insurance line moves from step to step, so it shows the notes from every step.
+            comments={actionComments.filter(c => c.reminderId === selectedReminder.id || c.reminderId === selectedReminder.legacyId
+              || (!!selectedReminder.insurance && c.bcId === selectedReminder.bcId && /^(ins|wf)-/.test(c.reminderId)))}
             onClose={() => setSelectedReminder(null)}
             onAddComment={(id, text, u) => addActionComment(id, selectedReminder.bcId, text, u)}
             onDeleteComment={removeActionComment}
@@ -1097,7 +1165,7 @@ const Dashboard: React.FC = () => {
       {snoozeTarget && (
           <SnoozeModal
             reminder={snoozeTarget}
-            onClose={() => { setSnoozeTarget(null); setSelectedAlerts(new Set()); }}
+            onClose={() => { setSnoozeTarget(null); }}
             onSnooze={(_remId, _bcId, days, reason) => {
               if (user) snoozeGroupItems.forEach(item => snoozeAlert(item.id, item.bcId, days, reason, user));
             }}
@@ -1119,6 +1187,16 @@ const Dashboard: React.FC = () => {
           />
         );
       })()}
+      {finishBcId && (() => {
+        const bc = complexes.find(c => c.id === finishBcId);
+        return bc && (
+          <div className="fixed inset-0 !mt-0 z-50 bg-black/50 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center">
+            <h3 className="text-xl font-bold text-white mb-1">{getInsuranceJob(bc, systemSettings.insuranceSettings)?.likelyRenewed ? 'Has this insurance been renewed?' : 'All insurance steps are done'}</h3>
+            <p className="text-slate-100 text-sm mb-4">{bc.name}: check the new policy and enter its expiry date.</p>
+            <FinishInsuranceCycle key={bc.id} suggestedExpiry={suggestNextExpiry(bc)} onFinish={handleFinishInsurance} onCancel={() => setFinishBcId(null)} />
+          </div>
+        );
+      })()}
       {levyLogTarget && (() => {
         const modalEsc = getEscalationStage(levyLogTarget.dueDate);
         const modalBc = complexes.find(c => c.id === levyLogTarget.bcId);
@@ -1130,7 +1208,7 @@ const Dashboard: React.FC = () => {
           waived: 'Debt waived — no further action required.',
         };
         return (
-          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setLevyLogTarget(null)}>
+          <div className="fixed inset-0 !mt-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setLevyLogTarget(null)}>
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-sm overflow-hidden" onClick={e => e.stopPropagation()}>
               <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
                 <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400"><FileText size={16} /></div>
@@ -1183,7 +1261,7 @@ const Dashboard: React.FC = () => {
         );
       })()}
       {showAgmRemainingModal && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setShowAgmRemainingModal(false)}>
+        <div className="fixed inset-0 !mt-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setShowAgmRemainingModal(false)}>
           <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-3xl overflow-hidden" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
               <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400"><Calendar size={18} /></div>
@@ -1313,7 +1391,7 @@ const CommentModal: React.FC<{
     const displayedComments = comments.filter(c => showHistory ? true : !c.isDeleted).sort((a,b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
             <div className="bg-white dark:bg-slate-900 rounded-xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[80vh] border dark:border-slate-800 transition-colors">
                 <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-900 transition-colors">
                     <div>
@@ -1413,7 +1491,7 @@ const SnoozeModal: React.FC<{
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
             <div className="bg-white dark:bg-slate-900 rounded-xl w-full max-w-sm shadow-2xl overflow-hidden border dark:border-slate-800 transition-colors">
                 <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-900 transition-colors">
                     <div>
