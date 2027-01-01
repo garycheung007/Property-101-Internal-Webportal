@@ -6,6 +6,9 @@ import { AlertTriangle, ShieldCheck, Calendar, FileCheck, DollarSign, Clock, Mes
 import { Reminder, ReminderType } from '../types';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
 import StartAgmProcessModal from '../components/StartAgmProcessModal';
+import AgmHeldModal from '../components/AgmHeldModal';
+import { collection, getDocs } from 'firebase/firestore';
+import { db } from '../firebase';
 import { toLocalISO, localToday, daysBetween, isSnoozeActive } from '../utils/dates';
 import { getAgmCycle } from '../utils/schedules';
 import { isCriticalAlert, snoozeChecker, useDashboardManager } from '../utils/dashboardFilter';
@@ -60,6 +63,7 @@ const Dashboard: React.FC = () => {
   const [snoozeTarget, setSnoozeTarget] = useState<Reminder | null>(null);
   const [snoozeGroupItems, setSnoozeGroupItems] = useState<Reminder[]>([]);
   const [agmModalReminder, setAgmModalReminder] = useState<Reminder | null>(null);
+  const [agmHeldReminder, setAgmHeldReminder] = useState<Reminder | null>(null);
   const [showAgmRemainingModal, setShowAgmRemainingModal] = useState(false);
   const [dashUrgencyTab, setDashUrgencyTab] = useState<'todo' | 'all' | 'snoozed'>('todo');
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
@@ -224,7 +228,7 @@ const Dashboard: React.FC = () => {
           }));
       }
 
-      if (!isFuture && !meeting.minutesIssued) {
+      if (!isFuture && !meeting.minutesIssued && !meeting.recordedAfterwards) {
         (meetingChecklistTemplates.AFTER_MEETING || [])
           .filter(item => !progress[item.id] && !item.dueDaysBeforeMeeting)
           .forEach(item => items.push({
@@ -455,6 +459,33 @@ const Dashboard: React.FC = () => {
     navigate(`/complexes?id=${bc.id}&tab=meetings&from=dashboard`);
   };
 
+  /** Records an AGM that was held but never entered. */
+  const handleAgmHeld = async (date: string, minutesSent: boolean) => {
+    const bc = complexes.find(c => c.id === agmHeldReminder?.bcId);
+    if (!bc || !agmHeldReminder || !user) return;
+    const shown = new Date(date + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
+    try {
+      // Meetings are loaded once at login, so a colleague may have entered this AGM since.
+      const live = (await getDocs(collection(db, 'complexes', bc.id, 'meetings'))).docs.map(d => d.data());
+      const found = live.find(m => m.type === 'AGM' && m.date >= agmHeldReminder.dueDate);
+      if (found) {
+        setAgmHeldReminder(null);
+        showToast(`${bc.name}: a colleague has already entered an AGM for this year. Press F5 to see it.`, 'info');
+        return;
+      }
+    } catch { showToast('Could not check for other AGMs. Check your connection and try again.', 'error'); return; }
+    try {
+      await patchComplex(bc, {
+        meetings: [...(bc.meetings || []), { id: `agm-${Date.now()}`, type: 'AGM', date, time: '', venue: '', recordedAfterwards: true, ...(minutesSent ? { minutesIssued: true } : {}) }],
+        ...(!bc.previousAgmDate || bc.previousAgmDate < date ? { previousAgmDate: date } : {}),
+      });
+    } catch { return; /* patchComplex has already told the person */ }
+    setAgmHeldReminder(null);
+    showToast(`${bc.name}: AGM of ${shown} saved.`, 'success');
+    try { await addActionComment(`agm-held-${Date.now()}`, bc.id, `AGM held on ${shown} entered afterwards. Minutes ${minutesSent ? 'already sent' : 'not sent yet'}.`, user); }
+    catch { showToast('The AGM was saved, but the History entry was not.', 'error'); }
+  };
+
   const handleLevyMarkDone = async (bcId: string, ...dueDates: string[]) => {
       const bc = complexes.find(c => c.id === bcId);
       if (!bc) return;
@@ -563,6 +594,9 @@ const Dashboard: React.FC = () => {
     if (rem.id.startsWith('noi-task-') && hasPermission('generate_documents')) return { label: 'Make NOI', icon: <FileText size={13} />, run: () => navigate(`/document-preparation?bc=${rem.bcId}&meeting=${rem.meetingId}`) };
     return { label: rem.id.startsWith('fye-missing-') ? 'Enter year end' : 'Open', icon: <ExternalLink size={12} />, run: () => navigate(jobLink(rem)) };
   };
+
+  /** Only for a year that has ended: a coming AGM can't have been held yet. */
+  const canMarkHeld = (item: PropertyItem) => item.kind !== 'checklist' && item.rem.id.startsWith('agm-due-') && item.rem.dueDate < localToday() && hasPermission('create_edit_meetings');
 
   // The to-do list. A complex that needs an AGM is listed there as well, so other work never hides it.
   const inCategory = (i: PropertyItem) => dashCatFilter === 'all' || i.cat === dashCatFilter;
@@ -809,7 +843,10 @@ const Dashboard: React.FC = () => {
                               </div>
                               <p className="text-[13px] leading-snug text-slate-600 dark:text-slate-300 mt-0.5">{itemText(next)}</p>
                             </div>
-                            <button onClick={e => { e.stopPropagation(); action.run(); }} aria-label={`${action.label}: ${card.bcName}`} className="flex-shrink-0 flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg border border-pink-200 dark:border-pink-900/50 bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors whitespace-nowrap">{action.icon}{action.label}</button>
+                            <div className="flex flex-col sm:flex-row gap-1.5 flex-shrink-0">
+                            {canMarkHeld(next) && <button onClick={e => { e.stopPropagation(); setAgmHeldReminder((next as any).rem); }} aria-label={`Already held: ${card.bcName}`} className="order-2 sm:order-none text-xs font-bold px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap">Already held</button>}
+                            <button onClick={e => { e.stopPropagation(); action.run(); }} aria-label={`${action.label}: ${card.bcName}`} className="flex items-center justify-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg border border-pink-200 dark:border-pink-900/50 bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors whitespace-nowrap">{action.icon}{action.label}</button>
+                            </div>
                           </div>
                         );
                       })}
@@ -998,7 +1035,10 @@ const Dashboard: React.FC = () => {
           const chip = getDueChip(item.dueDate);
           const action = getJobAction(item);
           const actionButton = action.label !== 'Open' && (
+            <div className="flex flex-col gap-1 shrink-0">
             <button onClick={e => { e.stopPropagation(); action.run(); }} className="shrink-0 flex items-center gap-1 text-[12px] font-bold px-2 py-1 rounded bg-pink-600 text-white hover:bg-pink-700 transition-colors">{action.icon}{action.label}</button>
+            {canMarkHeld(item) && <button onClick={e => { e.stopPropagation(); setAgmHeldReminder((item as any).rem); }} className="text-[12px] font-bold px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">Already held</button>}
+            </div>
           );
           if (item.kind === 'alert') {
             return (
@@ -1186,6 +1226,7 @@ const Dashboard: React.FC = () => {
           />
         );
       })()}
+      {agmHeldReminder && <AgmHeldModal key={agmHeldReminder.id} complexName={agmHeldReminder.bcName} yearEnd={new Date(agmHeldReminder.dueDate + 'T00:00:00')} onSave={handleAgmHeld} onClose={() => setAgmHeldReminder(null)} />}
       {finishBcId && (() => {
         const bc = complexes.find(c => c.id === finishBcId);
         return bc && (

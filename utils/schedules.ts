@@ -21,6 +21,15 @@ export interface AgmCycle {
   needsAgm?: Date;
 }
 
+/** Why an AGM held on this date can't settle that financial year, or '' when it can. */
+export const agmHeldProblem = (yearEnd: Date, date: string, now = new Date()): string => {
+  const held = parseDate(date);
+  if (!held) return 'Enter the date the AGM was held.';
+  if (held >= startOfDay(now)) return 'This date has not passed yet. Use "Start AGM" for an AGM still to come.';
+  if (held < yearEnd) return `This is before the year ended (${yearEnd.toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' })}), so it was the AGM for an earlier year.`;
+  return '';
+};
+
 export const getAgmCycle = (bc: BodyCorporate, now = new Date()): AgmCycle | null => {
   const today = startOfDay(now);
   const thisYear = parseFyeDate(bc.financialYearEnd, today.getFullYear());

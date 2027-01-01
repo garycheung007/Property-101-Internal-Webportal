@@ -353,8 +353,8 @@
     <a class="nav-link" href="#calendar" onclick="setActive(this)"><span class="nav-dot"></span>Meeting Calendar</a>
 
     <div class="nav-group-label">Documents</div>
-    <a class="nav-link" href="#doc-prep" onclick="setActive(this)"><span class="nav-dot"></span>Document Preparation</a>
-    <a class="nav-link" href="#disclosure" onclick="setActive(this)"><span class="nav-dot"></span>Disclosure &amp; CPL</a>
+    <a class="nav-link" href="#doc-prep" onclick="setActive(this)"><span class="nav-dot"></span>Meeting Docs</a>
+    <a class="nav-link" href="#disclosure" onclick="setActive(this)"><span class="nav-dot"></span>Disclosures</a>
     <a class="nav-link" href="#invoices" onclick="setActive(this)"><span class="nav-dot"></span>On-Charge Invoices</a>
 
     <div class="nav-group-label">Reference</div>
@@ -455,44 +455,58 @@
       </div>
     </div>
 
-    <p>The Dashboard is your daily starting point. It shows alerts and actions across your portfolio at a glance.</p>
+    <p>The Dashboard is your daily to-do list, with the most urgent work first.</p>
 
-    <h3 class="sub-title">Understanding the Stat Cards</h3>
-    <p>Three cards appear at the top: <strong>Upcoming Actions</strong> (things due soon), <strong>Critical Alerts</strong> (issues needing immediate attention), and <strong>AGMs Remaining</strong> this year. Click any card to jump to that section below.</p>
-
-    <h3 class="sub-title">Critical Alerts (Red Zone)</h3>
-    <p>These are urgent items — expired insurance, missed deadlines, overdue actions. Each row has:</p>
+    <h3 class="sub-title">The To-Do List</h3>
     <ul class="feature-list">
-      <li>A <strong>checkbox</strong> to select it — tick multiple rows, then use <strong>"Snooze X selected"</strong> to snooze them all at once</li>
-      <li>A <strong>Snooze</strong> button (hover to reveal) — postpones the alert for 1–7 days with a reason</li>
-      <li>An <strong>Audit Trail</strong> button (hover to reveal) — view and add notes against this alert</li>
-      <li>Click the <strong>row itself</strong> to open that complex</li>
+      <li><strong>Do first</strong> — work that is overdue or due today</li>
+      <li><strong>This week</strong> — work due in the next 7 days</li>
+      <li><strong>AGMs to schedule</strong> — complexes with no AGM for their financial year, or with no year end recorded</li>
     </ul>
+    <p>Each line shows the most important job for that complex and one button for the next step. Click anywhere else on the line to see all of that complex's jobs.</p>
 
-    <h3 class="sub-title">Upcoming Actions (Yellow Zone)</h3>
-    <p>Items that are due within the threshold window. Each row has a <strong>Log Details</strong> button and a <strong>Navigate to Complex</strong> button. Levy actions also have a <strong>Mark Done</strong> button.</p>
+    <h3 class="sub-title">What the Buttons Do</h3>
+    <table class="field-table">
+      <thead><tr><th>Button</th><th>What Happens</th></tr></thead>
+      <tbody>
+        <tr><td>Tick done</td><td>Ticks that insurance step or checklist item and shows the next one</td></tr>
+        <tr><td>Enter new expiry</td><td>Saves the renewed policy's expiry date and starts next year's insurance checklist</td></tr>
+        <tr><td>Start AGM</td><td>Books the AGM. The time and venue are copied from the last AGM, so please check them</td></tr>
+        <tr><td>Already held</td><td>Records an AGM that took place but was never entered. Give the date and say whether the minutes were sent</td></tr>
+        <tr><td>Log action</td><td>Records what was done about an overdue levy</td></tr>
+        <tr><td>Make NOI</td><td>Opens Meeting Docs with the complex and meeting chosen</td></tr>
+        <tr><td>Enter year end</td><td>Opens the complex. Only an admin can enter the financial year end</td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout callout-warn">
+      <div class="callout-icon">⚠</div>
+      <div class="callout-body"><strong>Insurance steps</strong>Tick the last steps (documents received and filed) before you enter the new expiry date. After that, the checklist closes until the next renewal.</div>
+    </div>
 
     <h3 class="sub-title">Snoozing an Alert</h3>
     <div class="steps">
       <div class="step">
         <div class="step-num">1</div>
-        <div class="step-body"><strong>Click Snooze</strong><span>Hover the alert row and click the Snooze button, or tick the checkbox and use the batch button.</span></div>
+        <div class="step-body"><strong>Click the complex, then the bell beside the job</strong><span>Use "Snooze all" to snooze every job for that complex.</span></div>
       </div>
       <div class="step">
         <div class="step-num">2</div>
-        <div class="step-body"><strong>Choose duration (1–7 days) and enter a reason</strong><span>The reason is required. The modal shows when the alert will return.</span></div>
+        <div class="step-body"><strong>Choose 1 to 7 days and enter a reason</strong><span>The window shows when the alert will return.</span></div>
       </div>
       <div class="step">
         <div class="step-num">3</div>
-        <div class="step-body"><strong>Confirm</strong><span>The alert moves to the Snoozed panel at the bottom of the dashboard until the snooze expires.</span></div>
+        <div class="step-body"><strong>Confirm</strong><span>The alert moves to the Snoozed tab, where you can bring it back early.</span></div>
       </div>
     </div>
 
-    <h3 class="sub-title">Manager Filter</h3>
-    <p>Admins see a dropdown at the top to filter by any manager. Support staff see only their assigned manager's portfolio — this is set automatically on login.</p>
-
-    <h3 class="sub-title">Meeting Cards</h3>
-    <p>Upcoming meetings across the portfolio appear below the alerts. Each card shows the BC name, meeting type, date, and the <strong>next required action</strong> (e.g. NOI Required, NOM Required). Click a card to go to that complex's Meetings tab.</p>
+    <h3 class="sub-title">Filters, Cards and Meetings</h3>
+    <ul class="feature-list">
+      <li><strong>Filter by Manager</strong> at the top chooses whose complexes you see. It starts on your own manager and remembers your choice</li>
+      <li>The type buttons (Meetings, Insurance, Compliance, Debt, Other) narrow the list</li>
+      <li>The three cards at the top count upcoming actions, critical alerts and AGMs still to come</li>
+      <li>The <strong>Meetings</strong> panel lists coming meetings and past ones still waiting for minutes</li>
+    </ul>
   </div>
 
   <!-- COMPLEXES -->
@@ -518,23 +532,25 @@
       <li>The list defaults to showing only Active complexes</li>
     </ul>
 
-    <h3 class="sub-title">Inside a Complex — 7 Tabs</h3>
+    <h3 class="sub-title">Inside a Complex — 8 Tabs</h3>
+    <p>The top of the window shows insurance, BWOF, meetings, overdue levies and the <strong>next job</strong>. <strong>Go to it</strong> opens the right tab. A red or amber dot marks a tab with work waiting. <strong>Meeting documents</strong> and <strong>Create disclosure</strong> open those pages with this complex chosen.</p>
     <table class="field-table">
       <thead><tr><th>Tab</th><th>What It Contains</th></tr></thead>
       <tbody>
-        <tr><td>Overview</td><td>At-a-glance status cards, property details, account manager, levy settings, BWOF, building manager, and notes</td></tr>
-        <tr><td>Settings</td><td>Bank account details, levy instalment schedule, debt collection reminder days, and meeting date overrides</td></tr>
+        <tr><td>Property</td><td>Property details, account manager, financial year, management fee, building manager, and notes</td></tr>
         <tr><td>Insurance</td><td>Policy details, renewal workflow checklist, and the Finish Cycle function to roll over to a new year</td></tr>
         <tr><td>Meetings</td><td>All past and upcoming meetings with checklists, key deadlines, and the Post-Meeting Update card</td></tr>
-        <tr><td>Conflicts</td><td>Committee conflict of interest register — add entries and download as Word or PDF</td></tr>
-        <tr><td>Statutory</td><td>Financial balances, LTMP dates, AIG liability, water rate, and weathertightness/defect disclosures</td></tr>
-        <tr><td>Activity</td><td>Read-only audit log of all changes made to this complex</td></tr>
+        <tr><td>Levy &amp; Debt</td><td>Bank account, levy instalments and due dates, and debt collection history</td></tr>
+        <tr><td>Units</td><td>Unit list and utility interests, with each unit's levy</td></tr>
+        <tr><td>Compliance</td><td>BWOF and the committee conflict of interest register</td></tr>
+        <tr><td>Disclosure</td><td>Fund balances, LTMP dates, water, and weathertightness, defect and proceedings details</td></tr>
+        <tr><td>History</td><td>Read-only audit log of all changes made to this complex</td></tr>
       </tbody>
     </table>
 
     <div class="callout callout-tip">
       <div class="callout-icon">💡</div>
-      <div class="callout-body"><strong>Quick Navigation</strong>The coloured status pills below the complex name (Insurance, BWOF, Next Meeting) are clickable — they jump directly to the relevant tab.</div>
+      <div class="callout-body"><strong>Quick Navigation</strong>The coloured labels below the complex name (insurance, BWOF, next meeting, levies) are clickable — they open the right tab.</div>
     </div>
   </div>
 
@@ -555,12 +571,12 @@
     <p>Inside any complex, the <strong>Meetings tab</strong> is where you track meeting preparation progress from NOI through to post-meeting minutes.</p>
 
     <h3 class="sub-title">Selecting a Meeting</h3>
-    <p>The left sidebar lists all meetings. Click one to open it in the right panel. Click <strong>New Meeting</strong> to schedule a new one.</p>
+    <p>The left sidebar lists all meetings. Click one to open it in the right panel. Click <strong>New</strong> to schedule one. A new AGM copies the time and venue from the last AGM, so please check them, then save.</p>
 
     <h3 class="sub-title">Key Deadlines Strip</h3>
     <p>Six dates appear automatically based on the meeting date and your system settings:</p>
     <ul class="feature-list">
-      <li><strong>NOI Preferred Date</strong> and <strong>NOI Statutory Deadline</strong> — when to issue the Notice of Items</li>
+      <li><strong>NOI Preferred Date</strong> and <strong>NOI Statutory Deadline</strong> — when to issue the Notice of Intention</li>
       <li><strong>NOI Response Due</strong> — deadline for responses (editable inline; set the time and reminder days here)</li>
       <li><strong>NOM Preferred Date</strong> and <strong>NOM Statutory Deadline</strong> — when to issue the Notice of Meeting</li>
       <li><strong>Meeting Date</strong> — the meeting itself</li>
@@ -619,7 +635,7 @@
       <div class="section-icon">
         <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
       </div>
-      <h2 class="section-title">Document Preparation</h2>
+      <h2 class="section-title">Meeting Docs</h2>
       <div class="section-roles">
         <span class="role role-admin">Admin</span>
         <span class="role role-manager">Manager</span>
@@ -627,7 +643,7 @@
       </div>
     </div>
 
-    <p>Found under <strong>Document Preparation</strong> in the sidebar. Generates NOI cover letters, response forms, and other meeting documents as Word (.docx) files, auto-filled with the complex's data.</p>
+    <p>Found under <strong>Meeting Docs</strong> in the menu, or the <strong>Meeting documents</strong> button inside a complex. Generates NOI cover letters, response forms, and other meeting documents as Word (.docx) files, auto-filled with the complex's data.</p>
 
     <h3 class="sub-title">Generating a Document</h3>
     <div class="steps">
@@ -646,6 +662,10 @@
       <div class="step">
         <div class="step-num">4</div>
         <div class="step-body"><strong>Click Word to download</strong><span>Downloads a .docx file ready to send. The correct template (Body Corporate or Inc Society) is used automatically based on the complex type.</span></div>
+      </div>
+      <div class="step">
+        <div class="step-num">5</div>
+        <div class="step-body"><strong>Say whether the NOI is going out today</strong><span>After the NOI cover letter, the portal asks if it should mark the NOI as issued today. Choose "Not yet" if you are sending it later.</span></div>
       </div>
     </div>
 
@@ -672,7 +692,7 @@
       <div class="section-icon">
         <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
       </div>
-      <h2 class="section-title">Disclosure &amp; CPL</h2>
+      <h2 class="section-title">Disclosures</h2>
       <div class="section-roles">
         <span class="role role-admin">Admin</span>
         <span class="role role-manager">Manager</span>
@@ -680,7 +700,7 @@
       </div>
     </div>
 
-    <p>Found under <strong>Disclosure &amp; CPL</strong> in the sidebar. Generates the three statutory disclosure documents required for property transactions.</p>
+    <p>Found under <strong>Disclosures</strong> in the menu, or the <strong>Create disclosure</strong> button inside a complex. Generates the three statutory disclosure documents required for property transactions.</p>
 
     <h3 class="sub-title">Document Types</h3>
     <table class="field-table">
@@ -704,7 +724,7 @@
       </div>
       <div class="step">
         <div class="step-num">3</div>
-        <div class="step-body"><strong>Fill in the transaction details</strong><span>Enter the unit number, annual levy, owner name, and lawyer details as required. Fields that are not needed for your document type are hidden automatically.</span></div>
+        <div class="step-body"><strong>Fill in the transaction details</strong><span>Enter the unit number, annual levy, owner name, and lawyer details as required. Owner and lawyer details are not kept, so they are entered each time. The list on the right shows anything still missing.</span></div>
       </div>
       <div class="step">
         <div class="step-num">4</div>

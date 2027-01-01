@@ -125,7 +125,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
       (bc.meetings || []).forEach(meeting => {
         const mtgDate = parseDate(meeting.date);
         if (!mtgDate) return;
-        if (meeting.minutesIssued) return;
+        if (meeting.minutesIssued || meeting.recordedAfterwards) return;
         const progress = meeting.checklistProgress || {};
         (['NOI', 'NOM', 'PRIOR_TO_MEETING', 'AFTER_MEETING'] as const).forEach(stage => {
           (stageTemplates[stage] || []).forEach(item => {
@@ -154,7 +154,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
   // NOI response due reminders — fires N working days before response due date
   complexes.filter(c => !c.isArchived).forEach(bc => {
     (bc.meetings || []).forEach(meeting => {
-      if (!meeting.noiResponseDueDate || meeting.nominationsChecked || meeting.nomIssued || meeting.minutesIssued) return;
+      if (!meeting.noiResponseDueDate || meeting.recordedAfterwards || meeting.nominationsChecked || meeting.nomIssued || meeting.minutesIssued) return;
       const responseDue = new Date(meeting.noiResponseDueDate + 'T00:00:00');
       const reminderDays = meeting.noiResponseReminderDays ?? 2;
       const triggerDate = reminderDays > 0 ? subtractWorkingDays(responseDue, reminderDays) : responseDue;

@@ -69,6 +69,8 @@ export interface Meeting {
   postMeetingUpdateSaved?: boolean;
   // Date of the AGM that the time and venue were copied from, until staff have checked them
   prefilledFrom?: string;
+  // Entered after it was held, so only its minutes are chased
+  recordedAfterwards?: boolean;
 }
 
 export interface Invoice {
