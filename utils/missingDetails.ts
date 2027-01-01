@@ -237,11 +237,14 @@ export const draftChanges = (bc: BodyCorporate, id: DetailId, draft: Draft, user
       });
       const statuses = [...(bc.levyInstalmentStatuses || [])];
       const mark = (dueDate: string, status: 'resolved' | 'new', note: string) => {
-        if (!statuses.some(s => s.dueDate === dueDate)) statuses.push({ dueDate, status, lastUpdated: today, updatedBy: userName, note });
+        // The answer just given wins, except that follow up already under way (such as a letter sent) is kept.
+        const at = statuses.findIndex(s => s.dueDate === dueDate);
+        if (at >= 0 && (statuses[at].status === status || (status === 'new' && statuses[at].status !== 'resolved'))) return;
+        statuses.splice(at >= 0 ? at : statuses.length, at >= 0 ? 1 : 0, { dueDate, status, lastUpdated: today, updatedBy: userName, note });
       };
       if (hasPast) {
         // Older levies settled by one date would count as unpaid once any levy has its own status.
-        if (!statuses.length) getLevyInstalments(bc, now).filter(l => l.dueDate < startOfDay(now) && !isLevyOutstanding(bc, l)).forEach(l => mark(l.dueDateStr, 'resolved', 'Dealt with earlier'));
+        if (!statuses.length) getLevyInstalments(bc, now).filter(l => l.dueDate < startOfDay(now) && !draft.levyDates.includes(l.dueDateStr) && !isLevyOutstanding(bc, l)).forEach(l => mark(l.dueDateStr, 'resolved', 'Dealt with earlier'));
         dates.filter(d => d < startOfDay(now)).forEach(d => nothingToChase
           ? mark(toLocalISO(d), 'resolved', 'Nothing to follow up when the dates were entered')
           : mark(toLocalISO(d), 'new', 'To follow up'));

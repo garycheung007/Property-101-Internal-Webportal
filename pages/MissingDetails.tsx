@@ -124,7 +124,8 @@ const DetailFields: React.FC<{ bc: BodyCorporate; id: DetailId; draft: Draft; se
               {draft.levyPast === 'chase' && beforeUs && <p className={NOTE}>Levies due before we started managing ({longDate(started!)}) are not shown.</p>}
             </fieldset>
           )}
-          {!(bc.levyDueDateSchedule || []).length && bc.levyDueDates && <p className={NOTE}>Saved now as text: {bc.levyDueDates}</p>}
+          {bc.levyDueDates && !startDraft(bc).levyDates.some(Boolean) && <p className={NOTE}>Saved now: {bc.levyDueDates}</p>}
+          {!bc.levyDueDates && !startDraft(bc).levyDates.some(Boolean) && (bc.levyDueDateSchedule || []).length > 0 && <p className={NOTE}>Saved now: {bc.levyDueDateSchedule!.map(e => `${e.day} ${MONTHS[e.month - 1]}${e.year ? ` ${e.year}` : ''}`).join(', ')}</p>}
         </>
       );
     }
@@ -205,7 +206,7 @@ const ComplexRow: React.FC<{
         <span className={NOTE}>{bc.bcNumber}{bc.managerName ? ` · ${bc.managerName}` : ''}</span>
       </div>
       {details.length > 0 && (
-        <fieldset disabled={saving} className="grid sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-5 mt-4">
+        <fieldset disabled={saving} className="min-w-0 grid sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-5 mt-4">
           {details.map(id => {
             const problem = problems.find(([p]) => p === id)?.[1];
             return (
