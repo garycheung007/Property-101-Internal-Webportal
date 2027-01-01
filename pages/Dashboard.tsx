@@ -7,7 +7,7 @@ import { AlertTriangle, Calendar, FileCheck, DollarSign, Clock, MessageCircle, S
 import { Reminder, ReminderType } from '../types';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
 import StartAgmProcessModal from '../components/StartAgmProcessModal';
-import { parseFyeDate } from '../utils/generateReminders';
+import { toLocalISO, localToday, daysBetween, parseFyeDate, isSnoozeActive } from '../utils/dates';
 
 type DashboardCat = 'MEETING' | 'COMPLIANCE' | 'INSURANCE' | 'DEBT' | 'OTHER';
 const ALL_CATS: DashboardCat[] = ['MEETING', 'COMPLIANCE', 'INSURANCE', 'DEBT', 'OTHER'];
@@ -114,7 +114,7 @@ const Dashboard: React.FC = () => {
 
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const activeSnoozedIds = new Set(
-    snoozedAlerts.filter(s => new Date(s.snoozedUntil) >= today).map(s => s.reminderId)
+    snoozedAlerts.filter(isSnoozeActive).map(s => s.reminderId)
   );
   const criticalAlerts = filteredReminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && r.type !== ReminderType.LEVY && r.type !== ReminderType.FINANCIALS_READY && !activeSnoozedIds.has(r.id));
   const financialsReadyAlerts = filteredReminders.filter(r => r.type === ReminderType.FINANCIALS_READY && !activeSnoozedIds.has(r.id));
@@ -255,7 +255,7 @@ const Dashboard: React.FC = () => {
             meetingId: meeting.id, meetingDate: meeting.date, meetingType: meeting.type,
             stage: 'PRIOR_TO_MEETING',
             item,
-            dueDate: priorDue.toISOString().split('T')[0]
+            dueDate: toLocalISO(priorDue)
           }));
       }
 
@@ -403,8 +403,8 @@ const Dashboard: React.FC = () => {
           const isWarning = today >= minPref;
           return {
               label: 'After Meeting',
-              pref: minPref.toISOString().split('T')[0],
-              deadline: minDead.toISOString().split('T')[0],
+              pref: toLocalISO(minPref),
+              deadline: toLocalISO(minDead),
               status: isUrgent ? 'urgent' : (isWarning ? 'warning' : 'good'),
               issuedItems: [] as { label: string; date: string }[],
           };
@@ -444,7 +444,7 @@ const Dashboard: React.FC = () => {
           const upcomingTrigger = new Date(pref);
           upcomingTrigger.setDate(upcomingTrigger.getDate() - 7);
           const isWarning = today >= upcomingTrigger;
-          return { isUrgent, isWarning, prefStr: pref.toISOString().split('T')[0], deadStr: dead.toISOString().split('T')[0] };
+          return { isUrgent, isWarning, prefStr: toLocalISO(pref), deadStr: toLocalISO(dead) };
       };
 
       if (!meeting.noiIssued && !meeting.noiNotApplicable) {
@@ -477,8 +477,8 @@ const Dashboard: React.FC = () => {
           const isWarning = today >= warnDate;
           return {
               label: 'Prior to Meeting',
-              pref: priorDue.toISOString().split('T')[0],
-              deadline: priorDue.toISOString().split('T')[0],
+              pref: toLocalISO(priorDue),
+              deadline: toLocalISO(priorDue),
               status: isUrgent ? 'urgent' : (isWarning ? 'warning' : 'good'),
               issuedItems: [
                   ...(meeting.noiIssuedDate ? [{ label: 'NOI', date: meeting.noiIssuedDate }] : []),
@@ -519,7 +519,7 @@ const Dashboard: React.FC = () => {
       if (!bc) return;
       const existing = bc.levyInstalmentStatuses || [];
       const updated = existing.filter(s => !dueDates.includes(s.dueDate));
-      dueDates.forEach(dueDate => updated.push({ dueDate, status: 'resolved' as const, lastUpdated: new Date().toISOString().split('T')[0], updatedBy: user?.name || '' }));
+      dueDates.forEach(dueDate => updated.push({ dueDate, status: 'resolved' as const, lastUpdated: localToday(), updatedBy: user?.name || '' }));
       const lastDebtCollectionDate = [bc.lastDebtCollectionDate || '', ...dueDates].sort().pop();
       await patchComplex(bc, { lastDebtCollectionDate, levyInstalmentStatuses: updated });
   };
@@ -532,7 +532,7 @@ const Dashboard: React.FC = () => {
       const statusMap: Record<string, 'contacted' | 'letter_sent' | 'resolved' | 'escalated'> = { letter_sent: 'letter_sent', phone_call: 'contacted', owner_responded: 'contacted', waived: 'resolved' };
       const newStatus = statusMap[levyLogAction] ?? 'contacted';
       const updated = existing.filter(s => s.dueDate !== levyLogTarget.dueDate);
-      updated.push({ dueDate: levyLogTarget.dueDate, status: newStatus, lastUpdated: new Date().toISOString().split('T')[0], updatedBy: user?.name || '', note: levyLogNote || undefined });
+      updated.push({ dueDate: levyLogTarget.dueDate, status: newStatus, lastUpdated: localToday(), updatedBy: user?.name || '', note: levyLogNote || undefined });
       await patchComplex(bc, { levyInstalmentStatuses: updated });
       setLevyLogTarget(null); setLevyLogAction(''); setLevyLogNote('');
   };
@@ -540,7 +540,7 @@ const Dashboard: React.FC = () => {
   const getEscalationStage = (dueDateStr: string) => {
       const due = new Date(dueDateStr + 'T00:00:00');
       const now = new Date(); now.setHours(0, 0, 0, 0);
-      const days = Math.ceil((now.getTime() - due.getTime()) / (1000 * 60 * 60 * 24));
+      const days = daysBetween(due, now);
       if (days <= 14) return { label: 'Initial Notice', cls: 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-900/40' };
       if (days <= 30) return { label: 'Follow Up', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-900/40' };
       if (days <= 60) return { label: 'Final Notice', cls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/30 dark:text-orange-400 dark:border-orange-900/40' };

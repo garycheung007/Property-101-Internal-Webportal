@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Calendar, FileText, AlertCircle } from 'lucide-react';
 import { BodyCorporate, SystemSettings } from '../types';
+import { toLocalISO, addDays } from '../utils/dates';
 
 interface Props {
   bc: BodyCorporate;
@@ -13,10 +14,10 @@ interface Props {
 
 const StartAgmProcessModal: React.FC<Props> = ({ bc, systemSettings, fyeYear, upcomingFYE, onConfirm, onClose }) => {
   const defaultLeadWeeks = systemSettings.financialStatementLeadTimeWeeks ?? 3;
-  const defaultFinancialsDate = new Date(upcomingFYE.getTime() + defaultLeadWeeks * 7 * 24 * 60 * 60 * 1000);
+  const defaultFinancialsDate = addDays(upcomingFYE, defaultLeadWeeks * 7);
 
   const [agmDate, setAgmDate] = useState('');
-  const [financialsBy, setFinancialsBy] = useState(defaultFinancialsDate.toISOString().split('T')[0]);
+  const [financialsBy, setFinancialsBy] = useState(toLocalISO(defaultFinancialsDate));
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 

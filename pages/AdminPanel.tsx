@@ -20,6 +20,7 @@ import {
 import { Navigate, useNavigate } from 'react-router-dom';
 import FieldHint from '../components/FieldHint';
 import { useToast } from '../contexts/ToastContext';
+import { parseDate, localToday, daysBetween } from '../utils/dates';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1', '#ec4899'];
 
@@ -294,8 +295,10 @@ const InsuranceExpiryRow: React.FC<{ bc: BodyCorporate; onSave: (bc: BodyCorpora
         }
     };
 
-    const isExpired = value && new Date(value) < new Date();
-    const isSoon = value && !isExpired && new Date(value) <= new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
+    const expiry = parseDate(value);
+    const daysLeft = expiry ? daysBetween(new Date(), expiry) : null;
+    const isExpired = daysLeft !== null && daysLeft < 0;
+    const isSoon = daysLeft !== null && !isExpired && daysLeft <= 60;
 
     return (
         <div className="px-6 py-3 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
@@ -662,7 +665,7 @@ const AdminPanel: React.FC = () => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `complexes-${new Date().toISOString().split('T')[0]}.csv`;
+        a.download = `complexes-${localToday()}.csv`;
         a.click();
         URL.revokeObjectURL(url);
     };
@@ -831,7 +834,7 @@ const AdminPanel: React.FC = () => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `property101-backup-${new Date().toISOString().split('T')[0]}.json`;
+        a.download = `property101-backup-${localToday()}.json`;
         a.click();
         URL.revokeObjectURL(url);
     };

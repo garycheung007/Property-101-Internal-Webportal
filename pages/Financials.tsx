@@ -6,6 +6,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { Navigate } from 'react-router-dom';
 import { DollarSign, TrendingUp, Download } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { localToday } from '../utils/dates';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1', '#ec4899'];
 
@@ -82,7 +83,7 @@ const Financials: React.FC = () => {
         const encodedUri = encodeURI(csvContent);
         const link = document.createElement("a");
         link.setAttribute("href", encodedUri);
-        link.setAttribute("download", `management_fee_report_${new Date().toISOString().split('T')[0]}.csv`);
+        link.setAttribute("download", `management_fee_report_${localToday()}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);

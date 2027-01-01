@@ -6,6 +6,7 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Meeting, MeetingDateSettings } from '../types';
 import { DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
+import { daysBetween } from '../utils/dates';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -279,7 +280,7 @@ const MeetingCalendar: React.FC = () => {
           ) : (
             <div className="divide-y dark:divide-slate-800 flex-1 overflow-y-auto">
               {upcomingAll.map((m, i) => {
-                const daysUntil = Math.ceil((m.date.getTime() - today.getTime()) / 86400000);
+                const daysUntil = daysBetween(today, m.date);
                 return (
                   <button
                     key={i}

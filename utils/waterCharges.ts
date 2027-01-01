@@ -1,3 +1,5 @@
+import { localToday } from './dates';
+
 // Shared rules for how a complex charges water, and the S147 metered charges sentence.
 
 export type WaterArrangement = 'unset' | 'own_meter' | 'included' | 'on_charged' | 'agent' | 'unknown';
@@ -28,14 +30,6 @@ export const defaultMeteredAnswer = (description?: string): MeteredAnswer => {
 export const parseMoney = (value: string): number | null => {
   const v = value.replace(/[$,\s]/g, '');
   return /^\d+(\.\d{1,2})?$/.test(v) ? parseFloat(v) : null;
-};
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-// Local date, not toISOString(): UTC is still "yesterday" during a New Zealand morning.
-export const localToday = (): string => {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
 const formatDate = (iso: string) =>

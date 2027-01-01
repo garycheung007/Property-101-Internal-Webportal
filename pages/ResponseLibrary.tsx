@@ -5,6 +5,7 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { ResponseTemplate, BodyCorporate, Meeting } from '../types';
 import { MessageSquare, Search, Plus, Edit2, Trash2, X, Copy, Check, Loader2, Save, Bold, Italic, Underline, List, Link, Unlink } from 'lucide-react';
+import { localToday } from '../utils/dates';
 
 const CATEGORIES = ['General', 'Insurance', 'Meetings', 'Levy Queries', 'Maintenance', 'Disclosure', 'Complaints', 'Other'];
 
@@ -336,7 +337,7 @@ const ResponseLibrary: React.FC = () => {
       {/* Detail Modal */}
       {selectedTemplate && (() => {
         const mergeComplex = complexes.find(c => c.id === mergeComplexId);
-        const today = new Date().toISOString().slice(0, 10);
+        const today = localToday();
         const upcomingMeetings: Meeting[] = mergeComplex?.meetings
           ? [...mergeComplex.meetings]
               .filter(m => m.date >= today)

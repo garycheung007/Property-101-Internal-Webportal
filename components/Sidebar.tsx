@@ -11,14 +11,14 @@ import { useData } from '../contexts/DataContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useSidebar } from '../contexts/SidebarContext';
 import { ReminderType } from '../types';
+import { isSnoozeActive } from '../utils/dates';
 
 const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
   const { logout, user, isAuthenticated, hasPermission } = useAuth();
   const { loading, syncError, reminders, snoozedAlerts } = useData();
   const { theme, toggleTheme } = useTheme();
   const { collapsed, mobileOpen, toggleCollapsed, closeMobile } = useSidebar();
-  const now = new Date(); now.setHours(0, 0, 0, 0);
-  const snoozedIds = new Set(snoozedAlerts.filter(s => new Date(s.snoozedUntil) >= now).map(s => s.reminderId));
+  const snoozedIds = new Set(snoozedAlerts.filter(isSnoozeActive).map(s => s.reminderId));
   const criticalCount = reminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && !snoozedIds.has(r.id)).length;
   const location = useLocation();
 

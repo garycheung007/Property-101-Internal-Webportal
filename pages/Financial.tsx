@@ -4,16 +4,7 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Navigate } from 'react-router-dom';
 import { Receipt, Clock, CheckCircle2, Loader2, Plus, AlertTriangle, X, Trash2, Edit2, RotateCcw, ChevronDown, ChevronRight, Calendar, FileText, ThumbsUp, ThumbsDown, Play, CheckSquare, AlertCircle } from 'lucide-react';
-
-const parseFyeDate = (fyeStr: string, year: number): Date | null => {
-    const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-    const parts = fyeStr.trim().split(' ');
-    if (parts.length !== 2) return null;
-    const day = parseInt(parts[0]);
-    const monthIdx = months.findIndex(m => m.toLowerCase() === parts[1].toLowerCase());
-    if (monthIdx === -1 || isNaN(day)) return null;
-    return new Date(year, monthIdx, day);
-};
+import { localToday, addDays, daysBetween, parseFyeDate } from '../utils/dates';
 
 const Financial: React.FC = () => {
     const { user, hasPermission } = useAuth();
@@ -116,14 +107,14 @@ const Financial: React.FC = () => {
         .map(bc => {
             const fyeThisYear = parseFyeDate(bc.financialYearEnd, today.getFullYear());
             if (!fyeThisYear) return null;
-            const daysFromThisYearFye = (fyeThisYear.getTime() - today.getTime()) / (1000 * 60 * 60 * 24);
+            const daysFromThisYearFye = daysBetween(today, fyeThisYear);
             const upcomingFYE = daysFromThisYearFye < -90
                 ? parseFyeDate(bc.financialYearEnd, today.getFullYear() + 1)!
                 : fyeThisYear;
             const lastFYE = new Date(upcomingFYE);
             lastFYE.setFullYear(lastFYE.getFullYear() - 1);
             const fyeYear = upcomingFYE.getFullYear();
-            const daysUntilFYE = Math.ceil((upcomingFYE.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+            const daysUntilFYE = daysBetween(today, upcomingFYE);
             const agmMeetings = (bc.meetings || []).filter(m => m.type === 'AGM' && new Date(m.date) >= lastFYE);
             const hasAgm = agmMeetings.length > 0;
             const agmDate = agmMeetings.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0]?.date;
@@ -197,7 +188,7 @@ const Financial: React.FC = () => {
             const exclGst = parseFloat(createAmount);
             const gst = parseFloat((exclGst * 0.15).toFixed(2));
             await addInvoice({
-                date: new Date().toISOString().split('T')[0],
+                date: localToday(),
                 complexId: createComplex.id,
                 complexName: createComplex.name,
                 bcNumber: createComplex.bcNumber,
@@ -386,7 +377,7 @@ const Financial: React.FC = () => {
                                             const isAccounts = hasPermission('create_edit_invoices');
                                             const isManager = managers.some(m => m.id === user?.id);
                                             const isLoading = fyeUpdatingId === bc.id;
-                                            const defaultBy = new Date(upcomingFYE.getTime() + defaultLeadWeeks * 7 * 24 * 60 * 60 * 1000);
+                                            const defaultBy = addDays(upcomingFYE, defaultLeadWeeks * 7);
 
                                             let statusBadge: React.ReactNode;
                                             if (finStatus === 'done') {

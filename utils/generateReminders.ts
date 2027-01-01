@@ -1,19 +1,6 @@
 import { BodyCorporate, Reminder, ReminderType, InsuranceSettings, MeetingChecklistItem, MeetingDateSettings, SystemSettings } from '../types';
 import { DEFAULT_INSURANCE_SETTINGS, DEFAULT_WORKFLOW, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
-
-const parseDate = (dateStr?: string): Date | null => {
-  if (!dateStr) return null;
-  const d = new Date(dateStr);
-  if (!isNaN(d.getTime())) return d;
-  const nzMatch = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-  if (nzMatch) {
-    const [, day, month, year] = nzMatch;
-    const y = year.length === 2 ? '20' + year : year;
-    const p = new Date(parseInt(y), parseInt(month) - 1, parseInt(day));
-    if (!isNaN(p.getTime())) return p;
-  }
-  return null;
-};
+import { parseDate, toLocalISO, addDays, daysBetween, parseFyeDate } from './dates';
 
 const subtractWorkingDays = (date: Date, n: number): Date => {
   const result = new Date(date);
@@ -28,20 +15,6 @@ const subtractWorkingDays = (date: Date, n: number): Date => {
 type StageTemplates = { NOI: MeetingChecklistItem[]; NOM: MeetingChecklistItem[]; PRIOR_TO_MEETING: MeetingChecklistItem[]; AFTER_MEETING: MeetingChecklistItem[]; };
 type ChecklistTemplates = { bc: StageTemplates; rs: StageTemplates; };
 type MeetingDateConfig = { bc: MeetingDateSettings; rs: MeetingDateSettings; };
-
-export const parseFyeDate = (fyeStr: string, year: number): Date | null => {
-  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-  const monthAbbr = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  // Normalise separator: "17-Sep" → "17 Sep"
-  const normalized = fyeStr.trim().replace('-', ' ');
-  const parts = normalized.split(' ');
-  if (parts.length !== 2) return null;
-  const day = parseInt(parts[0]);
-  let monthIdx = months.findIndex(m => m.toLowerCase() === parts[1].toLowerCase());
-  if (monthIdx === -1) monthIdx = monthAbbr.findIndex(m => m.toLowerCase() === parts[1].toLowerCase());
-  if (monthIdx === -1 || isNaN(day)) return null;
-  return new Date(year, monthIdx, day);
-};
 
 export function generateReminders(complexes: BodyCorporate[], settings: InsuranceSettings = DEFAULT_INSURANCE_SETTINGS, checklistTemplates?: ChecklistTemplates, meetingDateConfig?: MeetingDateConfig, systemSettings?: SystemSettings): Reminder[] {
   const reminders: Reminder[] = [];
@@ -59,7 +32,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
 
     if (bc.insuranceExpiry) {
       const insDate = parseDate(bc.insuranceExpiry);
-      if (insDate) { const diffDays = Math.ceil((insDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+      if (insDate) { const diffDays = daysBetween(today, insDate);
 
       const hasCompletedAnyStep = workflowSteps.some(s => s.id && progress[s.id]?.completed);
 
@@ -68,7 +41,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
         .sort((a, b) => a.offsetDays - b.offsetDays)[0];
       const lastPriorStepDone = lastPriorStep ? !!progress[lastPriorStep.id!]?.completed : false;
 
-      const insDueDateStr = insDate.toISOString().split('T')[0];
+      const insDueDateStr = toLocalISO(insDate);
       if (diffDays < 0) {
         if (!hasCompletedAnyStep) {
           reminders.push({ id: `ins-exp-${bc.id}`, bcId: bc.id, bcName: bc.name, type: ReminderType.INSURANCE, dueDate: insDueDateStr, message: `EXPIRED: Insurance on ${bc.insuranceExpiry}`, severity: 'high' });
@@ -94,11 +67,11 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
             const valAge = (insDate.getTime() - valDate.getTime()) / (1000 * 60 * 60 * 24 * 365.25);
             if (valAge < settings.valuationValidityYears) return;
           }
-          const daysUntilTrigger = Math.ceil((triggerDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+          const daysUntilTrigger = daysBetween(today, triggerDate);
           reminders.push({
             id: `wf-${step.id || Math.random()}-${bc.id}`, bcId: bc.id, bcName: bc.name,
             type: step.isValuationCheck ? ReminderType.INSURANCE_VALUATION : step.type === 'after' ? ReminderType.INSURANCE : daysUntilTrigger < 0 ? ReminderType.INSURANCE : ReminderType.UPCOMING_ACTION,
-            dueDate: triggerDate.toISOString().split('T')[0],
+            dueDate: toLocalISO(triggerDate),
             message: `INSURANCE: ${step.label}`,
             severity: daysUntilTrigger < 0 ? 'high' : 'medium'
           });
@@ -109,8 +82,8 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
 
     // NOI/NOM reminders — upcoming meetings only
     (bc.meetings || []).forEach(meeting => {
-      const mtgDate = new Date(meeting.date);
-      if (isNaN(mtgDate.getTime()) || mtgDate < today) return;
+      const mtgDate = parseDate(meeting.date);
+      if (!mtgDate || mtgDate < today) return;
 
       const s = getDateSettings(bc);
       const noiPref = new Date(mtgDate); noiPref.setDate(noiPref.getDate() - s.noiPreferDays);
@@ -128,7 +101,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
           id: `${type.toLowerCase()}-task-${bc.id}-${meeting.id}`,
           bcId: bc.id, bcName: bc.name,
           type: isOverdue ? ReminderType.AGM : ReminderType.UPCOMING_ACTION,
-          dueDate: deadDate.toISOString().split('T')[0],
+          dueDate: toLocalISO(deadDate),
           message: `${isOverdue ? 'OVERDUE' : 'ACTION'}: Issue ${type} for ${meeting.type} (Mtg: ${meeting.date}). ${isOverdue ? 'Passed Preferred Date: ' + prefDate.toLocaleDateString('en-NZ') : 'Target: ' + prefDate.toLocaleDateString('en-NZ')}`,
           severity: isOverdue ? 'high' : 'medium'
         });
@@ -144,8 +117,8 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
     // Minutes reminders — past meetings where minutes not yet issued
     (bc.meetings || []).forEach(meeting => {
       if (meeting.minutesIssued) return;
-      const mtgDate = new Date(meeting.date);
-      if (isNaN(mtgDate.getTime()) || mtgDate >= today) return;
+      const mtgDate = parseDate(meeting.date);
+      if (!mtgDate || mtgDate >= today) return;
 
       const s = getDateSettings(bc);
       const minPref = new Date(mtgDate); minPref.setDate(minPref.getDate() + s.minutesPreferDays);
@@ -153,13 +126,13 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
 
       if (today < minPref) return;
 
-      const daysUntilDead = Math.ceil((minDead.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+      const daysUntilDead = daysBetween(today, minDead);
       const isOverdue = daysUntilDead < 0;
       reminders.push({
         id: `min-${bc.id}-${meeting.id}`,
         bcId: bc.id, bcName: bc.name,
         type: isOverdue ? ReminderType.AGM : ReminderType.UPCOMING_ACTION,
-        dueDate: minDead.toISOString().split('T')[0],
+        dueDate: toLocalISO(minDead),
         message: `${isOverdue ? 'OVERDUE' : 'ACTION'}: Issue minutes for ${meeting.type} (Mtg: ${meeting.date}). ${isOverdue ? 'Deadline: ' + minDead.toLocaleDateString('en-NZ') : 'Due by: ' + minDead.toLocaleDateString('en-NZ')}`,
         severity: isOverdue ? 'high' : 'medium',
       });
@@ -171,8 +144,8 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
     complexes.filter(c => !c.isArchived).forEach(bc => {
       const stageTemplates = bc.type === 'Incorporated Society' ? checklistTemplates.rs : checklistTemplates.bc;
       (bc.meetings || []).forEach(meeting => {
-        const mtgDate = new Date(meeting.date);
-        if (isNaN(mtgDate.getTime())) return;
+        const mtgDate = parseDate(meeting.date);
+        if (!mtgDate) return;
         if (meeting.minutesIssued) return;
         const progress = meeting.checklistProgress || {};
         (['NOI', 'NOM', 'PRIOR_TO_MEETING', 'AFTER_MEETING'] as const).forEach(stage => {
@@ -180,10 +153,10 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
             if (!item.dueDaysBeforeMeeting || progress[item.id]) return;
             const dueDate = new Date(mtgDate);
             dueDate.setDate(dueDate.getDate() + (stage === 'AFTER_MEETING' ? item.dueDaysBeforeMeeting : -item.dueDaysBeforeMeeting));
-            const daysUntilDue = Math.ceil((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+            const daysUntilDue = daysBetween(today, dueDate);
             if (daysUntilDue > 7) return;
             const id = `chk-${bc.id}-${meeting.id}-${item.id}`;
-            const dueDateStr = dueDate.toISOString().split('T')[0];
+            const dueDateStr = toLocalISO(dueDate);
             const msg = `CHECKLIST: "${item.label}" — ${meeting.type} on ${mtgDate.toLocaleDateString('en-NZ')}`;
             reminders.push({
               id, bcId: bc.id, bcName: bc.name,
@@ -238,7 +211,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
       if (instalmentStatus?.status === 'resolved') return;
       // Backward compat: if no per-instalment data, fall back to single lastDebtCollectionDate
       if (!bc.levyInstalmentStatuses?.length) {
-        const lastDone = bc.lastDebtCollectionDate ? new Date(bc.lastDebtCollectionDate) : null;
+        const lastDone = parseDate(bc.lastDebtCollectionDate);
         if (lastDone && lastDone >= dueDate) return;
       }
 
@@ -264,8 +237,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
     if (!fyeThisYear) return;
 
     // If this year's FYE passed more than 90 days ago, the active cycle is next year's FYE
-    const msFromThisYearFye = fyeThisYear.getTime() - today.getTime();
-    const daysFromThisYearFye = msFromThisYearFye / (1000 * 60 * 60 * 24);
+    const daysFromThisYearFye = daysBetween(today, fyeThisYear);
     const upcomingFYE = daysFromThisYearFye < -90
       ? parseFyeDate(bc.financialYearEnd, today.getFullYear() + 1)!
       : fyeThisYear;
@@ -273,14 +245,14 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
     const lastFYE = new Date(upcomingFYE);
     lastFYE.setFullYear(lastFYE.getFullYear() - 1);
 
-    const daysUntilFYE = Math.ceil((upcomingFYE.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const daysUntilFYE = daysBetween(today, upcomingFYE);
     const fyeYear = upcomingFYE.getFullYear();
 
     // Check if an AGM (or any meeting) has been scheduled/held since the last FYE
     const hasAgmThisCycle = (bc.meetings || []).some(m => {
       if (m.type !== 'AGM') return false;
-      const mtgDate = new Date(m.date);
-      return !isNaN(mtgDate.getTime()) && mtgDate >= lastFYE;
+      const mtgDate = parseDate(m.date);
+      return !!mtgDate && mtgDate >= lastFYE;
     });
 
     if (hasAgmThisCycle) {
@@ -291,7 +263,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
           bcId: bc.id,
           bcName: bc.name,
           type: ReminderType.FINANCIALS_READY,
-          dueDate: today.toISOString().split('T')[0],
+          dueDate: toLocalISO(today),
           message: `FINANCIALS READY: Accounts have completed the financial statements for ${bc.name} (FYE ${bc.financialYearEnd} ${fyeYear})`,
           severity: 'low',
         });
@@ -305,7 +277,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
     const fyeDateStr = upcomingFYE.toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
     const financialsBy = bc.agmCycleYear === fyeYear && bc.agmCycleFinancialsNeededBy
       ? ` — financials requested by ${new Date(bc.agmCycleFinancialsNeededBy + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}`
-      : ` — suggest financials by ${new Date(upcomingFYE.getTime() + defaultLeadWeeks * 7 * 24 * 60 * 60 * 1000).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}`;
+      : ` — suggest financials by ${addDays(upcomingFYE, defaultLeadWeeks * 7).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}`;
 
     if (daysUntilFYE < 0) {
       // FYE has passed — Critical Alert
@@ -314,7 +286,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
         bcId: bc.id,
         bcName: bc.name,
         type: ReminderType.AGM_DUE,
-        dueDate: upcomingFYE.toISOString().split('T')[0],
+        dueDate: toLocalISO(upcomingFYE),
         message: `AGM DUE: Financial year ended ${fyeDateStr} — no AGM scheduled yet${financialsBy}`,
         severity: 'high',
       });
@@ -325,7 +297,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
         bcId: bc.id,
         bcName: bc.name,
         type: ReminderType.UPCOMING_ACTION,
-        dueDate: upcomingFYE.toISOString().split('T')[0],
+        dueDate: toLocalISO(upcomingFYE),
         message: `AGM DUE: Financial year ends ${fyeDateStr} in ${daysUntilFYE} day${daysUntilFYE !== 1 ? 's' : ''} — schedule AGM and set financials date${financialsBy}`,
         severity: 'medium',
       });

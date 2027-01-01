@@ -14,37 +14,14 @@ import {
     Hash, Upload, AlertTriangle
 } from 'lucide-react';
 import { BodyCorporate, Meeting, InsuranceStepStatus, WorkflowStepConfig, MeetingChecklistItem, ConflictEntry, MeetingDateSettings, PostMeetingField, UnitEntry } from '../types';
-import { isWaterOnCharged, localToday } from '../utils/waterCharges';
+import { isWaterOnCharged } from '../utils/waterCharges';
 import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplates';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS, DEFAULT_POST_MEETING_FIELDS } from '../constants/defaults';
 import FieldHint from '../components/FieldHint';
 import { useToast } from '../contexts/ToastContext';
 import { sameValue, mergeRemote, mergeMeetings } from '../utils/recordChanges';
 import { generateReminders } from '../utils/generateReminders';
-
-/**
- * Robust date parser that handles ISO (YYYY-MM-DD), NZ/UK (DD/MM/YYYY), 
- * and common hyphenated formats. Returns null if unparseable.
- */
-const parseDateSafe = (dateStr?: string): Date | null => {
-  if (!dateStr || typeof dateStr !== 'string') return null;
-  
-  // Try native parsing first (works for YYYY-MM-DD)
-  const d = new Date(dateStr);
-  if (!isNaN(d.getTime())) return d;
-
-  // Try NZ format (DD/MM/YYYY or DD-MM-YYYY)
-  const nzMatch = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-  if (nzMatch) {
-    let [_, day, month, year] = nzMatch;
-    // Handle 2-digit years
-    if (year.length === 2) year = '20' + year;
-    const parsed = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
-    if (!isNaN(parsed.getTime())) return parsed;
-  }
-  
-  return null;
-};
+import { parseDate, toLocalISO, localToday, addDays, daysBetween } from '../utils/dates';
 
 /**
  * Formats a date string to NZ standard (DD/MM/YYYY).
@@ -52,7 +29,7 @@ const parseDateSafe = (dateStr?: string): Date | null => {
  */
 const formatDateNZ = (dateStr?: string) => {
   if (!dateStr) return 'N/A';
-  const parsed = parseDateSafe(dateStr);
+  const parsed = parseDate(dateStr);
   if (!parsed) return dateStr;
   return parsed.toLocaleDateString('en-NZ');
 };
@@ -78,7 +55,7 @@ const parseFyField = (str: string): { day: string; month: string } => {
  * Checks if a date is today or in the future using timestamp comparison.
  */
 const isInsuranceValid = (dateStr?: string) => {
-  const parsed = parseDateSafe(dateStr);
+  const parsed = parseDate(dateStr);
   if (!parsed) return false;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -87,7 +64,7 @@ const isInsuranceValid = (dateStr?: string) => {
 
 // Global helper for meeting status comparison
 const isMeetingPassed = (dateStr?: string) => {
-  const parsed = parseDateSafe(dateStr);
+  const parsed = parseDate(dateStr);
   if (!parsed) return false;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -573,7 +550,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
      * Finds the most recent completed AGM date based on meeting data
      */
     const getCalculatedLastAgmDate = () => {
-        const today = new Date().toISOString().split('T')[0];
+        const today = localToday();
         const agmMeetings = (form.meetings || []).filter(m =>
             m.type === 'AGM' && m.date && m.date < today
         );
@@ -675,10 +652,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         const updatedProgress = { ...currentProgress, [itemId]: nowDone };
         const currentDates = meetingForm.checklistDates || {};
         const updatedDates = nowDone
-            ? { ...currentDates, [itemId]: new Date().toISOString().split('T')[0] }
+            ? { ...currentDates, [itemId]: localToday() }
             : Object.fromEntries(Object.entries(currentDates).filter(([k]) => k !== itemId));
         const updatedMeeting = { ...meetingForm, checklistProgress: updatedProgress, checklistDates: updatedDates };
-        const today = new Date().toISOString().split('T')[0];
+        const today = localToday();
         if (!updatedMeeting.noiIssuedDate && checkStageComplete('NOI', updatedMeeting)) {
             updatedMeeting.noiIssued = true; updatedMeeting.noiIssuedDate = today;
         }
@@ -692,7 +669,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     };
 
     const handleMarkIssued = (stage: 'NOI' | 'NOM' | 'AFTER_MEETING', issued: boolean) => {
-        const today = new Date().toISOString().split('T')[0];
+        const today = localToday();
         const updates: Partial<Meeting> = {};
         if (stage === 'NOI') { updates.noiIssued = issued; updates.noiIssuedDate = issued ? today : undefined; }
         else if (stage === 'NOM') { updates.nomIssued = issued; updates.nomIssuedDate = issued ? today : undefined; }
@@ -732,10 +709,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
     const insuranceExpired = !isInsuranceValid(form.insuranceExpiry);
     const insuranceDaysFromNow = (() => {
-        const parsed = parseDateSafe(form.insuranceExpiry);
+        const parsed = parseDate(form.insuranceExpiry);
         if (!parsed) return null;
-        const today = new Date(); today.setHours(0, 0, 0, 0);
-        return Math.round((parsed.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        return daysBetween(new Date(), parsed);
     })();
     const upcomingMeetingsCount = (form.meetings || []).filter(m => !isMeetingPassed(m.date)).length;
     const nextMeeting = [...(form.meetings || [])]
@@ -845,7 +821,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const handleMarkAllAfterMeeting = () => {
         const items = getChecklistStages(form.type)?.['AFTER_MEETING'] || [];
         if (!items.length) return;
-        const today = new Date().toISOString().split('T')[0];
+        const today = localToday();
         const updatedProgress = { ...meetingForm.checklistProgress };
         const updatedDates = { ...meetingForm.checklistDates };
         items.forEach(item => { updatedProgress[item.id] = true; updatedDates[item.id] = today; });
@@ -876,11 +852,11 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
         if (allNowComplete) {
             let nextExpiryStr = '';
-            const currentExpiry = parseDateSafe(form.insuranceExpiry);
+            const currentExpiry = parseDate(form.insuranceExpiry);
             if (currentExpiry) {
                 const d = new Date(currentExpiry);
                 d.setFullYear(d.getFullYear() + 1);
-                nextExpiryStr = d.toISOString().split('T')[0];
+                nextExpiryStr = toLocalISO(d);
             }
             setRenewalPrompt({ show: true, nextExpiry: nextExpiryStr });
         }
@@ -923,12 +899,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const sortedMeetings = [...(form.meetings || [])].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     const computeMeetingDates = (dateStr: string) => {
-        const mDate = new Date(dateStr);
-        const shift = (days: number) => {
-            const d = new Date(mDate);
-            d.setDate(d.getDate() + days);
-            return d.toISOString().split('T')[0];
-        };
+        const mDate = parseDate(dateStr) || new Date(NaN);
+        const shift = (days: number) => toLocalISO(addDays(mDate, days));
         const typeKey = form.type === 'Incorporated Society' ? 'rs' : 'bc';
         const sysDefault = systemSettings.meetingDateSettings?.[typeKey] || DEFAULT_MEETING_DATE_SETTINGS[typeKey];
         const s: MeetingDateSettings = { ...sysDefault, ...form.meetingDateSettings };
@@ -1194,9 +1166,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     </p>
                                     <p className="text-[9px] text-slate-400 leading-tight">
                                         {form.previousAgmDate ? (() => {
-                                            const d = parseDateSafe(form.previousAgmDate);
+                                            const d = parseDate(form.previousAgmDate);
                                             if (!d) return '—';
-                                            const days = Math.round((new Date().getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
+                                            const days = daysBetween(d, new Date());
                                             return days === 0 ? 'Today' : `${days}d ago`;
                                         })() : '—'}
                                     </p>
@@ -1236,7 +1208,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     overdueInstalments.forEach(entry => {
                                         const yr = entry.year ?? todayDC.getFullYear();
                                         const due = new Date(yr, entry.month - 1, entry.day);
-                                        const days = Math.ceil((todayDC.getTime() - due.getTime()) / (1000 * 60 * 60 * 24));
+                                        const days = daysBetween(due, todayDC);
                                         if (days > worstDays) worstDays = days;
                                     });
                                     const stage = worstDays > 60 ? { label: 'Legal', cls: 'text-red-600 dark:text-red-400' }
@@ -1786,7 +1758,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 const dueDateStr = `${yr}-${String(entry.month).padStart(2,'0')}-${String(entry.day).padStart(2,'0')}`;
                                                 const dueDate = new Date(yr, entry.month - 1, entry.day);
                                                 const todayDate = new Date(); todayDate.setHours(0,0,0,0);
-                                                const daysOverdue = Math.ceil((todayDate.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+                                                const daysOverdue = daysBetween(dueDate, todayDate);
                                                 const instStatus = (form.levyInstalmentStatuses || []).find(s => s.dueDate === dueDateStr);
                                                 const statusCfg: Record<string, { label: string; cls: string }> = {
                                                     new: { label: 'New', cls: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' },
@@ -2456,8 +2428,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 <div><label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Date</label><input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.date || ''} onChange={e => {
                                                         const newDate = e.target.value;
                                                         const tk = form.type === 'Incorporated Society' ? 'rs' : 'bc';
-                                                        const days = systemSettings.meetingDateSettings?.[tk]?.noiDeadlineDays ?? DEFAULT_MEETING_DATE_SETTINGS[tk].noiDeadlineDays;
-                                                        const responseDue = newDate ? (() => { const d = new Date(newDate + 'T00:00:00'); d.setDate(d.getDate() - days); return d.toISOString().split('T')[0]; })() : '';
+                                                        const days = form.meetingDateSettings?.noiDeadlineDays ?? systemSettings.meetingDateSettings?.[tk]?.noiDeadlineDays ?? DEFAULT_MEETING_DATE_SETTINGS[tk].noiDeadlineDays;
+                                                        const responseDue = parseDate(newDate) ? toLocalISO(addDays(parseDate(newDate)!, -days)) : '';
                                                         setMeetingForm({ ...meetingForm, date: newDate, noiResponseDueDate: responseDue });
                                                     }} /></div>
                                                 <div><label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-widest">Time</label><input type="time" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.time || ''} onChange={e => setMeetingForm({...meetingForm, time: e.target.value})} /></div>
@@ -2564,7 +2536,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                         <button onClick={() => setMeetingForm({...meetingForm, nominationsChecked: false, nominationsCheckedDate: undefined})} className="text-[9px] text-slate-400 hover:text-red-500 underline">Undo</button>
                                                                     </div>
                                                                 ) : (
-                                                                    <button onClick={() => setMeetingForm({...meetingForm, nominationsChecked: true, nominationsCheckedDate: new Date().toISOString().split('T')[0]})} className="w-full text-[9px] font-semibold py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-400 transition-colors">
+                                                                    <button onClick={() => setMeetingForm({...meetingForm, nominationsChecked: true, nominationsCheckedDate: localToday()})} className="w-full text-[9px] font-semibold py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-400 transition-colors">
                                                                         Mark nominations as checked
                                                                     </button>
                                                                 )}
@@ -2713,7 +2685,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                     if (item.dueDaysBeforeMeeting && meetingForm.date && !isDone) {
                                                                         const d = new Date(meetingForm.date);
                                                                         d.setDate(d.getDate() + (stage === 'AFTER_MEETING' ? item.dueDaysBeforeMeeting : -item.dueDaysBeforeMeeting));
-                                                                        const daysLeft = Math.ceil((d.getTime() - new Date().setHours(0,0,0,0)) / (1000*60*60*24));
+                                                                        const daysLeft = daysBetween(new Date(), d);
                                                                         const dueLabel = daysLeft < 0 ? `Overdue (${d.toLocaleDateString('en-NZ')})` : daysLeft === 0 ? 'Due today' : `Due ${d.toLocaleDateString('en-NZ')}`;
                                                                         dueBadge = <span className={`ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${daysLeft <= 1 ? 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400' : daysLeft <= 7 ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400'}`}>{dueLabel}</span>;
                                                                     }
@@ -3307,7 +3279,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Next Review Date <span className="text-pink-500 normal-case font-normal">(auto)</span></label>
                                         <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">
                                             {form.ltmpLastRenewalDate ? (() => {
-                                                const d = new Date(form.ltmpLastRenewalDate);
+                                                const d = parseDate(form.ltmpLastRenewalDate);
+                                                if (!d) return form.ltmpLastRenewalDate;
                                                 d.setFullYear(d.getFullYear() + 3);
                                                 return d.toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
                                             })() : '—'}

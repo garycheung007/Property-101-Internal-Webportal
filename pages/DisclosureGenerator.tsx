@@ -10,8 +10,9 @@ import { db } from '../firebase';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Contractor, TemplateFileRecord } from '../types';
-import { MeteredAnswer, MeteredInput, buildMeteredStatement, defaultMeteredAnswer, getMeteredProblem, getWaterArrangement, localToday } from '../utils/waterCharges';
+import { MeteredAnswer, MeteredInput, buildMeteredStatement, defaultMeteredAnswer, getMeteredProblem, getWaterArrangement } from '../utils/waterCharges';
 import { isPortalUpdatedError, PORTAL_UPDATED_MESSAGE } from '../utils/portalUpdated';
+import { parseDate, localToday, addDays } from '../utils/dates';
 
 // Minimal 1×1 transparent GIF used as fallback when no signature is available
 const TRANSPARENT_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -48,7 +49,7 @@ function deriveFyDates(startStr: string, endStr: string) {
     const fyStartYear = today >= fyStartThisYear ? currentYear : currentYear - 1;
     const fyEndYear = fyStartYear + 1;
     const fyStartDate = new Date(fyStartYear, start.month, start.day);
-    const lastStmtDate = new Date(fyStartDate.getTime() - 86400000);
+    const lastStmtDate = addDays(fyStartDate, -1);
     return {
         fyStart: `${start.day} ${MONTH_NAMES[start.month]} ${fyStartYear}`,
         fyEnd: `${end.day} ${MONTH_NAMES[end.month]} ${fyEndYear}`,
@@ -67,8 +68,8 @@ function isFullFinancialYear(startStr: string, endStr: string): boolean {
 
 function deriveLtmpNextRenewal(lastRenewalDateStr: string): string {
     if (!lastRenewalDateStr) return '[Date]';
-    const d = new Date(lastRenewalDateStr);
-    if (isNaN(d.getTime())) return '[Date]';
+    const d = parseDate(lastRenewalDateStr);
+    if (!d) return '[Date]';
     d.setFullYear(d.getFullYear() + 3);
     return `${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
 }
@@ -137,7 +138,7 @@ const DisclosureGenerator: React.FC = () => {
   const [outstandingItemsCustomised, setOutstandingItemsCustomised] = useState(false);
   const [legalProceedings, setLegalProceedings] = useState<boolean>(false);
   const [ruleChangeAfterS146, setRuleChangeAfterS146] = useState(false);
-  const [pcdsPreparationDate, setPcdsPreparationDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [pcdsPreparationDate, setPcdsPreparationDate] = useState(() => localToday());
   // null = staff have not changed it, so the value saved on the complex applies
   const [waterReadingDateEdit, setWaterReadingDateEdit] = useState<string | null>(null);
   const [meteredAnswerChoice, setMeteredAnswerChoice] = useState<MeteredAnswer | null>(null);
@@ -263,7 +264,7 @@ const DisclosureGenerator: React.FC = () => {
     setOutstandingItemsCustomised(false);
     setLegalProceedings(false);
     setRuleChangeAfterS146(false);
-    setPcdsPreparationDate(new Date().toISOString().split('T')[0]);
+    setPcdsPreparationDate(localToday());
     resetWater();
     setPreviewHtml('');
     setInvoiceEnabled(false);
@@ -340,7 +341,7 @@ const DisclosureGenerator: React.FC = () => {
     const amtStr = instalmentAmount ? formatNZD(instalmentAmount, '[Amount]') : '[Instalment Amount]';
     return Array.from({ length: n }, (_, i) => {
       const periodStart = addMonths(fyStart, i * monthsPerPeriod);
-      const periodEnd = new Date(addMonths(fyStart, (i + 1) * monthsPerPeriod).getTime() - 86400000);
+      const periodEnd = addDays(addMonths(fyStart, (i + 1) * monthsPerPeriod), -1);
       const sch = schedule[i];
       const dueYear = (sch.month - 1) >= fyStartParsed.month ? fyStartYear : fyStartYear + 1;
       const dueDate = new Date(dueYear, sch.month - 1, sch.day);
@@ -557,7 +558,7 @@ const DisclosureGenerator: React.FC = () => {
       const gst = parseFloat((exclGst * 0.15).toFixed(2));
       const tierName = invoiceTierId === 'other' ? 'Custom' : (activeTier?.name || docType.toUpperCase());
       await addInvoice({
-        date: new Date().toISOString().split('T')[0],
+        date: localToday(),
         complexId: selectedComplex.id,
         complexName: selectedComplex.name,
         bcNumber: selectedComplex.bcNumber,

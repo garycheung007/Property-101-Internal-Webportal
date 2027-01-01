@@ -19,6 +19,7 @@ import { DEFAULT_ROLE_SEEDS } from '../constants/permissions';
 import { DEFAULT_TEMPLATES, DEFAULT_CONFLICT_REGISTER_TEMPLATE, CHAIRPERSON_TABLE_HTML, COMMITTEE_TABLE_HTML } from '../constants/defaultTemplates';
 import { generateReminders } from '../utils/generateReminders';
 import { diffRecord, applyListChange, applyChanges, stripUndefined } from '../utils/recordChanges';
+import { toLocalISO, addDays } from '../utils/dates';
 
 interface DataContextType {
   complexes: BodyCorporate[];
@@ -340,9 +341,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const removeActionComment = async (commentId: string) =>
     setDoc(doc(db, 'comments', commentId), { isDeleted: true }, { merge: true });
   const snoozeAlert = async (reminderId: string, bcId: string, days: number, reason: string, snoozeUser: User): Promise<void> => {
-    const until = new Date();
-    until.setDate(until.getDate() + days);
-    const snoozedUntil = until.toISOString().split('T')[0];
+    const until = addDays(new Date(), days);
+    const snoozedUntil = toLocalISO(until);
     const snoozeDocId = `snooze_${reminderId.replace(/[^a-zA-Z0-9]/g, '_')}`;
     await setDoc(doc(db, 'snoozed_alerts', snoozeDocId), cleanData({ reminderId, bcId, snoozedUntil, reason, snoozedByUserId: snoozeUser.id, snoozedByUserName: snoozeUser.name, snoozedAt: new Date().toISOString() }));
     await addDoc(collection(db, 'comments'), cleanData({ reminderId, bcId, userId: snoozeUser.id, userName: snoozeUser.name, text: `Snoozed ${days} day${days !== 1 ? 's' : ''} — ${reason} (alert returns ${until.toLocaleDateString('en-NZ')})`, timestamp: new Date().toISOString(), isDeleted: false }));
@@ -422,7 +422,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const initializeDummyData = async () => {
     const batch = writeBatch(db);
     const nextMonth = new Date(); nextMonth.setMonth(nextMonth.getMonth() + 1);
-    const nextMonthStr = nextMonth.toISOString().split('T')[0];
+    const nextMonthStr = toLocalISO(nextMonth);
     const complexId = 'k1';
     batch.set(doc(db, 'complexes', complexId), {
       id: complexId, bcNumber: '100101', name: 'Skyline Apartments',

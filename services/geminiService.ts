@@ -1,6 +1,7 @@
 
 import { GoogleGenAI } from "@google/genai";
 import { BodyCorporate } from "../types";
+import { localToday } from '../utils/dates';
 
 // Initialize Gemini Client
 // Always use const ai = new GoogleGenAI({apiKey: process.env.API_KEY});
@@ -68,7 +69,7 @@ export const analyzeComplianceStatus = async (bc: BodyCorporate): Promise<string
             Analyze the following Body Corporate status and provide a brief executive summary of risks.`;
         
         const contents = `
-            Current Date: ${new Date().toISOString().split('T')[0]}
+            Current Date: ${localToday()}
             
             Data:
             Property: ${bc.name} (${bc.bcNumber})

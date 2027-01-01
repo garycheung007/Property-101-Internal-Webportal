@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 import { TrendingUp, Users, Building, DollarSign, Download, FileSpreadsheet, Filter, Clock, Calendar, Shield } from 'lucide-react';
+import { localToday } from '../utils/dates';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1', '#ec4899'];
 
@@ -168,8 +169,8 @@ const Reports: React.FC = () => {
         ]);
 
         const filename = targetManager 
-            ? `property_list_${targetManager.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.csv`
-            : `full_portfolio_report_${new Date().toISOString().split('T')[0]}.csv`;
+            ? `property_list_${targetManager.replace(/\s+/g, '_')}_${localToday()}.csv`
+            : `full_portfolio_report_${localToday()}.csv`;
 
         generateAndDownloadCSV(headers, rows, filename);
     };
@@ -182,7 +183,7 @@ const Reports: React.FC = () => {
              s.agms.toString(), 
              s.committee.toString()
          ]);
-         generateAndDownloadCSV(headers, rows, `meeting_workload_report_${new Date().toISOString().split('T')[0]}.csv`);
+         generateAndDownloadCSV(headers, rows, `meeting_workload_report_${localToday()}.csv`);
     };
 
     const generateAndDownloadCSV = (headers: string[], rows: string[][], filename: string) => {
