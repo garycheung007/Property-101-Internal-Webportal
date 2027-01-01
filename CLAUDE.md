@@ -26,17 +26,28 @@ Internal staff portal for Property 101 Group (NZ-based Body Corporate and Incorp
 - `contexts/AuthContext.tsx` — Firebase Auth login (signInWithEmailAndPassword)
 - `contexts/DataContext.tsx` — Firestore listeners + CRUD only
 - `contexts/ThemeContext.tsx` — dark/light theme
+- `contexts/DialogContext.tsx` — the portal's own confirm, notice and prompt windows
 - `constants/defaults.ts` — workflow steps, categories, checklist, BWOF message
 - `constants/defaultTemplates.ts` — older HTML default templates, plus the conflict register; the live disclosures and meeting documents use the .docx templates
 - `utils/generateReminders.ts` — reminder generation logic
 - `utils/waterCharges.ts` — how each complex charges water, and the S147 metered charges sentence
 - `utils/portalUpdated.ts` — spots when the portal was updated while a page was open, and the "press F5" message used by Preview and PDF
+- `utils/dates.ts` — calendar dates; never use `toISOString()` for a date, it can give yesterday in New Zealand
+- `utils/schedules.ts` — when AGMs, levies, BWOFs and maintenance plans fall due
+- `utils/insurance.ts` — the yearly insurance renewal steps
+- `utils/jobs.ts` — job order, wording and links for the Dashboard and complex window
+- `utils/dashboardFilter.ts` — whose complexes the Dashboard and menu badge count
+- `utils/meetingDefaults.ts` — fills in a new AGM from the last one
+- `utils/recordChanges.ts` — saves only the fields that changed, so colleagues' edits are kept
+- `utils/missingDetails.ts` — what each complex still needs, shared by Missing Details and the disclosure reminder
+- `utils/complexImport.ts` and `components/ComplexImport.tsx` — spreadsheet import (Admin Panel → Data)
+- `utils/email.ts` and `components/EmailButtons.tsx` — Copy and Open in email buttons
 - `constants/permissions.ts` — permission list and default roles
 - `types.ts` — all TypeScript interfaces (BodyCorporate, Meeting, User, etc.)
 - `services/geminiService.ts` — Gemini AI integration
 
 ## Pages
-Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financial (On-charge Invoices), Reports, MeetingDocsTest (Meeting Docs — .docx Docxtemplater), DisclosureGenerator (Disclosures), MeetingCalendar, ResponseLibrary, NewBusiness, UserGuide, AdminPanel, Login
+Dashboard, ComplexList, MissingDetails (Missing Details), ContractorList, Financials (Portfolio Overview), Financial (On-charge Invoices), Reports, MeetingDocsTest (Meeting Docs — .docx Docxtemplater), DisclosureGenerator (Disclosures), MeetingCalendar, ResponseLibrary, NewBusiness, UserGuide, AdminPanel, Login
 
 `pages/DocumentGenerator.tsx` (old HTML-based NOI letters) still exists but has no menu link or route.
 
@@ -45,7 +56,7 @@ Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financi
 - S147 metered charges: the portal builds the whole sentence (`{{Metered_Charges_Statement}}`), so wording changes go in `utils/waterCharges.ts`, not the Word file.
 - It works out how water is charged from key words in the Water Rate Options (Admin Panel → Compliance): "on-charged", "utility agent", "own meter", "included in". Keep these words when rewording the options.
 - `{{Gst_Text}}` already starts with a space, so put it straight after the amount: `{{Unit_Levy}}{{Gst_Text}}`.
-- S146 shows a "Missing details will print as blanks" reminder but never stops the download; S147 holds the Word download until the metered charges are complete. If the S146 template gains a field from the complex, add it to that reminder (`s146Missing` in `DisclosureGenerator.tsx`).
+- All three disclosures show a missing details reminder, which never stops the download; S147 also holds the Word download until the metered charges are complete. If a template gains a field from the complex, add it to that reminder (`missing` in `DisclosureGenerator.tsx`, with the rule in `MISSING` in `utils/missingDetails.ts`).
 - Dates in documents use full month names (20 November 2026, not 20 Nov).
 - Remove yellow highlighting from merge fields before uploading a template; it shows in the finished document.
 - If a new template needs new portal code, publish the code first, have staff press F5, then upload the template.
@@ -77,5 +88,4 @@ Dashboard, ComplexList, ContractorList, Financials (Portfolio Overview), Financi
 - If "An account with this email already exists" error appears, the Firebase Auth account still exists — go to Firebase console → Authentication → Users and delete it first, then retry.
 
 ## Known Issues / Tech Debt
-- Dashboard: for Incorporated Societies, `getNextDocumentStatus()` still uses fixed 7 and 14 day gaps for NOI dates instead of the Admin Panel meeting date settings (Body Corporates use the settings)
-- Disclosure Preview shows raw `{{#Outstanding_Items}}` codes; the Word download is correct
+- None recorded at present
