@@ -11,6 +11,7 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Contractor, TemplateFileRecord } from '../types';
 import { MeteredAnswer, MeteredInput, buildMeteredStatement, defaultMeteredAnswer, getMeteredProblem, getWaterArrangement, localToday } from '../utils/waterCharges';
+import { isPortalUpdatedError, PORTAL_UPDATED_MESSAGE } from '../utils/portalUpdated';
 
 // Minimal 1×1 transparent GIF used as fallback when no signature is available
 const TRANSPARENT_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -596,7 +597,7 @@ const DisclosureGenerator: React.FC = () => {
       setPreviewHtml(html);
     } catch (e) {
       console.error('Preview error:', e);
-      alert('Preview failed. Ensure the uploaded file is a valid .docx.');
+      alert(isPortalUpdatedError(e) ? PORTAL_UPDATED_MESSAGE : 'Preview failed. Ensure the uploaded file is a valid .docx.');
     }
     setPreviewing(false);
   };

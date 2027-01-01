@@ -11,6 +11,7 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { BodyCorporate, Meeting, TemplateFileRecord } from '../types';
 import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplates';
+import { isPortalUpdatedError, PORTAL_UPDATED_MESSAGE } from '../utils/portalUpdated';
 
 type TemplateKey = 'noiCoverLetter' | 'responseForm' | 'debtCollectionFlowchart' | 'noticeOfDelegation' | 'aigAssociationLiabilityBc' | 'noiCoverLetterIsoc' | 'responseFormIsoc' | 'debtCollectionFlowchartIsoc' | 'declarationFormIsoc' | 'aigAssociationLiabilityIsoc';
 
@@ -267,8 +268,8 @@ const MeetingDocsTest: React.FC = () => {
       html = html.replace(/\{\{[\s\S]*?\}\}/g, m => '{{' + m.slice(2, -2).replace(/<[^>]*>/g, '') + '}}');
       Object.entries(data).forEach(([k, v]) => { html = html.split(`{{${k}}}`).join(v); });
       setPreviewHtml(html);
-    } catch {
-      alert('Preview failed. Ensure the uploaded file is a valid .docx.');
+    } catch (e) {
+      alert(isPortalUpdatedError(e) ? PORTAL_UPDATED_MESSAGE : 'Preview failed. Ensure the uploaded file is a valid .docx.');
     }
     setPreviewing(false);
   };
@@ -367,8 +368,8 @@ const MeetingDocsTest: React.FC = () => {
       win.document.close();
       win.focus();
       setTimeout(() => win.print(), 400);
-    } catch {
-      alert('PDF export failed. Ensure the uploaded file is a valid .docx.');
+    } catch (e) {
+      alert(isPortalUpdatedError(e) ? PORTAL_UPDATED_MESSAGE : 'PDF export failed. Ensure the uploaded file is a valid .docx.');
     }
   };
 
