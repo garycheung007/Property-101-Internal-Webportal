@@ -36,7 +36,7 @@ export const readMoney = (value?: string | number | null): number | null => {
   const v = String(value ?? '').replace(/[$,\s]/g, '');
   return /^-?\d+(\.\d{1,2})?$/.test(v) ? parseFloat(v) : null;
 };
-const isFilled = (value?: string): boolean => !!value?.trim() && !/^(n\/?a|tb[ac]|nil|none|unknown|-+)$/i.test(value.trim());
+export const isFilled = (value?: string): boolean => !!value?.trim() && !/^(n\/?a|tb[ac]|nil|none|unknown|-+)$/i.test(value.trim());
 
 /** The day and month in "31-Mar" or "31 March". The month counts from 0. */
 export const readDayMonth = (value?: string): { day: number; month: number } | null => {
