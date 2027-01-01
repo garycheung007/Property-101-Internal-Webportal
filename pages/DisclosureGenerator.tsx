@@ -55,6 +55,15 @@ function deriveFyDates(startStr: string, endStr: string) {
     };
 }
 
+// True when both dates can be read and the year ends the day before it starts again.
+function isFullFinancialYear(startStr: string, endStr: string): boolean {
+    const start = parseDayMonth(startStr);
+    const end = parseDayMonth(endStr);
+    if (!start || !end) return false;
+    const dayBefore = new Date(2025, start.month, start.day - 1);
+    return dayBefore.getMonth() === end.month && (dayBefore.getDate() === end.day || (end.month === 1 && end.day === 29));
+}
+
 function deriveLtmpNextRenewal(lastRenewalDateStr: string): string {
     if (!lastRenewalDateStr) return '[Date]';
     const d = new Date(lastRenewalDateStr);
@@ -209,6 +218,25 @@ const DisclosureGenerator: React.FC = () => {
   const broker = contractors.find(c => c.name === selectedComplex?.insuranceBroker);
   const manager = managers.find(m => m.name === selectedComplex?.managerName);
   const currentTemplate = docxTemplates[docType];
+  // S146 details that would print as a blank or placeholder. A reminder only: it never stops the download.
+  const s146Missing = docType === 's146' && selectedComplex ? {
+    here: [
+      !unitNumber.trim() && 'Unit',
+      !unitLevy.trim() && 'Annual levy',
+      !ownerName.trim() && 'Owner name',
+      !ownerAddress.trim() && 'Owner address',
+    ].filter((x): x is string => !!x),
+    complex: [
+      !selectedComplex.operatingFundBalance && 'Operating fund balance',
+      !selectedComplex.reserveFundBalance && 'Reserve fund balance',
+      !selectedComplex.ltmpLastRenewalDate && 'Maintenance plan (LTMP) date',
+      !selectedComplex.waterRateDescription && 'Water option',
+      waterArrangement === 'agent' && !meteredInput.agentName && 'Water utility agent',
+      !isFullFinancialYear(selectedComplex.financialYearStart || '1 April', selectedComplex.financialYearEnd || '31 March') && 'Financial year dates (missing or not a full year)',
+      !broker && 'Insurance broker',
+      broker && !broker.notingInstructions?.trim() && `Noting instructions for ${broker.name} (Contractors page)`,
+    ].filter((x): x is string => !!x),
+  } : null;
 
   useEffect(() => {
     const keys = ['s146', 's147', 'cpl'];
@@ -367,7 +395,7 @@ const DisclosureGenerator: React.FC = () => {
       waterRateProvider:    (() => { const a = contractors.find(c => c.id === selectedComplex.waterRateContractorId); return a?.name || ''; })(),
       waterRateProviderPhone: (() => { const a = contractors.find(c => c.id === selectedComplex.waterRateContractorId); return a?.phone ? `Phone Number: ${a.phone}` : ''; })(),
       waterRateProviderEmail: (() => { const a = contractors.find(c => c.id === selectedComplex.waterRateContractorId); return a?.email ? `Email: ${a.email}` : ''; })(),
-      gstText:              selectedComplex.isGstRegistered ? 'inclusive of GST' : '',
+      gstText:              selectedComplex.isGstRegistered ? ' inclusive of GST' : '',
       brokerNoting:         broker?.notingInstructions || '',
       brokerName:           broker?.name || '',
       lawyerName:           lawyerName || '[Lawyer Name]',
@@ -994,6 +1022,14 @@ const DisclosureGenerator: React.FC = () => {
               <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1.5">
                 <AlertTriangle size={12} className="mt-0.5 shrink-0" /> <span><strong>Word download is on hold.</strong> {meteredProblem}</span>
               </p>
+            )}
+
+            {s146Missing && (s146Missing.here.length > 0 || s146Missing.complex.length > 0) && (
+              <div className="rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 p-3 text-xs text-amber-700 dark:text-amber-300 space-y-1.5">
+                <p className="font-bold flex items-start gap-1.5"><AlertTriangle size={12} className="mt-0.5 shrink-0" /> Missing details will print as blanks</p>
+                {s146Missing.here.length > 0 && <p><strong>Fill in above:</strong> {s146Missing.here.join(', ')}</p>}
+                {s146Missing.complex.length > 0 && <p><strong>Update in the portal:</strong> {s146Missing.complex.join(', ')}</p>}
+              </div>
             )}
 
             {/* Action buttons */}
