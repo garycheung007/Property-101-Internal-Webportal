@@ -6,8 +6,7 @@ import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
 import ImageModule from 'docxtemplater-image-module-free';
 import { FileText, Download, Loader2, Eye, X, Mail, Copy, Check, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { db, storage } from '../firebase';
-import { ref, getBytes } from 'firebase/storage';
+import { db } from '../firebase';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { BodyCorporate, Meeting, TemplateFileRecord } from '../types';
@@ -96,27 +95,8 @@ const toArrayBuffer = (base64: string): ArrayBuffer => {
 };
 
 const resolveTemplate = async (tpl: TemplateFileRecord): Promise<ArrayBuffer> => {
-  if (tpl.storagePath) {
-    try {
-      return await getBytes(ref(storage, tpl.storagePath));
-    } catch {
-      // fall through to storageUrl fetch
-    }
-  }
-  if (tpl.storageUrl) {
-    try {
-      const url = new URL(tpl.storageUrl);
-      const match = url.pathname.match(/\/v0\/b\/[^/]+\/o\/(.+)/);
-      if (match) return await getBytes(ref(storage, decodeURIComponent(match[1])));
-    } catch {}
-    try {
-      const res = await fetch(tpl.storageUrl);
-      if (!res.ok) throw new Error('fetch failed');
-      return res.arrayBuffer();
-    } catch {}
-  }
-  if (tpl.data) return toArrayBuffer(tpl.data);
-  throw new Error('No template data available');
+  if (!tpl.data) throw new Error('No template data available');
+  return toArrayBuffer(tpl.data);
 };
 
 const dataUrlToBuffer = (dataUrl: string): ArrayBuffer => {

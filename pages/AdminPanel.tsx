@@ -585,12 +585,13 @@ const AdminPanel: React.FC = () => {
     };
 
     const handleDocxUpload = async (key: string, file: File) => {
+        // Firestore documents are capped at 1 MB and base64 adds a third to the file size
+        if (file.size > 750 * 1024) {
+            showToast(`This template is ${Math.ceil(file.size / 1024)} KB. The limit is 750 KB — try compressing the images in Word, then upload again.`, 'error');
+            return;
+        }
         setUploadingDocx(key);
         try {
-            const storagePath = `templates/${key}/${file.name}`;
-            const storageRef = ref(storage, storagePath);
-            await uploadBytes(storageRef, file);
-            const storageUrl = await getDownloadURL(storageRef);
             const arrayBuffer = await file.arrayBuffer();
             const bytes = new Uint8Array(arrayBuffer);
             const chunks: string[] = [];
@@ -598,7 +599,7 @@ const AdminPanel: React.FC = () => {
                 chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
             }
             const data = btoa(chunks.join(''));
-            const record: TemplateFileRecord = { name: file.name, storageUrl, storagePath, uploadedAt: new Date().toISOString(), data };
+            const record: TemplateFileRecord = { name: file.name, uploadedAt: new Date().toISOString(), data };
             await setDoc(doc(db, 'templates_v2', key), record);
             setDocxTemplates(prev => ({ ...prev, [key]: record }));
             showToast('Template uploaded.', 'success');

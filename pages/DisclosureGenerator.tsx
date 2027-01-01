@@ -6,8 +6,7 @@ import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
 import ImageModule from 'docxtemplater-image-module-free';
 import { FileSignature, Download, Loader2, FileText, Edit3, Eye, AlertTriangle, DollarSign, CheckCircle2 } from 'lucide-react';
-import { db, storage } from '../firebase';
-import { ref, getBytes } from 'firebase/storage';
+import { db } from '../firebase';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Contractor, TemplateFileRecord } from '../types';
@@ -70,31 +69,7 @@ const toArrayBuffer = (base64: string): ArrayBuffer => {
     return bytes.buffer;
 };
 
-// NOTE: if a template is re-uploaded via Admin Panel, the Firestore `data` field
-// (populated here as a geo-restriction fallback) will not auto-update — it must be
-// refreshed manually so the fallback doesn't serve a stale template.
 const resolveTemplate = async (tpl: TemplateFileRecord): Promise<ArrayBuffer> => {
-    if (tpl.storagePath) {
-        try {
-            return await getBytes(ref(storage, tpl.storagePath));
-        } catch {
-            // fall through to storageUrl / data fallbacks
-        }
-    }
-    if (tpl.storageUrl) {
-        try {
-            const url = new URL(tpl.storageUrl);
-            const match = url.pathname.match(/\/v0\/b\/[^/]+\/o\/(.+)/);
-            if (match) return await getBytes(ref(storage, decodeURIComponent(match[1])));
-        } catch {}
-        try {
-            const res = await fetch(tpl.storageUrl);
-            if (!res.ok) throw new Error(`Template fetch failed: ${res.status}`);
-            return res.arrayBuffer();
-        } catch {
-            // fall through to data fallback
-        }
-    }
     if (!tpl.data) throw new Error('No template data available');
     return toArrayBuffer(tpl.data);
 };
