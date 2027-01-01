@@ -401,7 +401,7 @@ const DisclosureGenerator: React.FC = () => {
         return selectedComplex.levyDueDates || '[Due Dates]';
       })(),
       instalmentAmount:     formatNZD(instalmentAmount, '[Instalment Amount]'),
-      levyOutstanding:      outstandingTotal > 0 ? `$${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '[Outstanding Amount]',
+      levyOutstanding:      `$${outstandingTotal.toLocaleString('en-NZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       legalProceedings:     legalProceedings ? 'has been' : 'has not been',
       ruleChangeAfterS146:  ruleChangeAfterS146 ? 'have' : 'have not',
       meteredCharges:       isBcOnCharged ? 'are' : 'are not',

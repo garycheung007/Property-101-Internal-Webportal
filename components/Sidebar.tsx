@@ -129,8 +129,8 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
           <NavLink to="/new-business" icon={<TrendingUp size={20} />}    label="New Business" />
           <NavLink to="/calendar"   icon={<Calendar size={20} />}        label="Meeting Calendar" />
           <NavLink to="/reports"    icon={<BarChart3 size={20} />}       label="Reports" />
-          <NavLink to="/document-preparation" icon={<FileText size={20} />} label="Document Preparation" />
-          <NavLink to="/disclosure" icon={<FileSignature size={20} />}   label="Disclosure & CPL" />
+          <NavLink to="/document-preparation" icon={<FileText size={20} />} label="Meeting Docs" />
+          <NavLink to="/disclosure" icon={<FileSignature size={20} />}   label="Disclosures" />
           <NavLink to="/contractors" icon={<HardHat size={20} />}        label="Contractors" />
           <NavLink to="/response-library" icon={<MessageSquare size={20} />} label="Response Library" />
           <NavLink to="/financial"  icon={<Receipt size={20} />}         label="Financial" />

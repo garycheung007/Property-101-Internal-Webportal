@@ -498,7 +498,7 @@ const MeetingDocsTest: React.FC = () => {
           <div>
             <h1 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <FileText className="text-pink-600" size={24} />
-              Document Preparation
+              Meeting Docs
             </h1>
             <p className="text-slate-500 text-sm mt-1">Select a property and generate merged Word documents.</p>
           </div>
