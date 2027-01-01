@@ -12,7 +12,7 @@ import { localToday, parseDate, toLocalISO } from '../utils/dates';
 import { getInsuranceJob } from '../utils/insurance';
 import { getAgmCycle } from '../utils/schedules';
 import { getWaterArrangement } from '../utils/waterCharges';
-import { DETAILS, DetailId, Draft, detailLabel, draftChanges, draftProblem, getMissingDetails, hasPastLevyDates, isTouched, longDate, startDraft } from '../utils/missingDetails';
+import { DETAILS, DetailId, Draft, detailLabel, draftChanges, draftProblem, getMissingDetails, hasPastLevyDates, isTouched, levyYearKnown, longDate, startDraft, withTypedYear } from '../utils/missingDetails';
 
 const PAGE_SIZE = 20;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -92,7 +92,10 @@ const DetailFields: React.FC<{ bc: BodyCorporate; id: DetailId; draft: Draft; se
       );
     }
     case 'levies': {
+      if (!levyYearKnown(withTypedYear(bc, draft))) return <p className={NOTE}>The financial year end is needed first, so the dates go in the right year.</p>;
       const dates = draft.levyDates;
+      const started = parseDate(bc.managementStartDate);
+      const beforeUs = !!started && dates.some(d => { const due = parseDate(d); return !!due && due < started; });
       const first = parseDate(dates[0]);
       const setCount = (count: string) => set({ levyCount: count, levyDates: Array.from({ length: parseInt(count) || 0 }, (_, i) => dates[i] || '') });
       const fillMonthly = () => first && set({ levyDates: dates.map((_, i) => {
@@ -118,6 +121,7 @@ const DetailFields: React.FC<{ bc: BodyCorporate; id: DetailId; draft: Draft; se
                   <input type="radio" name={`past-${bc.id}`} className="accent-pink-600" checked={draft.levyPast === value} onChange={() => set({ levyPast: value })} /> {label}
                 </label>
               ))}
+              {draft.levyPast === 'chase' && beforeUs && <p className={NOTE}>Levies due before we started managing ({longDate(started!)}) are not shown.</p>}
             </fieldset>
           )}
           {!(bc.levyDueDateSchedule || []).length && bc.levyDueDates && <p className={NOTE}>Saved now as text: {bc.levyDueDates}</p>}
@@ -201,7 +205,7 @@ const ComplexRow: React.FC<{
         <span className={NOTE}>{bc.bcNumber}{bc.managerName ? ` · ${bc.managerName}` : ''}</span>
       </div>
       {details.length > 0 && (
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-5 mt-4">
+        <fieldset disabled={saving} className="grid sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-5 mt-4">
           {details.map(id => {
             const problem = problems.find(([p]) => p === id)?.[1];
             return (
@@ -212,12 +216,12 @@ const ComplexRow: React.FC<{
               </div>
             );
           })}
-        </div>
+        </fieldset>
       )}
       {locked.length > 0 && <p className={`${NOTE} flex items-start gap-1.5 mt-4`}><Lock size={13} className="mt-0.5 flex-shrink-0" /> <span>Ask an admin to enter: {locked.map(detailLabel).join(', ')}</span></p>}
       {typing && (
         <div className="flex items-center justify-end gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-          <button type="button" onClick={() => setEdits({})} className="px-4 py-2 text-sm font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Clear</button>
+          <button type="button" disabled={saving} onClick={() => setEdits({})} className="px-4 py-2 text-sm font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Clear</button>
           <button type="submit" disabled={problems.length > 0 || saving} className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold rounded-lg bg-pink-600 text-white hover:bg-pink-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"><Save size={15} /> {saving ? 'Saving…' : 'Save'}</button>
         </div>
       )}
@@ -233,6 +237,7 @@ const MissingDetails: React.FC = () => {
   const [only, setOnly] = useState<DetailId | 'all'>('all');
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [discards, setDiscards] = useState(0); // a new number gives every complex fresh boxes
   const { openAgmHeld, agmHeldModal } = useAgmHeld();
   const canEdit = (id: DetailId) => hasPermission(DETAILS.find(d => d.id === id)!.permission);
 
@@ -271,7 +276,12 @@ const MissingDetails: React.FC = () => {
     })
     .sort((a, b) => Number(!a.details.length) - Number(!b.details.length));
 
-  const change = async (apply: () => void) => { if (await okToDrop()) { apply(); setShown(PAGE_SIZE); } };
+  const change = async (apply: () => void) => {
+    if (!await okToDrop()) return;
+    if (typing.current.size) setDiscards(n => n + 1);
+    apply();
+    setShown(PAGE_SIZE);
+  };
 
   const download = () => {
     const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
@@ -291,7 +301,7 @@ const MissingDetails: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Missing Details</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Fill in what the documents and reminders need. Only blank or out of date details are shown.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Fill in what the documents and reminders need. Only details that are blank, unreadable or expired are shown.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <select aria-label="Manager" className={`${BOX} !w-auto`} value={manager} onChange={e => { const value = e.target.value; void change(() => setManager(value)); }}>
@@ -322,7 +332,7 @@ const MissingDetails: React.FC = () => {
           <div className="space-y-3">
             {/* A complex with something typed always stays on screen, so a search never loses it. */}
             {visible.filter((r, i) => i < shown || typing.current.has(r.bc.id)).map(r => (
-              <ComplexRow key={r.bc.id} bc={r.bc} details={r.details} locked={r.locked} onTyping={onTyping}
+              <ComplexRow key={`${r.bc.id}-${discards}`} bc={r.bc} details={r.details} locked={r.locked} onTyping={onTyping}
                 onAgmHeld={bc => { const alert = getAgmCycle(bc)?.alert; if (alert) openAgmHeld(bc.id, toLocalISO(alert.yearEnd)); }} />
             ))}
           </div>

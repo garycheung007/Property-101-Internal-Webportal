@@ -122,11 +122,14 @@ export const startDraft = (bc: BodyCorporate): Draft => {
   const savedEnd = (bc.financialYearEnd || '').trim().toLowerCase(); // some records hold only a month, such as "Aug"
   const month = savedEnd.length >= 3 ? MONTHS.findIndex(m => m.toLowerCase().startsWith(savedEnd)) : -1;
   const count = MISSING.instalments(bc) ? 0 : parseInt(bc.levyInstalments!);
+  // Dates already saved for this year are shown, so they are never replaced unseen.
+  const year = getFinancialYearLevies(bc);
+  const savedLevies = year.fromOtherYear || !isFullFinancialYear(bc.financialYearStart, bc.financialYearEnd) ? [] : year.levies.map(l => toLocalISO(l.dueDate));
   return {
     insurance: '',
     yearDay: '', yearMonth: month >= 0 ? String(month) : '',
     water: bc.waterRateDescription || '', waterAgent: '',
-    levyCount: count ? String(count) : '', levyDates: Array(count).fill(''), levyPast: '',
+    levyCount: count ? String(count) : '', levyDates: savedLevies.length ? savedLevies : Array(count).fill(''), levyPast: '',
     operating: MISSING.operating(bc) ? '' : bc.operatingFundBalance!, reserve: MISSING.reserve(bc) ? '' : bc.reserveFundBalance!, asAt: bc.fundBalancesAsAt || '',
     ltmp: '', broker: '', underwriter: '',
     bankName: MISSING.bankName(bc) ? '' : bc.bcAccountName!, bankNumber: MISSING.bankNumber(bc) ? '' : bc.bcAccountNumber!, budget: '',
@@ -137,6 +140,11 @@ export const isTouched = (bc: BodyCorporate, id: DetailId, draft: Draft): boolea
   const start = startDraft(bc);
   return FIELDS[id].some(k => JSON.stringify(start[k]) !== JSON.stringify(draft[k]));
 };
+
+/** The complex with the year end typed beside it, because levy dates depend on the year. */
+export const withTypedYear = (bc: BodyCorporate, draft: Draft): BodyCorporate =>
+  !isTouched(bc, 'yearEnd', draft) || draftProblem(bc, 'yearEnd', draft) ? bc : { ...bc, ...draftChanges(bc, 'yearEnd', draft, '').changes };
+export const levyYearKnown = (bc: BodyCorporate): boolean => isFullFinancialYear(bc.financialYearStart, bc.financialYearEnd);
 
 const financialYear = (bc: BodyCorporate, now: Date): { start: Date; end: Date } => {
   const startIn = (y: number) => parseFyeDate(bc.financialYearStart, y) || new Date(y, 3, 1);
@@ -163,11 +171,13 @@ export const draftProblem = (bc: BodyCorporate, id: DetailId, draft: Draft, now 
       if (!draft.water) return 'Choose how water is charged.';
       return getWaterArrangement(draft.water) === 'agent' && !draft.waterAgent ? 'Choose the utility agent.' : '';
     case 'levies': {
+      const typed = withTypedYear(bc, draft);
+      if (!levyYearKnown(typed)) return 'The financial year end is needed first.';
       if (!draft.levyCount) return 'Choose how many instalments there are each year.';
       const dates = draft.levyDates.map(d => parseDate(d));
       if (dates.some(d => !d)) return 'Enter every due date.';
       if (new Set(draft.levyDates).size !== dates.length) return 'Two of the due dates are the same.';
-      const { start, end } = financialYear(bc, now);
+      const { start, end } = financialYear(typed, now);
       if (dates.some(d => d! < start || d! > end)) return `Enter the dates for this financial year, ${longDate(start)} to ${longDate(end)}.`;
       return hasPastLevyDates(draft, now) && !draft.levyPast ? 'Say whether the levies already due need following up.' : '';
     }
@@ -218,24 +228,30 @@ export const draftChanges = (bc: BodyCorporate, id: DetailId, draft: Draft, user
       const dates = draft.levyDates.map(d => parseDate(d)!).sort((a, b) => a.getTime() - b.getTime());
       const added = dates.map(d => ({ month: d.getMonth() + 1, day: d.getDate(), year: d.getFullYear() }));
       const today = localToday();
-      const nothingToChase = draft.levyPast === 'done' && hasPastLevyDates(draft, now);
-      // Dates kept for another year stay; dates already saved for this year are replaced.
-      const kept = getFinancialYearLevies(bc, now).fromOtherYear ? bc.levyDueDateSchedule || [] : [];
+      const hasPast = hasPastLevyDates(draft, now), nothingToChase = hasPast && draft.levyPast === 'done';
+      // Only this year's dates are replaced. Dates saved for other years stay.
+      const { start, end } = financialYear(withTypedYear(bc, draft), now);
+      const kept = (bc.levyDueDateSchedule || []).filter(e => {
+        const due = e.year ? new Date(e.year, e.month - 1, Math.min(e.day, new Date(e.year, e.month, 0).getDate())) : null;
+        return !!due && (due < start || due > end);
+      });
       const statuses = [...(bc.levyInstalmentStatuses || [])];
-      const settle = (dueDate: string, note: string) => {
-        if (!statuses.some(s => s.dueDate === dueDate)) statuses.push({ dueDate, status: 'resolved', lastUpdated: today, updatedBy: userName, note });
+      const mark = (dueDate: string, status: 'resolved' | 'new', note: string) => {
+        if (!statuses.some(s => s.dueDate === dueDate)) statuses.push({ dueDate, status, lastUpdated: today, updatedBy: userName, note });
       };
-      if (nothingToChase) {
+      if (hasPast) {
         // Older levies settled by one date would count as unpaid once any levy has its own status.
-        if (!statuses.length) getLevyInstalments(bc, now).filter(l => l.dueDate < startOfDay(now) && !isLevyOutstanding(bc, l)).forEach(l => settle(l.dueDateStr, 'Dealt with earlier'));
-        dates.filter(d => d < startOfDay(now)).forEach(d => settle(toLocalISO(d), 'Nothing to follow up when the dates were entered'));
+        if (!statuses.length) getLevyInstalments(bc, now).filter(l => l.dueDate < startOfDay(now) && !isLevyOutstanding(bc, l)).forEach(l => mark(l.dueDateStr, 'resolved', 'Dealt with earlier'));
+        dates.filter(d => d < startOfDay(now)).forEach(d => nothingToChase
+          ? mark(toLocalISO(d), 'resolved', 'Nothing to follow up when the dates were entered')
+          : mark(toLocalISO(d), 'new', 'To follow up'));
       }
       return {
         changes: {
           levyInstalments: String(dates.length),
           levyDueDateSchedule: [...kept, ...added],
           levyDueDates: dates.map(d => `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`).join(', '),
-          ...(nothingToChase ? { levyInstalmentStatuses: statuses } : {}),
+          ...(hasPast ? { levyInstalmentStatuses: statuses } : {}),
         },
         log: `Levy due dates set to ${dates.map(longDate).join(', ')}.${nothingToChase ? ' Levies already due need no follow up.' : ''}`,
       };
