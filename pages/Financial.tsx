@@ -4,7 +4,8 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Navigate } from 'react-router-dom';
 import { Receipt, Clock, CheckCircle2, Loader2, Plus, AlertTriangle, X, Trash2, Edit2, RotateCcw, ChevronDown, ChevronRight, Calendar, FileText, ThumbsUp, ThumbsDown, Play, CheckSquare, AlertCircle } from 'lucide-react';
-import { localToday, addDays, daysBetween, parseFyeDate } from '../utils/dates';
+import { localToday, addDays } from '../utils/dates';
+import { getAgmCycle } from '../utils/schedules';
 
 const Financial: React.FC = () => {
     const { user, hasPermission } = useAuth();
@@ -105,19 +106,11 @@ const Financial: React.FC = () => {
     const fyeRows = complexes
         .filter(c => !c.isArchived && c.financialYearEnd)
         .map(bc => {
-            const fyeThisYear = parseFyeDate(bc.financialYearEnd, today.getFullYear());
-            if (!fyeThisYear) return null;
-            const daysFromThisYearFye = daysBetween(today, fyeThisYear);
-            const upcomingFYE = daysFromThisYearFye < -90
-                ? parseFyeDate(bc.financialYearEnd, today.getFullYear() + 1)!
-                : fyeThisYear;
-            const lastFYE = new Date(upcomingFYE);
-            lastFYE.setFullYear(lastFYE.getFullYear() - 1);
+            const cycle = getAgmCycle(bc, today);
+            if (!cycle) return null;
+            const { yearEnd: upcomingFYE, daysUntilYearEnd: daysUntilFYE, agmDate } = cycle;
             const fyeYear = upcomingFYE.getFullYear();
-            const daysUntilFYE = daysBetween(today, upcomingFYE);
-            const agmMeetings = (bc.meetings || []).filter(m => m.type === 'AGM' && new Date(m.date) >= lastFYE);
-            const hasAgm = agmMeetings.length > 0;
-            const agmDate = agmMeetings.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0]?.date;
+            const hasAgm = !!agmDate;
             const isCycleDataCurrent = bc.agmCycleYear === fyeYear;
             return { bc, upcomingFYE, fyeYear, daysUntilFYE, hasAgm, agmDate, isCycleDataCurrent };
         })

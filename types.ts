@@ -447,6 +447,7 @@ export enum ReminderType {
 
 export interface Reminder {
   id: string;
+  legacyId?: string; // the id used before 2027, so existing notes and snoozes still match
   bcId: string;
   bcName: string;
   type: ReminderType;

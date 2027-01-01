@@ -20,7 +20,7 @@ import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS, DEFAULT_POST_
 import FieldHint from '../components/FieldHint';
 import { useToast } from '../contexts/ToastContext';
 import { sameValue, mergeRemote, mergeMeetings } from '../utils/recordChanges';
-import { generateReminders } from '../utils/generateReminders';
+import { getLevyInstalments, getRenewalState, isLevyOutstanding } from '../utils/schedules';
 import { parseDate, toLocalISO, localToday, addDays, daysBetween } from '../utils/dates';
 
 /**
@@ -713,11 +713,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         if (!parsed) return null;
         return daysBetween(new Date(), parsed);
     })();
+    const bwofState = getRenewalState(parseDate(form.bwofExpiry));
     const upcomingMeetingsCount = (form.meetings || []).filter(m => !isMeetingPassed(m.date)).length;
     const nextMeeting = [...(form.meetings || [])]
         .filter(m => !isMeetingPassed(m.date))
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0];
-    const alertCount = generateReminders([complex], systemSettings.insuranceSettings).length;
+    const alertCount = reminders.filter(r => r.bcId === complex.id).length;
     // The last AGM date fills itself in from the meetings, so on its own it is not an unsaved edit.
     const autoAgmDate = !!calculatedAgmDate && form.previousAgmDate === calculatedAgmDate;
     const isDirty = !sameValue(autoAgmDate ? { ...form, previousAgmDate: baseline.previousAgmDate } : form, baseline) || isMeetingDirty();
@@ -892,7 +893,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         const oldExpiry = form.bwofExpiry;
         const newExpiry = bwofRenewalPrompt.pendingDate;
         pendingLogs.current.push({ id: `bwof-${Date.now()}`, text: `BWOF Renewal Confirmed. Statutory expiry advanced from ${oldExpiry || 'N/A'} to ${newExpiry}.` });
-        setForm(f => ({ ...f, bwofExpiry: newExpiry }));
+        setForm(f => ({ ...f, hasBwof: true, bwofExpiry: newExpiry }));
         setBwofRenewalPrompt({ show: false, pendingDate: '' });
     };
 
@@ -1055,10 +1056,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                         {insuranceExpired ? <ShieldAlert size={11} /> : <ShieldCheck size={11} />}
                         {insuranceExpired ? `Insurance expired ${formatDateNZ(form.insuranceExpiry)}` : `Insurance valid to ${formatDateNZ(form.insuranceExpiry)}`}
                     </button>
-                    {form.hasBwof && (
-                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${isInsuranceValid(form.bwofExpiry) ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/30' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40'}`}>
+                    {(form.hasBwof || form.bwofExpiry) && (
+                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${bwofState === 'expired' ? 'bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/30' : bwofState === 'ok' ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/30' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40'}`}>
                             <ShieldCheck size={11} />
-                            BWOF {isInsuranceValid(form.bwofExpiry) ? `valid to ${formatDateNZ(form.bwofExpiry)}` : `expired ${formatDateNZ(form.bwofExpiry)}`}
+                            BWOF {{ ok: 'valid to', due: 'due', expired: 'expired', none: '' }[bwofState]} {bwofState === 'none' ? 'date not recorded' : formatDateNZ(form.bwofExpiry)}
                         </div>
                     )}
                     {nextMeeting && (
@@ -1145,15 +1146,15 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     </p>
                                 </button>
                                 {/* BWOF card */}
-                                <div className={`flex flex-col items-start gap-1 p-4 rounded-2xl border ${form.bwofExpiry ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/40' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'}`}>
-                                    <div className={`flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest ${form.bwofExpiry ? 'text-emerald-600' : 'text-slate-400'}`}>
+                                <div className={`flex flex-col items-start gap-1 p-4 rounded-2xl border ${bwofState === 'expired' ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40' : bwofState === 'due' ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40' : form.bwofExpiry ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/40' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'}`}>
+                                    <div className={`flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest ${bwofState === 'expired' ? 'text-red-600 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-600' : 'text-slate-400'}`}>
                                         <ClipboardCheck size={11} /> BWOF
                                     </div>
-                                    <p className={`text-xs font-bold leading-tight ${form.bwofExpiry ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>
-                                        {form.bwofExpiry ? formatDateNZ(form.bwofExpiry) : 'Not applicable'}
+                                    <p className={`text-xs font-bold leading-tight ${bwofState === 'expired' ? 'text-red-700 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                                        {form.bwofExpiry ? formatDateNZ(form.bwofExpiry) : form.hasBwof ? 'Not recorded' : 'Not applicable'}
                                     </p>
-                                    <p className={`text-[9px] leading-tight ${form.bwofExpiry ? 'text-emerald-500' : 'text-slate-400'}`}>
-                                        {form.bwofExpiry ? 'On file' : '—'}
+                                    <p className={`text-[9px] leading-tight ${bwofState === 'expired' ? 'text-red-600 dark:text-red-400' : bwofState === 'due' ? 'text-amber-700 dark:text-amber-400' : form.bwofExpiry ? 'text-emerald-500' : 'text-slate-400'}`}>
+                                        {{ ok: 'Current', due: 'Due soon', expired: 'Expired', none: '—' }[bwofState]}
                                     </p>
                                 </div>
                                 {/* Last AGM card */}
@@ -1194,21 +1195,12 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     const schedule = form.levyDueDateSchedule || [];
                                     if (!schedule.length) return null;
                                     const todayDC = new Date(); todayDC.setHours(0,0,0,0);
-                                    const overdueInstalments = schedule.filter(entry => {
-                                        const yr = entry.year ?? todayDC.getFullYear();
-                                        const dueDateStr = `${yr}-${String(entry.month).padStart(2,'0')}-${String(entry.day).padStart(2,'0')}`;
-                                        const resolved = (form.levyInstalmentStatuses || []).find(s => s.dueDate === dueDateStr)?.status === 'resolved';
-                                        if (resolved) return false;
-                                        const due = new Date(yr, entry.month - 1, entry.day);
-                                        return due < todayDC;
-                                    });
+                                    const overdueInstalments = getLevyInstalments(form).filter(l => l.dueDate < todayDC && isLevyOutstanding(form, l));
                                     const overdueCount = overdueInstalments.length;
                                     // Worst escalation stage across overdue instalments
                                     let worstDays = 0;
-                                    overdueInstalments.forEach(entry => {
-                                        const yr = entry.year ?? todayDC.getFullYear();
-                                        const due = new Date(yr, entry.month - 1, entry.day);
-                                        const days = daysBetween(due, todayDC);
+                                    overdueInstalments.forEach(l => {
+                                        const days = daysBetween(l.dueDate, todayDC);
                                         if (days > worstDays) worstDays = days;
                                     });
                                     const stage = worstDays > 60 ? { label: 'Legal', cls: 'text-red-600 dark:text-red-400' }
@@ -1753,13 +1745,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {(form.levyDueDateSchedule || []).map((entry, idx) => {
-                                                const yr = entry.year ?? new Date().getFullYear();
-                                                const dueDateStr = `${yr}-${String(entry.month).padStart(2,'0')}-${String(entry.day).padStart(2,'0')}`;
-                                                const dueDate = new Date(yr, entry.month - 1, entry.day);
-                                                const todayDate = new Date(); todayDate.setHours(0,0,0,0);
-                                                const daysOverdue = daysBetween(dueDate, todayDate);
-                                                const instStatus = (form.levyInstalmentStatuses || []).find(s => s.dueDate === dueDateStr);
+                                            {getLevyInstalments(form).map(({ index: idx, dueDate, dueDateStr, status: instStatus }) => {
+                                                const daysOverdue = daysBetween(dueDate, new Date());
                                                 const statusCfg: Record<string, { label: string; cls: string }> = {
                                                     new: { label: 'New', cls: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' },
                                                     contacted: { label: 'Contacted', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400' },
@@ -1769,7 +1756,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 };
                                                 const sc = instStatus ? (statusCfg[instStatus.status] || statusCfg.new) : null;
                                                 return (
-                                                    <tr key={dueDateStr} className="border-b dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                                                    <tr key={`${idx}-${dueDateStr}`} className="border-b dark:border-slate-800 last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800/40">
                                                         <td className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-200">#{idx + 1}</td>
                                                         <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">{dueDate.toLocaleDateString('en-NZ')}</td>
                                                         <td className="px-4 py-2.5">
@@ -2990,6 +2977,24 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 )}
                             </h3>
                             <div className="space-y-4">
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Has BWOF</label>
+                                    {complianceEditing ? (
+                                        <>
+                                            <div className="flex gap-2">
+                                                {([['Yes', true], ['No', false]] as const).map(([label, value]) => (
+                                                    <button key={label} type="button"
+                                                        disabled={!value && !!form.bwofExpiry}
+                                                        onClick={() => setForm(f => ({ ...f, hasBwof: value }))}
+                                                        className={`px-4 py-2 rounded-xl text-sm font-bold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${form.hasBwof === value ? 'bg-pink-600 border-pink-600 text-white' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>{label}</button>
+                                                ))}
+                                            </div>
+                                            {form.bwofExpiry && <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">To choose No, first remove the expiry date (admin only).</p>}
+                                        </>
+                                    ) : (
+                                        <p className="text-sm font-medium text-slate-700 dark:text-slate-200 px-1 py-1">{form.bwofExpiry || form.hasBwof ? 'Yes' : form.hasBwof === false ? 'No' : 'Not recorded'}</p>
+                                    )}
+                                </div>
                                 <div>
                                     <div className="flex items-center justify-between mb-1">
                                         <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest">BWOF Expiry Date</label>

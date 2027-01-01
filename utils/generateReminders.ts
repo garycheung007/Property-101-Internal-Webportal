@@ -1,6 +1,7 @@
 import { BodyCorporate, Reminder, ReminderType, InsuranceSettings, MeetingChecklistItem, MeetingDateSettings, SystemSettings } from '../types';
 import { DEFAULT_INSURANCE_SETTINGS, DEFAULT_WORKFLOW, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
 import { parseDate, toLocalISO, addDays, daysBetween, parseFyeDate } from './dates';
+import { getAgmCycle, getLevyInstalments, getLtmpDue, getRenewalState, isLevyOutstanding, levyReminderDate } from './schedules';
 
 const subtractWorkingDays = (date: Date, n: number): Date => {
   const result = new Date(date);
@@ -16,7 +17,7 @@ type StageTemplates = { NOI: MeetingChecklistItem[]; NOM: MeetingChecklistItem[]
 type ChecklistTemplates = { bc: StageTemplates; rs: StageTemplates; };
 type MeetingDateConfig = { bc: MeetingDateSettings; rs: MeetingDateSettings; };
 
-export function generateReminders(complexes: BodyCorporate[], settings: InsuranceSettings = DEFAULT_INSURANCE_SETTINGS, checklistTemplates?: ChecklistTemplates, meetingDateConfig?: MeetingDateConfig, systemSettings?: SystemSettings): Reminder[] {
+export function generateReminders(complexes: BodyCorporate[], settings: InsuranceSettings = DEFAULT_INSURANCE_SETTINGS, checklistTemplates?: ChecklistTemplates, meetingDateConfig?: MeetingDateConfig, systemSettings?: SystemSettings, meetingsLoaded = true): Reminder[] {
   const reminders: Reminder[] = [];
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const workflowSteps = settings.workflowSteps || DEFAULT_WORKFLOW;
@@ -34,8 +35,6 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
       const insDate = parseDate(bc.insuranceExpiry);
       if (insDate) { const diffDays = daysBetween(today, insDate);
 
-      const hasCompletedAnyStep = workflowSteps.some(s => s.id && progress[s.id]?.completed);
-
       const lastPriorStep = workflowSteps
         .filter(s => s.type === 'prior' && s.id && !(s.isBcOnly && bc.type !== 'Body Corporate'))
         .sort((a, b) => a.offsetDays - b.offsetDays)[0];
@@ -43,9 +42,8 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
 
       const insDueDateStr = toLocalISO(insDate);
       if (diffDays < 0) {
-        if (!hasCompletedAnyStep) {
-          reminders.push({ id: `ins-exp-${bc.id}`, bcId: bc.id, bcName: bc.name, type: ReminderType.INSURANCE, dueDate: insDueDateStr, message: `EXPIRED: Insurance on ${bc.insuranceExpiry}`, severity: 'high' });
-        }
+        // Stays until the new expiry date is entered, even when some steps are ticked.
+        reminders.push({ id: `ins-exp-${bc.id}`, bcId: bc.id, bcName: bc.name, type: ReminderType.INSURANCE, dueDate: insDueDateStr, message: `EXPIRED: Insurance on ${bc.insuranceExpiry}`, severity: 'high' });
       } else if (diffDays <= 90) {
         if (!lastPriorStepDone) {
           reminders.push({ id: `ins-${bc.id}`, bcId: bc.id, bcName: bc.name, type: diffDays < 30 ? ReminderType.INSURANCE : ReminderType.UPCOMING_ACTION, dueDate: insDueDateStr, message: `Insurance due in ${diffDays} days.`, severity: diffDays < 30 ? 'high' : 'medium' });
@@ -194,34 +192,38 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
     });
   });
 
+  // BWOF and long term maintenance plan renewals
+  complexes.filter(c => !c.isArchived).forEach(bc => {
+    const addRenewal = (id: string, label: string, due: Date | null, type: ReminderType, expiredWord: string) => {
+      const state = getRenewalState(due, today);
+      if (!due || state === 'none' || state === 'ok') return;
+      const dateStr = due.toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
+      const days = daysBetween(today, due);
+      reminders.push({
+        id, bcId: bc.id, bcName: bc.name,
+        type: state === 'expired' ? type : ReminderType.UPCOMING_ACTION,
+        dueDate: toLocalISO(due),
+        message: state === 'expired' ? `${label}: ${expiredWord} ${dateStr}` : `${label}: Due ${dateStr} (${days === 0 ? 'today' : `in ${days} day${days !== 1 ? 's' : ''}`})`,
+        severity: state === 'expired' ? 'high' : 'medium',
+      });
+    };
+    addRenewal(`bwof-${bc.id}`, 'BWOF', parseDate(bc.bwofExpiry), ReminderType.BWOF, 'Expired on');
+    addRenewal(`ltmp-${bc.id}`, 'LTMP REVIEW', getLtmpDue(bc), ReminderType.LTMP, 'Was due');
+  });
+
   // Levy debt collection reminders
   complexes.filter(c => !c.isArchived).forEach(bc => {
-    if (!bc.levyDueDateSchedule || bc.levyDueDateSchedule.length === 0) return;
-    const lagDays = bc.debtCollectionReminderDays ?? 7;
-
-    bc.levyDueDateSchedule.forEach((entry, idx) => {
-      const dueDate = new Date(entry.year ?? today.getFullYear(), entry.month - 1, entry.day);
-      const reminderDate = new Date(dueDate);
-      reminderDate.setDate(reminderDate.getDate() + lagDays);
-
-      if (today < reminderDate) return;
-
-      const dueDateStr = `${entry.year ?? today.getFullYear()}-${String(entry.month).padStart(2, '0')}-${String(entry.day).padStart(2, '0')}`;
-      const instalmentStatus = bc.levyInstalmentStatuses?.find(s => s.dueDate === dueDateStr);
-      if (instalmentStatus?.status === 'resolved') return;
-      // Backward compat: if no per-instalment data, fall back to single lastDebtCollectionDate
-      if (!bc.levyInstalmentStatuses?.length) {
-        const lastDone = parseDate(bc.lastDebtCollectionDate);
-        if (lastDone && lastDone >= dueDate) return;
-      }
-
+    getLevyInstalments(bc, today).forEach(instalment => {
+      const { entry, index, dueDate, dueDateStr } = instalment;
+      if (today < levyReminderDate(bc, instalment) || !isLevyOutstanding(bc, instalment)) return;
       reminders.push({
-        id: `levy-${bc.id}-${entry.month}-${entry.day}`,
+        id: `levy-${bc.id}-${dueDateStr}`,
+        legacyId: `levy-${bc.id}-${entry.month}-${entry.day}`,
         bcId: bc.id,
         bcName: bc.name,
         type: ReminderType.LEVY,
         dueDate: dueDateStr,
-        message: `DEBT COLLECTION: Levy instalment ${idx + 1} was due ${dueDate.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}`,
+        message: `DEBT COLLECTION: Levy instalment ${index + 1} was due ${dueDate.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}`,
         severity: 'medium',
       });
     });
@@ -231,77 +233,60 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
   const defaultLeadWeeks = systemSettings?.financialStatementLeadTimeWeeks ?? 3;
 
   complexes.filter(c => !c.isArchived).forEach(bc => {
-    if (!bc.financialYearEnd) return;
+    const cycle = getAgmCycle(bc, today);
+    if (!cycle) {
+      reminders.push({
+        id: `fye-missing-${bc.id}`,
+        bcId: bc.id,
+        bcName: bc.name,
+        type: ReminderType.UPCOMING_ACTION,
+        dueDate: toLocalISO(today),
+        message: `FINANCIAL YEAR END: ${bc.financialYearEnd ? `"${bc.financialYearEnd}" has no day` : 'Not recorded'}. Enter the day and month so AGM alerts can work.`,
+        severity: 'medium',
+      });
+      return;
+    }
+    if (!meetingsLoaded) return; // without the meetings, every complex would look as if it had no AGM
 
-    const fyeThisYear = parseFyeDate(bc.financialYearEnd, today.getFullYear());
-    if (!fyeThisYear) return;
-
-    // If this year's FYE passed more than 90 days ago, the active cycle is next year's FYE
-    const daysFromThisYearFye = daysBetween(today, fyeThisYear);
-    const upcomingFYE = daysFromThisYearFye < -90
-      ? parseFyeDate(bc.financialYearEnd, today.getFullYear() + 1)!
-      : fyeThisYear;
-
-    const lastFYE = new Date(upcomingFYE);
-    lastFYE.setFullYear(lastFYE.getFullYear() - 1);
-
-    const daysUntilFYE = daysBetween(today, upcomingFYE);
-    const fyeYear = upcomingFYE.getFullYear();
-
-    // Check if an AGM (or any meeting) has been scheduled/held since the last FYE
-    const hasAgmThisCycle = (bc.meetings || []).some(m => {
-      if (m.type !== 'AGM') return false;
-      const mtgDate = parseDate(m.date);
-      return !!mtgDate && mtgDate >= lastFYE;
-    });
-
-    if (hasAgmThisCycle) {
-      // AGM scheduled — show "Financials Ready" to the manager when accounts mark done
-      if (bc.agmCycleFinancialsStatus === 'done' && bc.agmCycleYear === fyeYear) {
+    // "Financials Ready" shows once accounts are done, until that AGM has been held
+    const workedYearEnd = bc.agmCycleYear ? parseFyeDate(bc.financialYearEnd, bc.agmCycleYear) : null;
+    if (bc.agmCycleFinancialsStatus === 'done' && workedYearEnd) {
+      const agms = (bc.meetings || []).filter(m => m.type === 'AGM').map(m => parseDate(m.date)).filter((d): d is Date => !!d);
+      const held = agms.some(d => d >= workedYearEnd && d < today);
+      if (!held && agms.some(d => d >= today)) {
         reminders.push({
           id: `fin-ready-${bc.id}`,
           bcId: bc.id,
           bcName: bc.name,
           type: ReminderType.FINANCIALS_READY,
           dueDate: toLocalISO(today),
-          message: `FINANCIALS READY: Accounts have completed the financial statements for ${bc.name} (FYE ${bc.financialYearEnd} ${fyeYear})`,
+          message: `FINANCIALS READY: Accounts have completed the financial statements for ${bc.name} (FYE ${bc.financialYearEnd} ${bc.agmCycleYear})`,
           severity: 'low',
         });
       }
-      return;
     }
 
-    // No AGM scheduled for this cycle — start alerting 30 days before FYE
-    if (daysUntilFYE > 30) return;
+    if (!cycle.alert) return;
+    const { kind, yearEnd } = cycle.alert;
+    const yearEndStr = yearEnd.toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
+    const shortDate = (d: Date) => d.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' });
+    const requested = bc.agmCycleYear === yearEnd.getFullYear() ? parseDate(bc.agmCycleFinancialsNeededBy) : null;
+    const suggested = addDays(yearEnd, defaultLeadWeeks * 7);
+    const financialsBy = requested ? ` — financials requested by ${shortDate(requested)}`
+      : suggested >= today ? ` — suggest financials by ${shortDate(suggested)}` : '';
+    const days = daysBetween(today, yearEnd);
 
-    const fyeDateStr = upcomingFYE.toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
-    const financialsBy = bc.agmCycleYear === fyeYear && bc.agmCycleFinancialsNeededBy
-      ? ` — financials requested by ${new Date(bc.agmCycleFinancialsNeededBy + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}`
-      : ` — suggest financials by ${addDays(upcomingFYE, defaultLeadWeeks * 7).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}`;
-
-    if (daysUntilFYE < 0) {
-      // FYE has passed — Critical Alert
-      reminders.push({
-        id: `agm-due-${bc.id}`,
-        bcId: bc.id,
-        bcName: bc.name,
-        type: ReminderType.AGM_DUE,
-        dueDate: toLocalISO(upcomingFYE),
-        message: `AGM DUE: Financial year ended ${fyeDateStr} — no AGM scheduled yet${financialsBy}`,
-        severity: 'high',
-      });
-    } else {
-      // FYE approaching — Upcoming Action
-      reminders.push({
-        id: `agm-due-${bc.id}`,
-        bcId: bc.id,
-        bcName: bc.name,
-        type: ReminderType.UPCOMING_ACTION,
-        dueDate: toLocalISO(upcomingFYE),
-        message: `AGM DUE: Financial year ends ${fyeDateStr} in ${daysUntilFYE} day${daysUntilFYE !== 1 ? 's' : ''} — schedule AGM and set financials date${financialsBy}`,
-        severity: 'medium',
-      });
-    }
+    reminders.push({
+      id: `agm-due-${bc.id}`,
+      bcId: bc.id,
+      bcName: bc.name,
+      type: kind === 'overdue' ? ReminderType.AGM_DUE : ReminderType.UPCOMING_ACTION,
+      dueDate: toLocalISO(yearEnd),
+      message: kind === 'overdue'
+        ? `AGM DUE: Financial year ended ${yearEndStr} — no AGM scheduled yet${financialsBy}`
+        : `AGM DUE: Financial year ends ${yearEndStr} ${days === 0 ? 'today' : `in ${days} day${days !== 1 ? 's' : ''}`} — schedule AGM and set financials date${financialsBy}`,
+      severity: kind === 'overdue' ? 'high' : 'medium',
+    });
   });
 
   return reminders;

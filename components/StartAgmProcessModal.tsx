@@ -14,9 +14,12 @@ interface Props {
 
 const StartAgmProcessModal: React.FC<Props> = ({ bc, systemSettings, fyeYear, upcomingFYE, onConfirm, onClose }) => {
   const defaultLeadWeeks = systemSettings.financialStatementLeadTimeWeeks ?? 3;
-  const defaultFinancialsDate = addDays(upcomingFYE, defaultLeadWeeks * 7);
+  const afterYearEnd = addDays(upcomingFYE, defaultLeadWeeks * 7);
+  // Long after the year end, count from today instead of suggesting a date in the past.
+  const defaultFinancialsDate = afterYearEnd < new Date() ? addDays(new Date(), defaultLeadWeeks * 7) : afterYearEnd;
 
   const [agmDate, setAgmDate] = useState('');
+  const beforeYearEnd = !!agmDate && agmDate < toLocalISO(upcomingFYE);
   const [financialsBy, setFinancialsBy] = useState(toLocalISO(defaultFinancialsDate));
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -63,6 +66,12 @@ const StartAgmProcessModal: React.FC<Props> = ({ bc, systemSettings, fyeYear, up
               onChange={e => setAgmDate(e.target.value)}
               className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-pink-400 transition"
             />
+            {beforeYearEnd && (
+              <p className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
+                <AlertCircle size={13} className="mt-0.5 shrink-0" />
+                This is before the financial year ends ({upcomingFYE.toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' })}), so the AGM alert will stay on.
+              </p>
+            )}
           </div>
 
           <div className="space-y-1">

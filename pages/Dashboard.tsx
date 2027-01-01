@@ -7,7 +7,8 @@ import { AlertTriangle, Calendar, FileCheck, DollarSign, Clock, MessageCircle, S
 import { Reminder, ReminderType } from '../types';
 import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
 import StartAgmProcessModal from '../components/StartAgmProcessModal';
-import { toLocalISO, localToday, daysBetween, parseFyeDate, isSnoozeActive } from '../utils/dates';
+import { toLocalISO, localToday, daysBetween, isSnoozeActive } from '../utils/dates';
+import { getAgmCycle } from '../utils/schedules';
 
 type DashboardCat = 'MEETING' | 'COMPLIANCE' | 'INSURANCE' | 'DEBT' | 'OTHER';
 const ALL_CATS: DashboardCat[] = ['MEETING', 'COMPLIANCE', 'INSURANCE', 'DEBT', 'OTHER'];
@@ -92,7 +93,7 @@ const Dashboard: React.FC = () => {
       .filter(r => r.type !== ReminderType.UPCOMING_ACTION && r.type !== ReminderType.LEVY && r.type !== ReminderType.FINANCIALS_READY)
       .map(r => {
         if (r.type === ReminderType.INSURANCE || r.type === ReminderType.INSURANCE_VALUATION) return 'INSURANCE';
-        if (r.type === ReminderType.BWOF || r.type === ReminderType.COMPLIANCE) return 'COMPLIANCE';
+        if (r.type === ReminderType.BWOF || r.type === ReminderType.LTMP || r.type === ReminderType.COMPLIANCE) return 'COMPLIANCE';
         if (r.type === ReminderType.AGM || r.type === ReminderType.AGM_DUE || r.message.includes('NOI') || r.message.includes('NOM') || r.message.toLowerCase().includes('notice') || r.message.toLowerCase().includes('minutes')) return 'MEETING';
         return 'OTHER';
       })
@@ -116,13 +117,14 @@ const Dashboard: React.FC = () => {
   const activeSnoozedIds = new Set(
     snoozedAlerts.filter(isSnoozeActive).map(s => s.reminderId)
   );
-  const criticalAlerts = filteredReminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && r.type !== ReminderType.LEVY && r.type !== ReminderType.FINANCIALS_READY && !activeSnoozedIds.has(r.id));
-  const financialsReadyAlerts = filteredReminders.filter(r => r.type === ReminderType.FINANCIALS_READY && !activeSnoozedIds.has(r.id));
-  const snoozedCriticalAlerts = filteredReminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && r.type !== ReminderType.LEVY && r.type !== ReminderType.FINANCIALS_READY && activeSnoozedIds.has(r.id));
-  const upcomingActions = filteredReminders.filter(r => r.type === ReminderType.UPCOMING_ACTION && !activeSnoozedIds.has(r.id));
-  const snoozedUpcomingActions = filteredReminders.filter(r => r.type === ReminderType.UPCOMING_ACTION && activeSnoozedIds.has(r.id));
-  const levyReminders = filteredReminders.filter(r => r.type === ReminderType.LEVY && !activeSnoozedIds.has(r.id));
-  const snoozedLevyReminders = filteredReminders.filter(r => r.type === ReminderType.LEVY && activeSnoozedIds.has(r.id));
+  const isSnoozed = (r: Reminder) => activeSnoozedIds.has(r.id) || (!!r.legacyId && activeSnoozedIds.has(r.legacyId));
+  const criticalAlerts = filteredReminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && r.type !== ReminderType.LEVY && r.type !== ReminderType.FINANCIALS_READY && !isSnoozed(r));
+  const financialsReadyAlerts = filteredReminders.filter(r => r.type === ReminderType.FINANCIALS_READY && !isSnoozed(r));
+  const snoozedCriticalAlerts = filteredReminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && r.type !== ReminderType.LEVY && r.type !== ReminderType.FINANCIALS_READY && isSnoozed(r));
+  const upcomingActions = filteredReminders.filter(r => r.type === ReminderType.UPCOMING_ACTION && !isSnoozed(r));
+  const snoozedUpcomingActions = filteredReminders.filter(r => r.type === ReminderType.UPCOMING_ACTION && isSnoozed(r));
+  const levyReminders = filteredReminders.filter(r => r.type === ReminderType.LEVY && !isSnoozed(r));
+  const snoozedLevyReminders = filteredReminders.filter(r => r.type === ReminderType.LEVY && isSnoozed(r));
 
   const upcomingMeetings = filteredComplexes
     .flatMap(c => {
@@ -203,7 +205,7 @@ const Dashboard: React.FC = () => {
 
   // AGMs Remaining — two groups:
   // Group A: future AGMs already scheduled this calendar year (not yet happened)
-  // Group B: complexes with FYE in this calendar year, no AGM scheduled or held since last FYE
+  // Group B: complexes whose last financial year, or the one ending this calendar year, has no AGM
   type AgmRemainingEntry = { id: string; name: string; kind: 'scheduled' | 'unscheduled'; sortDate: Date; agmDate?: string; fyeDate?: Date; fye?: string; noiIssued?: boolean; nomIssued?: boolean; noiNotApplicable?: boolean; noiIssuedDate?: string; nomIssuedDate?: string; nomDueDate?: string; complexType?: string; };
   const agmScheduledIds = new Set<string>();
   const groupA: AgmRemainingEntry[] = filteredComplexes.flatMap(c =>
@@ -216,17 +218,9 @@ const Dashboard: React.FC = () => {
   );
   const groupB: AgmRemainingEntry[] = filteredComplexes.flatMap(c => {
     if (agmScheduledIds.has(c.id)) return []; // already in group A
-    if (!c.financialYearEnd) return [];
-    const fyeThisYear = parseFyeDate(c.financialYearEnd, currentYear);
-    if (!fyeThisYear) return [];
-    const lastFYE = new Date(fyeThisYear); lastFYE.setFullYear(lastFYE.getFullYear() - 1);
-    const hasAgmThisCycle = (c.meetings || []).some(m => {
-      if (m.type !== 'AGM') return false;
-      const d = new Date(m.date);
-      return !isNaN(d.getTime()) && d >= lastFYE;
-    });
-    if (hasAgmThisCycle) return [];
-    return [{ id: c.id, name: c.name, kind: 'unscheduled' as const, sortDate: fyeThisYear, fyeDate: fyeThisYear, fye: c.financialYearEnd }];
+    const yearEnd = getAgmCycle(c, today)?.needsAgm;
+    if (!yearEnd || yearEnd.getFullYear() > currentYear) return [];
+    return [{ id: c.id, name: c.name, kind: 'unscheduled' as const, sortDate: yearEnd, fyeDate: yearEnd, fye: c.financialYearEnd }];
   });
   const agmRemainingList: AgmRemainingEntry[] = [
     ...groupA.sort((a, b) => a.sortDate.getTime() - b.sortDate.getTime()),
@@ -279,7 +273,7 @@ const Dashboard: React.FC = () => {
 
   const getCatForAlert = (type: ReminderType, message: string): DashboardCat => {
     if (type === ReminderType.INSURANCE || type === ReminderType.INSURANCE_VALUATION) return 'INSURANCE';
-    if (type === ReminderType.BWOF || type === ReminderType.COMPLIANCE) return 'COMPLIANCE';
+    if (type === ReminderType.BWOF || type === ReminderType.LTMP || type === ReminderType.COMPLIANCE) return 'COMPLIANCE';
     if (type === ReminderType.AGM || type === ReminderType.AGM_DUE || message.includes('NOI') || message.includes('NOM') || message.toLowerCase().includes('notice') || message.toLowerCase().includes('minutes')) return 'MEETING';
     return 'OTHER';
   };
@@ -290,7 +284,7 @@ const Dashboard: React.FC = () => {
       const p = prefix[1].trim();
       if (p === 'INSURANCE' || p.includes('VALUATION')) return 'INSURANCE';
       if (p === 'MEETING' || p.includes('NOI') || p.includes('NOM') || p === 'AGM DUE') return 'MEETING';
-      if (p === 'COMPLIANCE' || p.includes('BWOF')) return 'COMPLIANCE';
+      if (p === 'COMPLIANCE' || p.includes('BWOF') || p.includes('LTMP')) return 'COMPLIANCE';
       if (p.includes('DEBT') || p.includes('LEVY')) return 'DEBT';
     }
     if (message.toLowerCase().includes('insurance') || message.toLowerCase().includes('valuation')) return 'INSURANCE';
@@ -500,10 +494,13 @@ const Dashboard: React.FC = () => {
     if (!agmModalReminder) return;
     const bc = complexes.find(c => c.id === agmModalReminder.bcId);
     if (!bc) return;
-    const fyeYear = new Date(agmModalReminder.dueDate + 'T00:00:00').getFullYear();
+    const alertYear = new Date(agmModalReminder.dueDate + 'T00:00:00').getFullYear();
+    const meetings = [...(bc.meetings || []), { id: `agm-${Date.now()}`, type: 'AGM' as const, date: agmDate, time: '', venue: '' }];
+    // An overdue AGM may be booked for after the next year end: accounts then prepare that year.
+    const cycle = getAgmCycle({ ...bc, meetings, agmCycleYear: alertYear });
     await patchComplex(bc, {
-      meetings: [...(bc.meetings || []), { id: `agm-${Date.now()}`, type: 'AGM', date: agmDate, time: '', venue: '' }],
-      agmCycleYear: fyeYear,
+      meetings,
+      agmCycleYear: cycle ? cycle.yearEnd.getFullYear() : alertYear,
       agmCycleFinancialsNeededBy: financialsNeededBy,
       agmCycleFinancialsNotes: notes || undefined,
       agmCycleFinancialsStatus: 'not_started',
@@ -567,6 +564,8 @@ const Dashboard: React.FC = () => {
   };
 
   const navigateToProperty = (bcId: string, reminderType: ReminderType, message: string) => {
+      if (message.startsWith('BWOF')) { navigate(`/complexes?id=${bcId}&tab=compliance&from=dashboard`); return; }
+      if (message.startsWith('LTMP')) { navigate(`/complexes?id=${bcId}&tab=disclosure&from=dashboard`); return; }
       // Determine tab based on type or message content
       const isMeeting = reminderType === ReminderType.AGM || message.includes('Notice') || message.includes('NOI') || message.includes('NOM');
       const isComplianceOrInsurance = reminderType === ReminderType.INSURANCE || 
@@ -769,7 +768,7 @@ const Dashboard: React.FC = () => {
                   <p className="text-sm text-slate-400">No snoozed items.</p>
                 </div>
               ) : snoozedAll.map(rem => {
-                const snooze = snoozedAlerts.find(s => s.reminderId === rem.id);
+                const snooze = snoozedAlerts.find(s => isSnoozeActive(s) && (s.reminderId === rem.id || s.reminderId === rem.legacyId));
                 return (
                   <div key={rem.id} className="flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-100 dark:border-slate-800 shadow-sm">
                     <div className="flex-1 min-w-0">
@@ -777,7 +776,7 @@ const Dashboard: React.FC = () => {
                       <p className="text-[11px] text-slate-400 truncate mt-0.5">{rem.message}</p>
                       {snooze && <p className="text-[10px] text-amber-500 flex items-center gap-1 mt-0.5"><BellOff size={9} /> Resumes {new Date(snooze.snoozedUntil).toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' })}</p>}
                     </div>
-                    <button onClick={() => unsnoozeAlert(rem.id)} className="text-[10px] px-2 py-1 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-500 hover:text-red-500 hover:border-red-200 transition-colors">Unsnooze</button>
+                    <button onClick={() => unsnoozeAlert(snooze?.reminderId || rem.id)} className="text-[10px] px-2 py-1 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-500 hover:text-red-500 hover:border-red-200 transition-colors">Unsnooze</button>
                   </div>
                 );
               })}
@@ -1135,7 +1134,7 @@ const Dashboard: React.FC = () => {
       {selectedReminder && (
           <CommentModal
             reminder={selectedReminder}
-            comments={actionComments.filter(c => c.reminderId === selectedReminder.id)}
+            comments={actionComments.filter(c => c.reminderId === selectedReminder.id || c.reminderId === selectedReminder.legacyId)}
             onClose={() => setSelectedReminder(null)}
             onAddComment={(id, text, u) => addActionComment(id, selectedReminder.bcId, text, u)}
             onDeleteComment={removeActionComment}

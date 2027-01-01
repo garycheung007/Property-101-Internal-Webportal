@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback, useRef } from 'react';
 import {
   collection, onSnapshot, doc, addDoc, deleteDoc, setDoc,
   writeBatch, collectionGroup, getDocs, runTransaction, FieldPath, deleteField
@@ -222,9 +222,10 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return () => { unsubComplexes(); unsubUsers(); unsubRoles(); unsubContractors(); unsubComments(); unsubSnoozed(); unsubSettings(); unsubInvoices(); unsubResponses(); };
   }, [isAuthenticated]);
 
+  const meetingsRequest = useRef<Promise<void> | null>(null);
   const loadMeetings = useCallback(async () => {
     if (meetingsLoaded) return;
-    try {
+    meetingsRequest.current ??= (async () => { try {
       const snapshot = await getDocs(collectionGroup(db, 'meetings'));
       const map: Record<string, Meeting[]> = {};
       snapshot.docs.forEach(d => {
@@ -235,13 +236,18 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setMeetingsLoaded(true);
     } catch (err: any) {
       setSyncError(err.message);
-    }
+      meetingsRequest.current = null; // allow another try
+    } })();
+    return meetingsRequest.current;
   }, [meetingsLoaded]);
+
+  // AGM alerts and the menu badge need the meetings whichever page is opened first.
+  useEffect(() => { if (isAuthenticated) loadMeetings(); }, [isAuthenticated, loadMeetings]);
 
   const liveComplexes = useMemo(() => complexes.filter(bc => !bc.pipelineStage || bc.pipelineStage === 'Live'), [complexes]);
   const reminders = useMemo(() => (
-    generateReminders(liveComplexes, systemSettings.insuranceSettings || DEFAULT_INSURANCE_SETTINGS, systemSettings.meetingChecklistTemplates, systemSettings.meetingDateSettings, systemSettings)
-  ), [liveComplexes, systemSettings]);
+    generateReminders(liveComplexes, systemSettings.insuranceSettings || DEFAULT_INSURANCE_SETTINGS, systemSettings.meetingChecklistTemplates, systemSettings.meetingDateSettings, systemSettings, meetingsLoaded)
+  ), [liveComplexes, systemSettings, meetingsLoaded]);
 
   const managers = (rolesLoaded && roles.length > 0)
     ? users.filter(u => roles.find(r => r.id === u.role)?.isManager === true)

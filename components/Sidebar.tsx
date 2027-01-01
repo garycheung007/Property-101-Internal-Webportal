@@ -19,7 +19,7 @@ const Sidebar: React.FC<{ onSearchOpen: () => void }> = ({ onSearchOpen }) => {
   const { theme, toggleTheme } = useTheme();
   const { collapsed, mobileOpen, toggleCollapsed, closeMobile } = useSidebar();
   const snoozedIds = new Set(snoozedAlerts.filter(isSnoozeActive).map(s => s.reminderId));
-  const criticalCount = reminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && !snoozedIds.has(r.id)).length;
+  const criticalCount = reminders.filter(r => r.type !== ReminderType.UPCOMING_ACTION && !snoozedIds.has(r.id) && !(r.legacyId && snoozedIds.has(r.legacyId))).length;
   const location = useLocation();
 
   const getNavClass = (path: string) => {
