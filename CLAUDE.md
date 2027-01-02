@@ -70,6 +70,7 @@ Dashboard, ComplexList, MissingDetails (Missing Details), ContractorList, Financ
 - `node_modules` IS installed locally (npm install was run 2026-05-24)
 - **npm install requires SSL workaround on this machine:** `$env:NODE_OPTIONS="--use-system-ca"; npm install`
 - TypeScript check: `npx tsc --noEmit`
+- **Running the portal locally uses the live database.** Anything saved there changes real records
 
 ## Deployment
 - Source code: https://github.com/garycheung007/Property-101-Internal-Webportal
@@ -84,6 +85,7 @@ Dashboard, ComplexList, MissingDetails (Missing Details), ContractorList, Financ
 - Username input is mapped to email: `username@prop101.co.nz` (or full email accepted)
 - After login, user profile (name, role, title) is fetched from Firestore `users` collection
 - Default roles: `admin`, `account_manager`, `support`, `accounts`. Custom roles and permissions are managed in Admin Panel → Roles; check access with `hasPermission()`, not role names
+- Annual budget can be updated by admins, managers and support (`edit_complex_levy`). On Missing Details, the year end and bank account are admin only (`edit_complex_admin_fields`)
 - **Creating users:** Use Admin Panel → Users → Add Staff — creates both the Firebase Auth account and Firestore profile in one step. No Firebase console needed.
 - If "An account with this email already exists" error appears, the Firebase Auth account still exists — go to Firebase console → Authentication → Users and delete it first, then retry.
 
