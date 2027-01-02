@@ -151,7 +151,7 @@ export const DEFAULT_INSURANCE_SETTINGS: InsuranceSettings = {
 
 type StageTemplates = { NOI: MeetingChecklistItem[]; NOM: MeetingChecklistItem[]; PRIOR_TO_MEETING: MeetingChecklistItem[]; AFTER_MEETING: MeetingChecklistItem[] };
 
-export const DEFAULT_MEETING_CHECKLIST: { bc: StageTemplates; rs: StageTemplates } = {
+export const DEFAULT_MEETING_CHECKLIST: { bc: StageTemplates; rs: StageTemplates; committee: StageTemplates } = {
   bc: {
     NOI: [
       { id: 'noi_1', label: 'Review previous minutes' },
@@ -191,6 +191,19 @@ export const DEFAULT_MEETING_CHECKLIST: { bc: StageTemplates; rs: StageTemplates
     AFTER_MEETING: [
       { id: 'rs_post_1', label: 'Draft post-meeting minutes' },
       { id: 'rs_post_2', label: 'Issue meeting summary to all members' }
+    ]
+  },
+  committee: {
+    NOI: [],
+    NOM: [],
+    PRIOR_TO_MEETING: [
+      { id: 'com_confirm', label: 'Confirm date and venue', dueDaysBeforeMeeting: 14, owner: 'Manager' },
+      { id: 'com_agenda', label: 'Send the agenda', dueDaysBeforeMeeting: 7, owner: 'Manager' },
+      { id: 'com_attend', label: 'Attend the meeting', dueDaysBeforeMeeting: 0, owner: 'Manager' }
+    ],
+    AFTER_MEETING: [
+      { id: 'com_minutes', label: 'Send the minutes', dueDaysBeforeMeeting: 7, owner: 'Manager', action: 'minutes_issued' },
+      { id: 'com_actions', label: 'Follow up the action items', dueDaysBeforeMeeting: 14, owner: 'Manager' }
     ]
   }
 };

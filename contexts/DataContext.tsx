@@ -246,7 +246,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const liveComplexes = useMemo(() => complexes.filter(bc => !bc.pipelineStage || bc.pipelineStage === 'Live'), [complexes]);
   const reminders = useMemo(() => (
-    generateReminders(liveComplexes, systemSettings.insuranceSettings || DEFAULT_INSURANCE_SETTINGS, systemSettings.meetingChecklistTemplates, systemSettings.meetingDateSettings, systemSettings, meetingsLoaded)
+    generateReminders(liveComplexes, systemSettings.insuranceSettings || DEFAULT_INSURANCE_SETTINGS, systemSettings, meetingsLoaded)
   ), [liveComplexes, systemSettings, meetingsLoaded]);
 
   const managers = (rolesLoaded && roles.length > 0)

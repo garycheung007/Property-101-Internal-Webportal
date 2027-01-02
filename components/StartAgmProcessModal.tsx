@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { X, Calendar, FileText, AlertCircle } from 'lucide-react';
 import { BodyCorporate, SystemSettings } from '../types';
-import { toLocalISO, addDays, parseDate } from '../utils/dates';
+import { toLocalISO, parseDate } from '../utils/dates';
+import { suggestFinancialsDate } from '../utils/meetings';
 import { getLastAgmDetails } from '../utils/meetingDefaults';
 
 interface Props {
@@ -15,13 +16,9 @@ interface Props {
 
 const StartAgmProcessModal: React.FC<Props> = ({ bc, systemSettings, fyeYear, upcomingFYE, onConfirm, onClose }) => {
   const defaultLeadWeeks = systemSettings.financialStatementLeadTimeWeeks ?? 3;
-  const afterYearEnd = addDays(upcomingFYE, defaultLeadWeeks * 7);
-  // Long after the year end, count from today instead of suggesting a date in the past.
-  const defaultFinancialsDate = afterYearEnd < new Date() ? addDays(new Date(), defaultLeadWeeks * 7) : afterYearEnd;
-
   const [agmDate, setAgmDate] = useState('');
   const beforeYearEnd = !!agmDate && agmDate < toLocalISO(upcomingFYE);
-  const [financialsBy, setFinancialsBy] = useState(toLocalISO(defaultFinancialsDate));
+  const [financialsBy, setFinancialsBy] = useState(suggestFinancialsDate(bc, upcomingFYE, systemSettings));
   const [notes, setNotes] = useState('');
   const last = getLastAgmDetails(bc);
   const [saving, setSaving] = useState(false);

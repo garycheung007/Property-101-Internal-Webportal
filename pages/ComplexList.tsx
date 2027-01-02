@@ -17,7 +17,7 @@ import {
 import { BodyCorporate, Meeting, MeetingChecklistItem, ConflictEntry, MeetingDateSettings, PostMeetingField, UnitEntry } from '../types';
 import { isWaterOnCharged } from '../utils/waterCharges';
 import { DEFAULT_CONFLICT_REGISTER_TEMPLATE } from '../constants/defaultTemplates';
-import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS, DEFAULT_POST_MEETING_FIELDS } from '../constants/defaults';
+import { DEFAULT_MEETING_DATE_SETTINGS, DEFAULT_POST_MEETING_FIELDS } from '../constants/defaults';
 import FieldHint from '../components/FieldHint';
 import { useToast } from '../contexts/ToastContext';
 import EmailButtons from '../components/EmailButtons';
@@ -28,7 +28,9 @@ import { finishInsuranceCycle, getInsuranceJob, getInsuranceTicks, getStepsOpenD
 import { compareJobs, jobRank, jobTab, jobText, jobTiming } from '../utils/jobs';
 import { snoozeChecker } from '../utils/dashboardFilter';
 import { getLastAgmDetails, getNoiResponseDue } from '../utils/meetingDefaults';
+import { asksAboutNoi, getAccountsRequest, getItemDue, getMeetingChecklist, getMeetingDateSettings, getLinkedStage, getStages, getUnmarked, isItemDone, IssuedStage, itemDoneDate, needsNoi, noticeTiming, setIssued, setItemDone } from '../utils/meetings';
 import FinishInsuranceCycle from '../components/FinishInsuranceCycle';
+import { useAskAccounts } from '../components/AskAccountsModal';
 
 const HEADER_BTN = 'flex items-center gap-1.5 px-2.5 py-2 md:px-3 rounded-lg text-xs font-bold text-pink-700 dark:text-pink-400 bg-pink-50 dark:bg-pink-900/20 border border-pink-200 dark:border-pink-900/50 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors whitespace-nowrap';
 const PILL = 'flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-opacity hover:opacity-75 whitespace-nowrap flex-shrink-0';
@@ -540,6 +542,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const [saving, setSaving] = useState(false);
     const [showJobs, setShowJobs] = useState(false);
     const postMeetingCardRef = useRef<HTMLDivElement>(null);
+    const [resultsOpen, setResultsOpen] = useState(false);
+    const { openAskAccounts, askAccountsModal } = useAskAccounts();
     const [postMeetingFormData, setPostMeetingFormData] = useState<Record<string, string>>({});
     const [postMeetingSchedule, setPostMeetingSchedule] = useState<Array<{month: number; day: number; year?: number}>>([]);
     const [settingsQf, setSettingsQf] = useState({ day: 1, month: 1, year: new Date().getFullYear() + 1 });
@@ -568,18 +572,6 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [complex]);
-
-    const getChecklistStages = (complexType?: string) => {
-        const key = complexType === 'Incorporated Society' ? 'rs' : 'bc';
-        return systemSettings.meetingChecklistTemplates?.[key] || DEFAULT_MEETING_CHECKLIST[key];
-    };
-
-    const checkStageComplete = (stage: 'NOI' | 'NOM' | 'PRIOR_TO_MEETING' | 'AFTER_MEETING', currentMeeting: Partial<Meeting>) => {
-        const templates = getChecklistStages(form.type)?.[stage] || [];
-        if (templates.length === 0) return false;
-        const progress = currentMeeting.checklistProgress || {};
-        return templates.every(item => progress[item.id] === true);
-    };
 
     /**
      * Finds the most recent completed AGM date based on meeting data
@@ -688,39 +680,38 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
     const guardedSwitch = (target: string | 'new' | null) => {
         if (target === selectedMeetingId) { return; }
+        if (resultsUnsaved) { showToast('Save or cancel the AGM results first.', 'info'); return; }
         if (isMeetingDirty()) setMeetingSwitchPrompt({ target });
         else doSwitch(target);
     };
 
-    const handleToggleChecklistItem = (itemId: string, stage: 'NOI' | 'NOM' | 'PRIOR_TO_MEETING' | 'AFTER_MEETING') => {
-        const currentProgress = meetingForm.checklistProgress || {};
-        const nowDone = !currentProgress[itemId];
-        const updatedProgress = { ...currentProgress, [itemId]: nowDone };
-        const currentDates = meetingForm.checklistDates || {};
-        const updatedDates = nowDone
-            ? { ...currentDates, [itemId]: localToday() }
-            : Object.fromEntries(Object.entries(currentDates).filter(([k]) => k !== itemId));
-        const updatedMeeting = { ...meetingForm, checklistProgress: updatedProgress, checklistDates: updatedDates };
-        const today = localToday();
-        if (!updatedMeeting.noiIssuedDate && checkStageComplete('NOI', updatedMeeting)) {
-            updatedMeeting.noiIssued = true; updatedMeeting.noiIssuedDate = today;
-        }
-        if (!updatedMeeting.nomIssuedDate && checkStageComplete('NOM', updatedMeeting)) {
-            updatedMeeting.nomIssued = true; updatedMeeting.nomIssuedDate = today;
-        }
-        if (!updatedMeeting.minutesIssuedDate && checkStageComplete('AFTER_MEETING', updatedMeeting)) {
-            updatedMeeting.minutesIssued = true; updatedMeeting.minutesIssuedDate = today;
-        }
-        setMeetingForm(updatedMeeting);
+    const handleToggleChecklistItem = (item: MeetingChecklistItem) => {
+        const done = isItemDone(item, meetingForm, form), linked = getLinkedStage(item);
+        if (done && linked) handleMarkIssued(linked, null); // clears every task linked to the same job
+        else setMeetingForm({ ...meetingForm, ...setItemDone(item, meetingForm, !done) });
     };
 
-    const handleMarkIssued = (stage: 'NOI' | 'NOM' | 'AFTER_MEETING', issued: boolean) => {
-        const today = localToday();
-        const updates: Partial<Meeting> = {};
-        if (stage === 'NOI') { updates.noiIssued = issued; updates.noiIssuedDate = issued ? today : undefined; }
-        else if (stage === 'NOM') { updates.nomIssued = issued; updates.nomIssuedDate = issued ? today : undefined; }
-        else { updates.minutesIssued = issued; updates.minutesIssuedDate = issued ? today : undefined; }
-        setMeetingForm({ ...meetingForm, ...updates });
+    const handleMarkIssued = (stage: IssuedStage, date: string | null) =>
+        setMeetingForm({ ...meetingForm, ...setIssued(stage, checklist, meetingForm, date) });
+
+    // Changing the type changes which notices the meeting needs.
+    const handleMeetingType = (type: Meeting['type']) => {
+        const next: Partial<Meeting> = { ...meetingForm, type };
+        if (!(asksAboutNoi(meetingForm) && asksAboutNoi(next))) next.noiNotApplicable = undefined;
+        if (needsNoi(next) && !next.noiResponseDueDate && next.date) next.noiResponseDueDate = getNoiResponseDue(form, systemSettings, next.date);
+        setMeetingForm(next);
+    };
+    const handleNoiAnswer = (needed: boolean) => setMeetingForm({
+        ...meetingForm, noiNotApplicable: !needed,
+        noiResponseDueDate: needed ? meetingForm.noiResponseDueDate || (form.meetings || []).find(m => m.id === selectedMeetingId && m.date === meetingForm.date)?.noiResponseDueDate || (meetingForm.date ? getNoiResponseDue(form, systemSettings, meetingForm.date) : undefined) : undefined,
+    });
+    // Meetings already saved without an answer keep their NOI reminders and can still be saved.
+    const noiAnswerMissing = () => {
+        if (!isMeetingDirty() || !asksAboutNoi(meetingForm) || meetingForm.noiNotApplicable !== undefined) return false;
+        const saved = (form.meetings || []).find(m => m.id === selectedMeetingId);
+        if (saved && asksAboutNoi(saved) && saved.noiNotApplicable === undefined) return false;
+        showToast(`Choose whether this ${meetingForm.type} needs an NOI before saving.`, 'error');
+        return true;
     };
 
     const handleDeleteMeeting = (e: React.MouseEvent, id: string) => {
@@ -737,21 +728,30 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         setMeetingDeleteConfirm(null);
     };
 
-    const allChecklistItems = (['NOI', 'NOM', 'PRIOR_TO_MEETING', 'AFTER_MEETING'] as const)
-        .flatMap(stage => getChecklistStages(form.type)?.[stage] || []);
-    const checklistProgress = meetingForm.checklistProgress || {};
-    const checkedCount = allChecklistItems.filter(item => checklistProgress[item.id]).length;
-    const isMeetingLocked = allChecklistItems.length > 0 && allChecklistItems.every(item => checklistProgress[item.id]);
+    const checklist = getMeetingChecklist(systemSettings, form, meetingForm);
+    const meetingStages = getStages(meetingForm);
+    const isDoneItem = (item: MeetingChecklistItem) => isItemDone(item, meetingForm, form);
+    const allChecklistItems = meetingStages.flatMap(stage => checklist[stage]);
+    const checkedCount = allChecklistItems.filter(isDoneItem).length;
+    const isMeetingLocked = allChecklistItems.length > 0 && checkedCount === allChecklistItems.length && getUnmarked(meetingForm).length === 0;
     const effectiveLocked = isMeetingLocked && !adminUnlocked;
-    const afterMeetingItems = getChecklistStages(form.type)?.['AFTER_MEETING'] || [];
-    const afterMeetingDone = afterMeetingItems.length > 0
-        ? afterMeetingItems.every(item => checklistProgress[item.id])
-        : isMeetingLocked;
 
+    // AGM results: levy dates, budget and balances, entered any time after the AGM.
     const postMeetingFields: PostMeetingField[] = systemSettings.postMeetingFields || DEFAULT_POST_MEETING_FIELDS;
-    const showPostMeetingCard = afterMeetingDone && !meetingForm.postMeetingUpdateSaved && !meetingForm.postMeetingUpdateDismissed;
-    const showPostMeetingBadge = afterMeetingDone && !meetingForm.postMeetingUpdateSaved && !!meetingForm.postMeetingUpdateDismissed;
     const hasRequiredPostMeetingMissing = postMeetingFields.some(f => f.required && !postMeetingFormData[f.id]?.trim());
+    // Only for the latest AGM held: an older one would put back last year's figures.
+    const canEnterResults = selectedMeetingId !== 'new' && meetingForm.type === 'AGM' && !meetingForm.recordedAfterwards && !!meetingForm.date && meetingForm.date <= localToday()
+        && !(form.meetings || []).some(m => m.type === 'AGM' && m.id !== selectedMeetingId && m.date > meetingForm.date! && m.date <= localToday());
+    const showPostMeetingCard = resultsOpen && canEnterResults;
+    const resultsUnsaved = showPostMeetingCard && (!sameValue(postMeetingFormData, initialPostMeeting.current) || !sameValue(postMeetingSchedule, form.levyDueDateSchedule || []));
+    const openResults = () => {
+        const initial: Record<string, string> = {};
+        postMeetingFields.forEach(f => { initial[f.id] = String((form as any)[f.fieldKey] ?? ''); });
+        initialPostMeeting.current = initial;
+        setPostMeetingFormData(initial);
+        setPostMeetingSchedule(form.levyDueDateSchedule || []);
+        setResultsOpen(true);
+    };
 
     const insuranceExpired = !isInsuranceValid(form.insuranceExpiry);
     const insuranceDaysFromNow = (() => {
@@ -776,7 +776,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     })();
     // The last AGM date fills itself in from the meetings, so on its own it is not an unsaved edit.
     const autoAgmDate = !!calculatedAgmDate && form.previousAgmDate === calculatedAgmDate;
-    const isDirty = !sameValue(autoAgmDate ? { ...form, previousAgmDate: baseline.previousAgmDate } : form, baseline) || isMeetingDirty();
+    const isDirty = !sameValue(autoAgmDate ? { ...form, previousAgmDate: baseline.previousAgmDate } : form, baseline) || isMeetingDirty() || resultsUnsaved;
     isDirtyRef.current = isDirty;
     dirtyRef.current = isDirty;
     useEffect(() => () => { dirtyRef.current = false; }, [dirtyRef]);
@@ -804,17 +804,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    useEffect(() => {
-        if (afterMeetingDone) {
-            const fields: PostMeetingField[] = systemSettings.postMeetingFields || DEFAULT_POST_MEETING_FIELDS;
-            const initial: Record<string, string> = {};
-            fields.forEach(f => { initial[f.id] = (form as any)[f.fieldKey] ?? ''; });
-            initialPostMeeting.current = initial;
-            setPostMeetingFormData(initial);
-            setPostMeetingSchedule(form.levyDueDateSchedule || []);
-        }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [afterMeetingDone, selectedMeetingId]);
+    useEffect(() => { setResultsOpen(false); }, [selectedMeetingId]);
 
     useEffect(() => {
         if (showPostMeetingCard && postMeetingCardRef.current) {
@@ -840,7 +830,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
             (updated as any).levyDueDateSchedule = postMeetingSchedule;
             (updated as any).levyDueDates = postMeetingSchedule.map(e => `${e.day} ${months[e.month - 1]}`).join(', ');
         }
-        const updatedMeeting: Partial<Meeting> = { ...meetingForm, postMeetingUpdateSaved: true, postMeetingUpdateDismissed: false };
+        const updatedMeeting: Partial<Meeting> = { ...meetingForm, postMeetingUpdateSaved: true };
         const resolvedId = selectedMeetingId === 'new' ? newMeetingId.current : selectedMeetingId!;
         const finalMeeting = asSaved({ id: resolvedId, type: updatedMeeting.type || 'AGM', date: updatedMeeting.date || '', time: updatedMeeting.time || '10:00', venue: updatedMeeting.venue || 'TBC', ...updatedMeeting } as Meeting);
         const currentMeetings = updated.meetings || [];
@@ -853,7 +843,14 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
         return updated;
     };
 
-    const saveAndLog = async (updated: BodyCorporate, extraLog?: string) => {
+    const noiAnswerLogs = (updated: BodyCorporate): string[] => (updated.meetings || []).flatMap(m => {
+        const was = (baseline.meetings || []).find(x => x.id === m.id)?.noiNotApplicable;
+        if (!asksAboutNoi(m) || m.noiNotApplicable === undefined || m.noiNotApplicable === was) return [];
+        return [`${m.type} on ${formatDateNZ(m.date)}: NOI ${m.noiNotApplicable ? 'not needed' : 'needed'}${was === undefined ? '' : ' (changed)'}`];
+    });
+
+    const saveAndLog = async (updated: BodyCorporate, ...changes: string[]) => {
+        const extraLog = [...changes, ...noiAnswerLogs(updated)].join(' | ');
         setSaving(true);
         const saved = await onSave(baseline, updated, [...deletedMeetingIds.current]);
         setSaving(false);
@@ -877,13 +874,13 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     };
 
     const handleMarkAllAfterMeeting = () => {
-        const items = getChecklistStages(form.type)?.['AFTER_MEETING'] || [];
-        if (!items.length) return;
-        const today = localToday();
-        const updatedProgress = { ...meetingForm.checklistProgress };
-        const updatedDates = { ...meetingForm.checklistDates };
-        items.forEach(item => { updatedProgress[item.id] = true; updatedDates[item.id] = today; });
-        setMeetingForm({ ...meetingForm, checklistProgress: updatedProgress, checklistDates: updatedDates, minutesIssued: true, minutesIssuedDate: meetingForm.minutesIssuedDate || today });
+        // The minutes and the AGM results are left, because their own dates and figures must be real.
+        const left = (item: MeetingChecklistItem) => item.action === 'minutes_issued' || (item.action === 'results' && meetingForm.type === 'AGM');
+        const todo = checklist.AFTER_MEETING.filter(item => !isDoneItem(item));
+        setMeetingForm(todo.filter(i => !left(i)).reduce<Partial<Meeting>>((m, item) => ({ ...m, ...setItemDone(item, m, true) }), meetingForm));
+        const kept = todo.filter(left).map(i => i.label);
+    if (!meetingForm.minutesIssued && !todo.some(i => i.action === 'minutes_issued')) kept.push('Mark Minutes Issued');
+        if (kept.length) showToast(`Still to do: ${kept.join(', ')}`, 'info');
     };
 
     const workflowSteps = systemSettings.insuranceSettings?.workflowSteps || [];
@@ -931,9 +928,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const computeMeetingDates = (dateStr: string) => {
         const mDate = parseDate(dateStr) || new Date(NaN);
         const shift = (days: number) => toLocalISO(addDays(mDate, days));
-        const typeKey = form.type === 'Incorporated Society' ? 'rs' : 'bc';
-        const sysDefault = systemSettings.meetingDateSettings?.[typeKey] || DEFAULT_MEETING_DATE_SETTINGS[typeKey];
-        const s: MeetingDateSettings = { ...sysDefault, ...form.meetingDateSettings };
+        const s = getMeetingDateSettings(form, systemSettings);
         return {
             noiPref: shift(-s.noiPreferDays),
             noiDead: shift(-s.noiDeadlineDays),
@@ -1044,12 +1039,13 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     };
 
     const handleSaveWithLogs = async () => {
-        if (showPostMeetingCard && hasRequiredPostMeetingMissing) {
-            showToast('Post-meeting figures are incomplete — fill required fields or dismiss the panel before saving.', 'error');
+        if (resultsUnsaved) {
+            showToast('Save or cancel the AGM results first.', 'error');
+            setActiveTab('meetings');
             return;
         }
-        let { updatedForm } = applyMeetingForm();
-        if (showPostMeetingCard) updatedForm = applyPostMeetingData(updatedForm);
+        if (noiAnswerMissing()) { setActiveTab('meetings'); return; }
+        const { updatedForm } = applyMeetingForm();
         const changes: string[] = [];
         if (form.managerName !== complex.managerName)
             changes.push(`Account Manager changed from "${complex.managerName || 'Unassigned'}" to "${form.managerName || 'Unassigned'}"`);
@@ -1065,7 +1061,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
             changes.push(`Approved Budget changed from "${complex.approvedBudget || 'N/A'}" to "${form.approvedBudget || 'N/A'}"`);
         if (form.numberOfCommitteeMembers !== complex.numberOfCommitteeMembers)
             changes.push(`Number of Committee Members changed from ${complex.numberOfCommitteeMembers || 0} to ${form.numberOfCommitteeMembers || 0}`);
-        await saveAndLog(updatedForm, changes.length > 0 ? changes.join(' | ') : undefined);
+        await saveAndLog(updatedForm, ...changes);
     };
 
     return (
@@ -2177,6 +2173,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">Save your changes to this meeting before switching?</p>
                                         <div className="flex gap-3">
                                             <button onClick={() => {
+                                                if (noiAnswerMissing()) { setMeetingSwitchPrompt(null); return; }
                                                 const { updatedForm, resolvedId } = applyMeetingForm();
                                                 setForm(updatedForm);
                                                 if (resolvedId && selectedMeetingId === 'new') setSelectedMeetingId(resolvedId);
@@ -2327,10 +2324,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
                                             {/* Type / Date / Time / Venue */}
                                             <fieldset className="grid grid-cols-2 md:grid-cols-4 gap-4" disabled={effectiveLocked}>
-                                                <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Type</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.type || 'AGM'} onChange={e => setMeetingForm({...meetingForm, type: e.target.value as any})}><option value="AGM">AGM</option><option value="EGM">EGM</option><option value="SGM">SGM</option><option value="Committee">Committee</option></select></div>
+                                                <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Type</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.type || 'AGM'} onChange={e => handleMeetingType(e.target.value as Meeting['type'])}><option value="AGM">AGM</option><option value="EGM">EGM</option><option value="SGM">SGM</option><option value="Committee">Committee</option></select></div>
                                                 <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Date</label><input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.date || ''} onChange={e => {
                                                         const newDate = e.target.value;
-                                                        setMeetingForm({ ...meetingForm, date: newDate, ...(meetingForm.noiNotApplicable ? {} : { noiResponseDueDate: getNoiResponseDue(form, systemSettings, newDate) }) });
+                                                        setMeetingForm({ ...meetingForm, date: newDate, ...(!needsNoi(meetingForm) ? {} : { noiResponseDueDate: getNoiResponseDue(form, systemSettings, newDate) }) });
                                                     }} /></div>
                                                 <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Time</label><input type="time" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.time || ''} onChange={e => setMeetingForm({...meetingForm, time: e.target.value})} /></div>
                                                 <div>
@@ -2349,6 +2346,25 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     )}
                                                 </div>
                                             </fieldset>
+                                            {asksAboutNoi(meetingForm) && (
+                                                <fieldset className="mt-4 pt-4 border-t dark:border-slate-800" disabled={effectiveLocked}>
+                                                    <legend className="sr-only">Does this meeting need an NOI?</legend>
+                                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                                        <span aria-hidden="true" className="text-sm font-semibold text-slate-700 dark:text-slate-200">Does this {meetingForm.type} need an NOI?</span>
+                                                        <div className="flex gap-2">
+                                                            {([[true, 'Yes'], [false, 'No']] as const).map(([needed, label]) => {
+                                                                const chosen = meetingForm.noiNotApplicable !== undefined && !meetingForm.noiNotApplicable === needed;
+                                                                return (
+                                                                    <label key={label} className={`flex items-center gap-2 px-4 py-1.5 text-sm font-semibold rounded-lg border cursor-pointer transition-colors ${chosen ? 'border-pink-500 bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-400' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>
+                                                                        <input type="radio" name="needs-noi" className="accent-pink-600" checked={chosen} onChange={() => handleNoiAnswer(needed)} /> {label}
+                                                                    </label>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                        <span className="text-[13px] text-slate-500 dark:text-slate-400">{meetingForm.noiNotApplicable === undefined ? (selectedMeetingId === 'new' ? 'Choose before saving.' : 'Not answered yet, so NOI reminders stay on.') : meetingForm.noiNotApplicable ? 'The checklist starts at the notice of meeting.' : ''}</span>
+                                                    </div>
+                                                </fieldset>
+                                            )}
                                             {meetingForm.prefilledFrom && (
                                                 <div className="mt-3 flex items-center gap-2 rounded-xl px-3 py-2 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-[13px] text-amber-800 dark:text-amber-300">
                                                     <AlertCircle size={14} className="flex-shrink-0" />
@@ -2405,11 +2421,25 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         {meetingForm.date && meetingForm.type !== 'Committee' && !heldAlready && (() => {
                                             const dates = computeMeetingDates(meetingForm.date);
                                             const today = new Date(); today.setHours(0,0,0,0);
-                                            const isPast = (d: string) => new Date(d) < today;
+                                            const isPast = (d: string) => parseDate(d)! < today;
                                             const fmt = (d: string) => new Date(d).toLocaleDateString('en-NZ');
-                                            const daysUntil = (d: string) => Math.ceil((new Date(d).getTime() - today.getTime()) / (1000*60*60*24));
+                                            const daysUntil = (d: string) => daysBetween(today, parseDate(d)!);
+                                            const deadlineTile = (label: string, deadline: string, issued: boolean, issuedDate?: string) => {
+                                                const timing = issued ? noticeTiming(issuedDate, deadline) : null;
+                                                const tone = issued ? (timing!.late ? 'amber' : 'emerald') : isPast(deadline) ? 'red' : 'amber';
+                                                const box = { amber: 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/50', emerald: 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50', red: 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' }[tone];
+                                                const ink = { amber: 'text-amber-700 dark:text-amber-400', emerald: 'text-emerald-700 dark:text-emerald-400', red: 'text-red-600 dark:text-red-400' }[tone];
+                                                return (
+                                                    <div className={`p-3 rounded-xl border ${box} ${ink}`}>
+                                                        <div className="text-[12px] font-bold mb-1">{label}</div>
+                                                        <div className="text-sm font-bold font-mono">{fmt(deadline)}</div>
+                                                        <div className="text-[12px] mt-0.5">{timing ? `${timing.text === 'Met' ? '✓ ' : ''}${timing.text}` : isPast(deadline) ? 'Passed' : `${daysUntil(deadline)}d remaining`}</div>
+                                                    </div>
+                                                );
+                                            };
                                             return (
-                                                <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+                                                <div className={`grid grid-cols-2 gap-3 ${needsNoi(meetingForm) ? 'md:grid-cols-6' : 'md:grid-cols-3'}`}>
+                                                    {needsNoi(meetingForm) && <>
                                                     {/* NOI Preferred */}
                                                     <div className={`p-3 rounded-xl border ${meetingForm.noiIssued ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : isPast(dates.noiPref) ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
                                                         <div className={`text-[12px] font-bold mb-1 ${meetingForm.noiIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.noiPref) ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>NOI Preferred</div>
@@ -2417,11 +2447,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                         <div className="text-[12px] mt-0.5">{meetingForm.noiIssued ? <span className="text-emerald-700 dark:text-emerald-400">✓ Issued {meetingForm.noiIssuedDate ? fmt(meetingForm.noiIssuedDate) : ''}</span> : isPast(dates.noiPref) ? <span className="text-red-600 dark:text-red-400">Passed</span> : <span className="text-slate-500 dark:text-slate-400">{daysUntil(dates.noiPref)}d away</span>}</div>
                                                     </div>
                                                     {/* NOI Statutory */}
-                                                    <div className={`p-3 rounded-xl border ${meetingForm.noiIssued ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : isPast(dates.noiDead) ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/50'}`}>
-                                                        <div className={`text-[12px] font-bold mb-1 ${meetingForm.noiIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.noiDead) ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>NOI Statutory</div>
-                                                        <div className={`text-sm font-bold font-mono ${meetingForm.noiIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.noiDead) ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>{fmt(dates.noiDead)}</div>
-                                                        <div className="text-[12px] mt-0.5">{meetingForm.noiIssued ? <span className="text-emerald-700 dark:text-emerald-400">✓ Met</span> : isPast(dates.noiDead) ? <span className="text-red-600 dark:text-red-400">Passed</span> : <span className="text-amber-700 dark:text-amber-400">{daysUntil(dates.noiDead)}d remaining</span>}</div>
-                                                    </div>
+                                                    {deadlineTile('NOI Deadline', dates.noiDead, !!meetingForm.noiIssued, meetingForm.noiIssuedDate)}
                                                     {/* NOI Response Due — editable */}
                                                     {(() => {
                                                         const meetingPast = !!meetingForm.date && isPast(meetingForm.date);
@@ -2442,21 +2468,22 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                 <div className="flex items-center gap-1 mb-1.5">
                                                                     <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">Remind</span>
                                                                     <input type="number" min={0} max={30} className="w-10 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded px-1 py-0.5 text-[12px] font-mono text-center" value={meetingForm.noiResponseReminderDays ?? 2} onChange={e => setMeetingForm({...meetingForm, noiResponseReminderDays: parseInt(e.target.value) || 0})} />
-                                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">days before</span>
+                                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400 ">working days before</span>
                                                                 </div>
                                                                 {meetingForm.nominationsChecked ? (
                                                                     <div className="flex items-center justify-between">
                                                                         <span className="text-[12px] text-emerald-700 dark:text-emerald-400 font-semibold">✓ Nominations checked {meetingForm.nominationsCheckedDate ? fmt(meetingForm.nominationsCheckedDate) : ''}</span>
-                                                                        <button onClick={() => setMeetingForm({...meetingForm, nominationsChecked: false, nominationsCheckedDate: undefined})} className="text-[12px] text-slate-500 dark:text-slate-400 hover:text-red-500 underline">Undo</button>
+                                                                        <button onClick={() => handleMarkIssued('NOMINATIONS', null)} className="text-[12px] text-slate-500 dark:text-slate-400 hover:text-red-500 underline">Undo</button>
                                                                     </div>
                                                                 ) : (
-                                                                    <button onClick={() => setMeetingForm({...meetingForm, nominationsChecked: true, nominationsCheckedDate: localToday()})} className="w-full text-[12px] font-semibold py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-400 transition-colors">
+                                                                    <button onClick={() => handleMarkIssued('NOMINATIONS', localToday())} className="w-full text-[12px] font-semibold py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-400 transition-colors">
                                                                         Mark nominations as checked
                                                                     </button>
                                                                 )}
                                                             </div>
                                                         );
                                                     })()}
+                                                    </>}
                                                     {/* NOM Preferred */}
                                                     <div className={`p-3 rounded-xl border ${meetingForm.nomIssued ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : isPast(dates.nomPref) ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
                                                         <div className={`text-[12px] font-bold mb-1 ${meetingForm.nomIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.nomPref) ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>NOM Preferred</div>
@@ -2464,11 +2491,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                         <div className="text-[12px] mt-0.5">{meetingForm.nomIssued ? <span className="text-emerald-700 dark:text-emerald-400">✓ Issued {meetingForm.nomIssuedDate ? fmt(meetingForm.nomIssuedDate) : ''}</span> : isPast(dates.nomPref) ? <span className="text-red-600 dark:text-red-400">Passed</span> : <span className="text-slate-500 dark:text-slate-400">{daysUntil(dates.nomPref)}d away</span>}</div>
                                                     </div>
                                                     {/* NOM Statutory */}
-                                                    <div className={`p-3 rounded-xl border ${meetingForm.nomIssued ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : isPast(dates.nomDead) ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/50'}`}>
-                                                        <div className={`text-[12px] font-bold mb-1 ${meetingForm.nomIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.nomDead) ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>NOM Statutory</div>
-                                                        <div className={`text-sm font-bold font-mono ${meetingForm.nomIssued ? 'text-emerald-700 dark:text-emerald-400' : isPast(dates.nomDead) ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>{fmt(dates.nomDead)}</div>
-                                                        <div className="text-[12px] mt-0.5">{meetingForm.nomIssued ? <span className="text-emerald-700 dark:text-emerald-400">✓ Met</span> : isPast(dates.nomDead) ? <span className="text-red-600 dark:text-red-400">Passed</span> : <span className="text-amber-700 dark:text-amber-400">{daysUntil(dates.nomDead)}d remaining</span>}</div>
-                                                    </div>
+                                                    {deadlineTile('NOM Deadline', dates.nomDead, !!meetingForm.nomIssued, meetingForm.nomIssuedDate)}
                                                     {/* Meeting Date */}
                                                     <div className="p-3 rounded-xl border bg-pink-50 dark:bg-pink-900/10 border-pink-200 dark:border-pink-900/30">
                                                         <div className="text-[12px] font-bold mb-1 text-pink-600 dark:text-pink-400">Meeting Date</div>
@@ -2485,6 +2508,16 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             );
                                         })()}
 
+                                        {canEnterResults && !showPostMeetingCard && (
+                                            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm">
+                                                <div>
+                                                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">AGM results {meetingForm.postMeetingUpdateSaved && <span className="text-emerald-700 dark:text-emerald-400">✓ Entered</span>}</p>
+                                                    <p className="text-[13px] text-slate-500 dark:text-slate-400">Levy dates, budget and fund balances approved at the AGM. Enter them any time.</p>
+                                                </div>
+                                                <button onClick={openResults} className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors ${meetingForm.postMeetingUpdateSaved ? 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800' : 'bg-pink-600 hover:bg-pink-700 text-white'}`}>{meetingForm.postMeetingUpdateSaved ? 'Change results' : 'Enter AGM results'}</button>
+                                            </div>
+                                        )}
+
                                         {/* Full-width checklist */}
                                         <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 shadow-sm overflow-hidden">
                                             <div className="flex items-center gap-2 px-5 pt-5 pb-4">
@@ -2494,14 +2527,6 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     <span className={`text-[12px] font-bold ${checkedCount === allChecklistItems.length ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
                                                         {checkedCount}/{allChecklistItems.length}
                                                     </span>
-                                                )}
-                                                {showPostMeetingBadge && (
-                                                    <button
-                                                        onClick={() => setMeetingForm({ ...meetingForm, postMeetingUpdateDismissed: false })}
-                                                        className="ml-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[12px] font-bold bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 hover:bg-amber-100 transition-colors"
-                                                    >
-                                                        <AlertCircle size={11} /> Complex details not yet updated — click to update
-                                                    </button>
                                                 )}
                                             </div>
                                             {allChecklistItems.length > 0 && (
@@ -2513,52 +2538,11 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 </div>
                                             )}
 
-                                            {/* Key dates strip */}
-                                            {meetingForm.date && meetingForm.type !== 'Committee' && !heldAlready && (() => {
-                                                const _today = new Date(); _today.setHours(0,0,0,0);
-                                                const isPast = (d: string) => new Date(d) < _today;
-                                                const fmt = (d: string) => new Date(d).toLocaleDateString('en-NZ');
-                                                const daysUntil = (d: string) => Math.ceil((new Date(d).getTime() - _today.getTime()) / (1000*60*60*24));
-                                                const dates = computeMeetingDates(meetingForm.date!);
-                                                const meetingPast = isPast(meetingForm.date!);
-                                                const chips = [
-                                                    { label: 'NOI Preferred', date: dates.noiPref, done: !!meetingForm.noiIssued, status: meetingForm.noiIssued ? `✓ Issued ${meetingForm.noiIssuedDate ? fmt(meetingForm.noiIssuedDate) : ''}` : isPast(dates.noiPref) ? 'Passed' : `${daysUntil(dates.noiPref)}d away`, color: meetingForm.noiIssued ? 'emerald' : isPast(dates.noiPref) ? 'red' : 'slate' },
-                                                    { label: 'NOI Statutory', date: dates.noiDead, done: !!meetingForm.noiIssued, status: meetingForm.noiIssued ? '✓ Met' : isPast(dates.noiDead) ? 'Passed' : `${daysUntil(dates.noiDead)}d remaining`, color: meetingForm.noiIssued ? 'emerald' : isPast(dates.noiDead) ? 'red' : 'amber' },
-                                                    { label: 'NOI Response Due', date: meetingForm.noiResponseDueDate || '—', done: !!meetingForm.nominationsChecked, status: meetingForm.nominationsChecked ? `✓ Nominations checked${meetingForm.nominationsCheckedDate ? ' ' + fmt(meetingForm.nominationsCheckedDate) : ''}` : meetingForm.noiResponseDueDate ? (!meetingPast && isPast(meetingForm.noiResponseDueDate) ? 'Overdue' : meetingPast ? 'Closed' : `${daysUntil(meetingForm.noiResponseDueDate)}d away`) : 'Not set', color: meetingForm.nominationsChecked ? 'emerald' : meetingForm.noiResponseDueDate && !meetingPast && isPast(meetingForm.noiResponseDueDate) ? 'red' : 'slate' },
-                                                    { label: 'NOM Preferred', date: dates.nomPref, done: !!meetingForm.nomIssued, status: meetingForm.nomIssued ? `✓ Issued ${meetingForm.nomIssuedDate ? fmt(meetingForm.nomIssuedDate) : ''}` : isPast(dates.nomPref) ? 'Passed' : `${daysUntil(dates.nomPref)}d away`, color: meetingForm.nomIssued ? 'emerald' : isPast(dates.nomPref) ? 'red' : 'slate' },
-                                                    { label: 'NOM Statutory', date: dates.nomDead, done: !!meetingForm.nomIssued, status: meetingForm.nomIssued ? '✓ Met' : isPast(dates.nomDead) ? 'Passed' : `${daysUntil(dates.nomDead)}d remaining`, color: meetingForm.nomIssued ? 'emerald' : isPast(dates.nomDead) ? 'red' : 'amber' },
-                                                    { label: 'Meeting Date', date: meetingForm.date, done: false, status: meetingPast ? 'Completed' : `${daysUntil(meetingForm.date)}d away`, color: 'pink' },
-                                                ] as const;
-                                                const colorMap = {
-                                                    emerald: 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40 text-emerald-700 dark:text-emerald-400',
-                                                    red:     'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/40 text-red-700 dark:text-red-400',
-                                                    amber:   'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700/40 text-amber-700 dark:text-amber-400',
-                                                    pink:    'bg-pink-50 dark:bg-pink-900/10 border-pink-200 dark:border-pink-900/30 text-pink-700 dark:text-pink-400',
-                                                    slate:   'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400',
-                                                };
-                                                return (
-                                                    <div className="mx-5 mb-4 border dark:border-slate-700 rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800/30">
-                                                        <div className="px-3 pt-2.5 pb-1 text-[12px] font-bold text-slate-500 dark:text-slate-400">Key Dates</div>
-                                                        <div className="flex overflow-x-auto px-3 pb-3 gap-2 scrollbar-thin">
-                                                            {chips.map(chip => (
-                                                                <div key={chip.label} className={`flex flex-col gap-0.5 px-2.5 py-2 rounded-lg border shrink-0 min-w-[96px] ${colorMap[chip.color]}`}>
-                                                                    <span className="text-[12px] font-bold opacity-80 whitespace-nowrap">{chip.label}</span>
-                                                                    <span className="text-[12px] font-bold font-mono whitespace-nowrap">{chip.date === '—' ? '—' : fmt(chip.date)}</span>
-                                                                    <span className="text-[12px] font-semibold whitespace-nowrap opacity-90">{chip.status}</span>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })()}
-
                                             <div className="space-y-3 px-5 pb-5">
-                                                {(['NOI', 'NOM', 'PRIOR_TO_MEETING', 'AFTER_MEETING'] as const).map(stage => {
+                                                {meetingStages.map(stage => {
                                                     const stageLabel = { NOI: 'NOI', NOM: 'NOM', PRIOR_TO_MEETING: 'Prior to Meeting', AFTER_MEETING: 'After Meeting' }[stage];
-                                                    const items = getChecklistStages(form.type)?.[stage] || [];
-                                                    const progress = meetingForm.checklistProgress || {};
-                                                    const completedDates = meetingForm.checklistDates || {};
-                                                    const doneCount = items.filter(item => progress[item.id]).length;
+                                                    const items = checklist[stage];
+                                                    const doneCount = items.filter(isDoneItem).length;
                                                     const isIssued = stage === 'NOI' ? !!meetingForm.noiIssued : stage === 'NOM' ? !!meetingForm.nomIssued : stage === 'AFTER_MEETING' ? !!meetingForm.minutesIssued : false;
                                                     const issuedDate = stage === 'NOI' ? meetingForm.noiIssuedDate : stage === 'NOM' ? meetingForm.nomIssuedDate : stage === 'AFTER_MEETING' ? meetingForm.minutesIssuedDate : undefined;
                                                     return (
@@ -2571,7 +2555,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                             {doneCount}/{items.length}
                                                                         </span>
                                                                     )}
-                                                                    {stage === 'AFTER_MEETING' && canEditAdminFields && !effectiveLocked && doneCount < items.length && (
+                                                                    {stage === 'AFTER_MEETING' && canEditAdminFields && !effectiveLocked && items.some(i => !isDoneItem(i) && i.action !== 'minutes_issued') && (
                                                                         <button
                                                                             onClick={handleMarkAllAfterMeeting}
                                                                             className="text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-pink-600 border border-slate-200 dark:border-slate-700 hover:border-pink-200 dark:hover:border-pink-700 px-2 py-0.5 rounded transition-colors"
@@ -2584,41 +2568,48 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                     isIssued ? (
                                                                         <div className="flex items-center gap-1">
                                                                             <CheckCircle2 size={10} className="text-emerald-700 dark:text-emerald-400" />
-                                                                            <span className="text-[12px] font-bold text-emerald-700 dark:text-emerald-400">Issued {issuedDate ? new Date(issuedDate).toLocaleDateString('en-NZ') : ''}</span>
-                                                                            {!effectiveLocked && <button onClick={() => handleMarkIssued(stage as 'NOI' | 'NOM' | 'AFTER_MEETING', false)} className="ml-1 text-[12px] text-slate-500 dark:text-slate-400 hover:text-red-500 underline">Undo</button>}
+                                                                            <span className="text-[12px] font-bold text-emerald-700 dark:text-emerald-400">Issued</span>
+                                                                            <input type="date" aria-label={`Date ${stage === 'AFTER_MEETING' ? 'minutes' : stageLabel} issued`} title="Correct this if it went out on another day" max={localToday()} disabled={effectiveLocked}
+                                                                                className="border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-1.5 py-0.5 text-[12px] font-mono disabled:opacity-70"
+                                                                                value={issuedDate || ''} onChange={e => handleMarkIssued(stage, e.target.value)} />
+                                                                            {!effectiveLocked && <button onClick={() => handleMarkIssued(stage, null)} className="ml-1 text-[12px] text-slate-500 dark:text-slate-400 hover:text-red-500 underline">Undo</button>}
                                                                         </div>
                                                                     ) : (
-                                                                        <button onClick={() => handleMarkIssued(stage as 'NOI' | 'NOM' | 'AFTER_MEETING', true)} disabled={effectiveLocked} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 border border-pink-200 hover:border-pink-300 px-2 py-0.5 rounded transition-colors disabled:opacity-40">{stage === 'AFTER_MEETING' ? 'Mark Minutes Issued' : 'Mark as Issued'}</button>
+                                                                        <button onClick={() => handleMarkIssued(stage, localToday())} disabled={effectiveLocked} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 border border-pink-200 hover:border-pink-300 px-2 py-0.5 rounded transition-colors disabled:opacity-40">{stage === 'AFTER_MEETING' ? 'Mark Minutes Issued' : 'Mark as Issued'}</button>
                                                                     )
                                                                 )}
                                                             </div>
                                                             <div>
                                                                 {items.map(item => {
-                                                                    const isDone = progress[item.id] || false;
-                                                                    let dueBadge: React.ReactNode = null;
-                                                                    if (item.dueDaysBeforeMeeting && meetingForm.date && !isDone) {
-                                                                        const d = new Date(meetingForm.date);
-                                                                        d.setDate(d.getDate() + (stage === 'AFTER_MEETING' ? item.dueDaysBeforeMeeting : -item.dueDaysBeforeMeeting));
-                                                                        const daysLeft = daysBetween(new Date(), d);
-                                                                        const dueLabel = daysLeft < 0 ? `Overdue (${d.toLocaleDateString('en-NZ')})` : daysLeft === 0 ? 'Due today' : `Due ${d.toLocaleDateString('en-NZ')}`;
-                                                                        dueBadge = <span className={`ml-auto text-[12px] font-bold px-1.5 py-0.5 rounded shrink-0 ${daysLeft <= 1 ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' : daysLeft <= 7 ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400'}`}>{dueLabel}</span>;
-                                                                    }
-                                                                    const completedOn = completedDates[item.id];
-                                                                    const isOverdue = !isDone && !!(item.dueDaysBeforeMeeting && meetingForm.date && (() => {
-                                                                        const d = new Date(meetingForm.date!);
-                                                                        d.setDate(d.getDate() + (stage === 'AFTER_MEETING' ? item.dueDaysBeforeMeeting! : -item.dueDaysBeforeMeeting!));
-                                                                        return d < new Date();
-                                                                    })());
+                                                                    const isDone = isDoneItem(item);
+                                                                    const due = getItemDue(item, stage, form, meetingForm, systemSettings);
+                                                                    const daysLeft = due ? daysBetween(new Date(), due) : 0;
+                                                                    const isOverdue = !isDone && !!due && daysLeft < 0;
+                                                                    const doneOn = itemDoneDate(item, meetingForm);
+                                                                    const request = item.action === 'accounts' ? getAccountsRequest(form, meetingForm) : null;
+                                                                    const rowId = `task-${item.id}`;
                                                                     return (
-                                                                        <label key={item.id} className={`flex items-center gap-3 py-3 px-3 border-b dark:border-slate-800 last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors border-l-4 ${isDone ? 'opacity-60 border-l-emerald-300 dark:border-l-emerald-700' : isOverdue ? 'border-l-red-400 dark:border-l-red-600 bg-red-50/30 dark:bg-red-950/10' : 'border-l-transparent'}`}>
-                                                                            <input type="checkbox" className="rounded text-pink-600 dark:text-pink-400 focus:ring-pink-500 w-4 h-4 shrink-0" checked={isDone} onChange={() => handleToggleChecklistItem(item.id, stage)} disabled={effectiveLocked} />
-                                                                            <span className={`text-xs flex-1 ${isDone ? 'text-slate-500 dark:text-slate-400 line-through' : 'text-slate-700 dark:text-slate-300'}`}>{item.label}</span>
-                                                                            {isDone && completedOn ? (
-                                                                                <span className="ml-auto text-[12px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 whitespace-nowrap">
-                                                                                    ✓ Completed {new Date(completedOn).toLocaleDateString('en-NZ')}
-                                                                                </span>
-                                                                            ) : dueBadge}
-                                                                        </label>
+                                                                        <div key={item.id} className={`flex items-center gap-3 px-3 border-b dark:border-slate-800 last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors border-l-4 ${isDone ? 'border-l-emerald-300 dark:border-l-emerald-700' : isOverdue ? 'border-l-red-400 dark:border-l-red-600 bg-red-50/30 dark:bg-red-950/10' : 'border-l-transparent'}`}>
+                                                                            <input id={rowId} type="checkbox" className="rounded text-pink-600 dark:text-pink-400 focus:ring-pink-500 w-4 h-4 shrink-0" checked={isDone} onChange={() => handleToggleChecklistItem(item)} disabled={effectiveLocked || !!request} title={request ? 'Ticks itself once accounts have been asked' : undefined} />
+                                                                            <label htmlFor={rowId} className="flex-1 min-w-0 py-3 cursor-pointer">
+                                                                                <span className={`text-[13px] ${isDone ? 'text-slate-500 dark:text-slate-400 line-through' : 'text-slate-700 dark:text-slate-300'}`}>{item.label}</span>
+                                                                                {item.owner && <span className="ml-2 text-[12px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">{item.owner}</span>}
+                                                                                {item.help && !isDone && <span className="block text-[12px] text-slate-500 dark:text-slate-400 mt-0.5 whitespace-pre-line">{item.help}</span>}
+                                                                                {request?.requested && <span className="block text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">{form.agmCycleFinancialsNeededBy ? `Needed by ${formatDateNZ(form.agmCycleFinancialsNeededBy)}. ` : ''}{form.agmCycleFinancialsStatus === 'done' ? 'Accounts have finished them.' : form.agmCycleFinancialsStatus === 'in_progress' ? 'Accounts are working on them.' : form.agmCycleFinancialsAltDate ? `Accounts suggest ${formatDateNZ(form.agmCycleFinancialsAltDate)} instead. Answer in Financial, FYE Schedule.` : form.agmCycleFinancialsConfirmedByAccounts ? 'Accounts have confirmed the date.' : 'Waiting for accounts to confirm.'}</span>}
+                                                                            </label>
+                                                                            {request && !request.started && hasPermission('create_edit_meetings') && !(complex.meetings || []).some(m => m.id === meetingForm.id && m.type === 'AGM' && m.date === meetingForm.date) && <span className="shrink-0 text-[12px] text-slate-500 dark:text-slate-400">Save the meeting first</span>}
+                                                                            {request && !request.started && hasPermission('create_edit_meetings') && (complex.meetings || []).some(m => m.id === meetingForm.id && m.type === 'AGM' && m.date === meetingForm.date) && (
+                                                                                <button onClick={() => openAskAccounts(form.id, meetingForm.id!)} className="shrink-0 text-[12px] font-bold text-pink-700 dark:text-pink-400 border border-pink-200 dark:border-pink-800 hover:bg-pink-50 dark:hover:bg-pink-900/20 px-2.5 py-1 rounded-lg transition-colors">{request.requested ? 'Change date' : 'Ask accounts'}</button>
+                                                                            )}
+                                                                            {item.action === 'results' && canEnterResults && !isDone && (
+                                                                                <button onClick={openResults} className="shrink-0 text-[12px] font-bold text-pink-700 dark:text-pink-400 border border-pink-200 dark:border-pink-800 hover:bg-pink-50 dark:hover:bg-pink-900/20 px-2.5 py-1 rounded-lg transition-colors">Enter AGM results</button>
+                                                                            )}
+                                                                            {isDone ? (!request && doneOn && (
+                                                                                <span className="text-[12px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 whitespace-nowrap">✓ {formatDateNZ(doneOn)}</span>
+                                                                            )) : due && (
+                                                                                <span className={`text-[12px] font-bold px-1.5 py-0.5 rounded shrink-0 ${daysLeft <= 1 ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' : daysLeft <= 7 ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-400'}`}>{daysLeft < 0 ? `Overdue (${due.toLocaleDateString('en-NZ')})` : daysLeft === 0 ? 'Due today' : `Due ${due.toLocaleDateString('en-NZ')}`}</span>
+                                                                            )}
+                                                                        </div>
                                                                     );
                                                                 })}
                                                                 {items.length === 0 && <div className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 italic">No items configured for this stage.</div>}
@@ -2634,8 +2625,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             <div ref={postMeetingCardRef} className="border-2 border-blue-500 dark:border-blue-600 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 shadow-sm">
                                                 <div className="flex items-center gap-2.5 px-5 py-3.5 bg-blue-50 dark:bg-blue-950/30 border-b border-blue-100 dark:border-blue-900/40">
                                                     <div className="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0" />
-                                                    <h3 className="text-xs font-bold text-blue-700 dark:text-blue-400 flex-1">Post-Meeting Update</h3>
-                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400">Updates the complex record</span>
+                                                    <h3 className="text-xs font-bold text-blue-700 dark:text-blue-400 flex-1">AGM results</h3>
+                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400">These are the figures on record now. Change them to what the AGM approved.</span>
                                                 </div>
                                                 <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
                                                     {postMeetingFields.map(field => {
@@ -2759,17 +2750,17 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     <span className="text-[12px] text-slate-500 dark:text-slate-400">Required fields must be filled before saving</span>
                                                     <div className="flex gap-2">
                                                         <button
-                                                            onClick={() => setMeetingForm({ ...meetingForm, postMeetingUpdateDismissed: true })}
+                                                            onClick={() => setResultsOpen(false)}
                                                             className="px-4 py-2 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-xs font-bold rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                                                         >
-                                                            Dismiss
+                                                            Cancel
                                                         </button>
                                                         <button
                                                             onClick={handleSavePostMeeting}
-                                                            disabled={hasRequiredPostMeetingMissing}
+                                                            disabled={hasRequiredPostMeetingMissing || saving}
                                                             className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                                         >
-                                                            Update Figures
+                                                            Save AGM results
                                                         </button>
                                                     </div>
                                                 </div>
@@ -2794,6 +2785,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             </div>
                         </>
                     )}
+
+                    {askAccountsModal}
 
                     {/* AGM email draft modal */}
                     {agmEmailModal && (
@@ -3482,7 +3475,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     )}
                     <div className="flex gap-3 ml-auto">
                         <button onClick={isDirty ? () => setShowDiscardConfirm(true) : onClose} className="px-6 py-2.5 text-slate-600 dark:text-slate-300 font-bold text-sm border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Discard</button>
-                        <button onClick={handleSaveWithLogs} disabled={saving || (!isDirty && !(showPostMeetingCard && !hasRequiredPostMeetingMissing))} className={`px-5 sm:px-8 py-2.5 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 whitespace-nowrap transition-all ${(isDirty || (showPostMeetingCard && !hasRequiredPostMeetingMissing)) ? 'bg-pink-600 hover:bg-pink-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-not-allowed shadow-none'}`}><Save size={18} /> Save Changes</button>
+                        <button onClick={handleSaveWithLogs} disabled={saving || !isDirty} className={`px-5 sm:px-8 py-2.5 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 whitespace-nowrap transition-all ${isDirty ? 'bg-pink-600 hover:bg-pink-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-not-allowed shadow-none'}`}><Save size={18} /> Save Changes</button>
                     </div>
                 </div>
 

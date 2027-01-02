@@ -4,8 +4,8 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { Meeting, MeetingDateSettings } from '../types';
-import { DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
+import { Meeting } from '../types';
+import { getMeetingDateSettings, needsNoi } from '../utils/meetings';
 import { daysBetween } from '../utils/dates';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -125,15 +125,16 @@ const MeetingCalendar: React.FC = () => {
     filtered.forEach(cm => {
       if (!cm.meeting.date || cm.meeting.type === 'Committee' || cm.meeting.recordedAfterwards) return;
       const bc = complexes.find(c => c.id === cm.bcId);
-      const typeKey = bc?.type === 'Incorporated Society' ? 'rs' : 'bc';
-      const sysDefault = systemSettings?.meetingDateSettings?.[typeKey] || DEFAULT_MEETING_DATE_SETTINGS[typeKey];
-      const s: MeetingDateSettings = { ...sysDefault, ...(bc?.meetingDateSettings || {}) };
+      if (!bc) return;
+      const s = getMeetingDateSettings(bc, systemSettings);
       const meetDate = new Date(cm.meeting.date + 'T00:00:00');
       const shift = (days: number) => { const d = new Date(meetDate); d.setDate(d.getDate() + days); return d; };
       const candidates: Array<{ type: KeyDate['type']; label: string; date: Date }> = [
-        { type: 'noi-pref', label: 'NOI Pref', date: shift(-s.noiPreferDays) },
-        { type: 'noi-stat', label: 'NOI Stat', date: shift(-s.noiDeadlineDays) },
-        ...(cm.meeting.noiResponseDueDate ? [{ type: 'noi-resp' as const, label: 'NOI Resp', date: new Date(cm.meeting.noiResponseDueDate + 'T00:00:00') }] : []),
+        ...(needsNoi(cm.meeting) ? [
+          { type: 'noi-pref' as const, label: 'NOI Pref', date: shift(-s.noiPreferDays) },
+          { type: 'noi-stat' as const, label: 'NOI Stat', date: shift(-s.noiDeadlineDays) },
+          ...(cm.meeting.noiResponseDueDate ? [{ type: 'noi-resp' as const, label: 'NOI Resp', date: new Date(cm.meeting.noiResponseDueDate + 'T00:00:00') }] : []),
+        ] : []),
         { type: 'nom-pref', label: 'NOM Pref', date: shift(-s.nomPreferDays) },
         { type: 'nom-stat', label: 'NOM Stat', date: shift(-s.nomDeadlineDays) },
       ];

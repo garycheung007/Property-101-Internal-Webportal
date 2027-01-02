@@ -3,11 +3,11 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ShieldCheck, Calendar, FileCheck, DollarSign, Clock, MessageCircle, Send, Trash2, X, Filter, CheckCircle2, ClipboardList, ExternalLink, ChevronRight, BellOff, Play, FileText, Mail, Phone, MessageSquare, Ban } from 'lucide-react';
-import { Reminder, ReminderType } from '../types';
-import { DEFAULT_MEETING_CHECKLIST, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
+import { MeetingChecklistItem, Reminder, ReminderType } from '../types';
 import StartAgmProcessModal from '../components/StartAgmProcessModal';
 import { useAgmHeld } from '../components/AgmHeldModal';
-import { toLocalISO, localToday, daysBetween, isSnoozeActive } from '../utils/dates';
+import { useAskAccounts, useConfirmReplacedYear } from '../components/AskAccountsModal';
+import { toLocalISO, localToday, parseDate, daysBetween, isSnoozeActive } from '../utils/dates';
 import { getAgmCycle, setLevyStatus } from '../utils/schedules';
 import { isCriticalAlert, snoozeChecker, useDashboardManager } from '../utils/dashboardFilter';
 import { useDialog } from '../contexts/DialogContext';
@@ -16,6 +16,7 @@ import FinishInsuranceCycle from '../components/FinishInsuranceCycle';
 import { finishInsuranceCycle, getInsuranceJob, setInsuranceStep } from '../utils/insurance';
 import { CHECKLIST_RANK, compareJobs, jobLink, jobRank, jobText, jobTiming } from '../utils/jobs';
 import { getLastAgmDetails, getNoiResponseDue } from '../utils/meetingDefaults';
+import { accountsRequestChanges, getChasedStages, getItemDue, getMeetingChecklist, getMeetingDateSettings, hasOwnAlert, isItemDone, needsNoi, needsNom, setItemDone } from '../utils/meetings';
 
 type DashboardCat = 'MEETING' | 'COMPLIANCE' | 'INSURANCE' | 'DEBT' | 'OTHER';
 const ALL_CATS: DashboardCat[] = ['MEETING', 'COMPLIANCE', 'INSURANCE', 'DEBT', 'OTHER'];
@@ -56,12 +57,14 @@ const Dashboard: React.FC = () => {
   const criticalAlertsRef = useRef<HTMLDivElement>(null);
 
   const { confirm } = useDialog();
+  const confirmReplacedYear = useConfirmReplacedYear();
   const [selectedManager, setSelectedManager] = useDashboardManager();
   const [selectedReminder, setSelectedReminder] = useState<Reminder | null>(null);
   const [snoozeTarget, setSnoozeTarget] = useState<Reminder | null>(null);
   const [snoozeGroupItems, setSnoozeGroupItems] = useState<Reminder[]>([]);
   const [agmModalReminder, setAgmModalReminder] = useState<Reminder | null>(null);
   const { openAgmHeld, agmHeldModal } = useAgmHeld();
+  const { openAskAccounts, askAccountsModal } = useAskAccounts();
   const [showAgmRemainingModal, setShowAgmRemainingModal] = useState(false);
   const [dashUrgencyTab, setDashUrgencyTab] = useState<'todo' | 'all' | 'snoozed'>('todo');
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
@@ -100,9 +103,7 @@ const Dashboard: React.FC = () => {
   const upcomingMeetings = filteredComplexes
     .flatMap(c => {
         const todayMs = new Date(new Date().setHours(0,0,0,0));
-        const typeKey = c.type === 'Incorporated Society' ? 'rs' : 'bc';
-        const sysDefault = systemSettings.meetingDateSettings?.[typeKey] || DEFAULT_MEETING_DATE_SETTINGS[typeKey];
-        const mds = { ...sysDefault, ...c.meetingDateSettings };
+        const mds = getMeetingDateSettings(c, systemSettings);
         const results: any[] = [];
 
         const nextMtg = (c.meetings || [])
@@ -125,7 +126,7 @@ const Dashboard: React.FC = () => {
                 noiResponseDueTime: nextMtg.noiResponseDueTime,
                 complexType: c.type,
                 
-                noiNotApplicable: nextMtg.noiNotApplicable,
+                noiNotApplicable: !needsNoi(nextMtg),
                 minutesIssued: nextMtg.minutesIssued,
                 noiIssuedDate: nextMtg.noiIssuedDate,
                 nomIssuedDate: nextMtg.nomIssuedDate,
@@ -135,7 +136,7 @@ const Dashboard: React.FC = () => {
                 noiPrefDays: mds.noiPreferDays,
                 noiDeadDays: mds.noiDeadlineDays,
                 nomPrefDays: mds.nomPreferDays,
-                nomDeadDays: c.isocNomDaysPrior ?? mds.nomDeadlineDays,
+                nomDeadDays: mds.nomDeadlineDays,
                 isPastMeeting: false,
             });
         }
@@ -184,9 +185,8 @@ const Dashboard: React.FC = () => {
       .filter(m => m.type === 'AGM' && new Date(m.date) >= today && new Date(m.date).getFullYear() === currentYear)
       .map(m => {
         agmScheduledIds.add(c.id);
-        const typeKey = c.type === 'Incorporated Society' ? 'rs' : 'bc';
-        const mds = { ...DEFAULT_MEETING_DATE_SETTINGS[typeKey], ...systemSettings.meetingDateSettings?.[typeKey], ...c.meetingDateSettings };
-        return { nomDeadDays: c.isocNomDaysPrior ?? mds.nomDeadlineDays, noiDeadDays: mds.noiDeadlineDays, id: c.id, name: c.name, kind: 'scheduled' as const, sortDate: new Date(m.date + 'T00:00:00'), agmDate: m.date, noiIssued: m.noiIssued, nomIssued: m.nomIssued, noiNotApplicable: m.noiNotApplicable, noiIssuedDate: m.noiIssuedDate, nomIssuedDate: m.nomIssuedDate, nomDueDate: m.nomDueDate, complexType: c.type };
+        const mds = getMeetingDateSettings(c, systemSettings);
+        return { nomDeadDays: mds.nomDeadlineDays, noiDeadDays: mds.noiDeadlineDays, id: c.id, name: c.name, kind: 'scheduled' as const, sortDate: new Date(m.date + 'T00:00:00'), agmDate: m.date, noiIssued: m.noiIssued, nomIssued: m.nomIssued, noiNotApplicable: !needsNoi(m), noiIssuedDate: m.noiIssuedDate, nomIssuedDate: m.nomIssuedDate, nomDueDate: m.nomDueDate, complexType: c.type };
       })
   );
   const groupB: AgmRemainingEntry[] = filteredComplexes.flatMap(c => {
@@ -201,48 +201,24 @@ const Dashboard: React.FC = () => {
   ];
   const agmsRemainingThisYear = agmRemainingList.length;
 
-  const meetingChecklistItems = filteredComplexes.flatMap(c => {
-    const tplKey = c.type === 'Incorporated Society' ? 'rs' : 'bc';
-    const meetingChecklistTemplates = systemSettings.meetingChecklistTemplates?.[tplKey] || DEFAULT_MEETING_CHECKLIST[tplKey];
-    return (c.meetings || []).flatMap(meeting => {
-      const mtgDate = new Date(meeting.date);
-      if (isNaN(mtgDate.getTime())) return [];
-      const isFuture = mtgDate >= today;
-      const noiDone = meeting.noiIssued || meeting.noiNotApplicable;
-      const progress = meeting.checklistProgress || {};
-      const items: any[] = [];
-
-      if (isFuture && noiDone && meeting.nomIssued && !meeting.minutesIssued) {
-        const priorDue = subtractWorkingDays(mtgDate, 2);
-        (meetingChecklistTemplates.PRIOR_TO_MEETING || [])
-          .filter(item => !progress[item.id] && !item.dueDaysBeforeMeeting)
-          .forEach(item => items.push({
-            key: `ptm-${meeting.id}-${item.id}`,
-            bcId: c.id, bcName: c.name,
-            meetingId: meeting.id, meetingDate: meeting.date, meetingType: meeting.type,
-            stage: 'PRIOR_TO_MEETING',
-            item,
-            dueDate: toLocalISO(priorDue)
-          }));
-      }
-
-      if (!isFuture && !meeting.minutesIssued && !meeting.recordedAfterwards) {
-        (meetingChecklistTemplates.AFTER_MEETING || [])
-          .filter(item => !progress[item.id] && !item.dueDaysBeforeMeeting)
-          .forEach(item => items.push({
-            key: `am-${meeting.id}-${item.id}`,
-            bcId: c.id, bcName: c.name,
-            meetingId: meeting.id, meetingDate: meeting.date, meetingType: meeting.type,
-            stage: 'AFTER_MEETING',
-            item,
-            dueDate: meeting.date
-          }));
-      }
-
-      return items;
-    });
-  }
-  );
+  // Checklist tasks without a due date. Dated ones are alerts.
+  const meetingChecklistItems = filteredComplexes.flatMap(c => (c.meetings || []).flatMap(meeting => {
+    const mtgDate = parseDate(meeting.date);
+    if (!mtgDate) return [];
+    const isFuture = mtgDate >= today;
+    const noticesSent = (meeting.noiIssued || !needsNoi(meeting)) && (meeting.nomIssued || !needsNom(meeting));
+    const stage = isFuture ? 'PRIOR_TO_MEETING' as const : 'AFTER_MEETING' as const;
+    if ((isFuture && !noticesSent) || !getChasedStages(meeting).includes(stage)) return [];
+    return getMeetingChecklist(systemSettings, c, meeting)[stage]
+      .filter(item => !hasOwnAlert(item) && !getItemDue(item, stage, c, meeting, systemSettings) && !isItemDone(item, meeting, c))
+      .map(item => ({
+        key: `${isFuture ? 'ptm' : 'am'}-${meeting.id}-${item.id}`,
+        bcId: c.id, bcName: c.name,
+        meetingId: meeting.id, meetingDate: meeting.date, meetingType: meeting.type,
+        stage, item,
+        dueDate: isFuture ? toLocalISO(subtractWorkingDays(mtgDate, 2)) : meeting.date,
+      }));
+  }));
 
   const getCatForAlert = (type: ReminderType, message: string): DashboardCat => {
     if (type === ReminderType.INSURANCE || type === ReminderType.INSURANCE_VALUATION) return 'INSURANCE';
@@ -444,14 +420,11 @@ const Dashboard: React.FC = () => {
     }];
     // An overdue AGM may be booked for after the next year end: accounts then prepare that year.
     const cycle = getAgmCycle({ ...bc, meetings, agmCycleYear: alertYear });
+    const requestYear = cycle ? cycle.yearEnd.getFullYear() : alertYear;
+    if (!await confirmReplacedYear(bc, requestYear)) return;
     await patchComplex(bc, {
       meetings,
-      agmCycleYear: cycle ? cycle.yearEnd.getFullYear() : alertYear,
-      agmCycleFinancialsNeededBy: financialsNeededBy,
-      agmCycleFinancialsNotes: notes || undefined,
-      agmCycleFinancialsStatus: 'not_started',
-      agmCycleFinancialsConfirmedByAccounts: false,
-      agmCycleFinancialsAltDate: undefined,
+      ...accountsRequestChanges(bc, requestYear, financialsNeededBy, notes),
     });
     setAgmModalReminder(null);
     navigate(`/complexes?id=${bc.id}&tab=meetings&from=dashboard`);
@@ -529,10 +502,25 @@ const Dashboard: React.FC = () => {
     catch { showToast('The new date was saved, but the History entry was not.', 'error'); }
   };
 
-  const handleChecklistTick = async (ci: any) => {
+  const handleChecklistTick = async (ci: { bcId: string; meetingId: string; item: MeetingChecklistItem }) => {
     const meeting = complexes.find(c => c.id === ci.bcId)?.meetings?.find(m => m.id === ci.meetingId);
     if (!meeting) { navigate(`/complexes?id=${ci.bcId}&tab=meetings&from=dashboard`); return; }
-    await patchMeeting(ci.bcId, meeting, { checklistProgress: { ...(meeting.checklistProgress || {}), [ci.item.id]: true }, checklistDates: { ...(meeting.checklistDates || {}), [ci.item.id]: localToday() } });
+    await patchMeeting(ci.bcId, meeting, setItemDone(ci.item, meeting, true));
+  };
+
+  /** The checklist task behind an alert, with the meeting it belongs to. */
+  const findTask = (rem: Reminder): { bcId: string; meetingId: string; item: MeetingChecklistItem } | null => {
+    const prefix = `chk-${rem.bcId}-${rem.meetingId}-`;
+    const bc = complexes.find(c => c.id === rem.bcId), meeting = bc?.meetings?.find(m => m.id === rem.meetingId);
+    if (!bc || !meeting || !rem.id.startsWith(prefix)) return null;
+    const item = Object.values(getMeetingChecklist(systemSettings, bc, meeting)).flat().find(i => i.id === rem.id.slice(prefix.length));
+    return item ? { bcId: bc.id, meetingId: meeting.id, item } : null;
+  };
+  const getTaskAction = (task: { bcId: string; meetingId: string; item: MeetingChecklistItem }): { label: string; icon?: React.ReactNode; run: () => void } => {
+    const open = { label: 'Open', icon: <ExternalLink size={12} />, run: () => navigate(`/complexes?id=${task.bcId}&tab=meetings&meeting=${task.meetingId}&from=dashboard`) };
+    if (task.item.action === 'accounts') return hasPermission('create_edit_meetings') ? { label: 'Ask accounts', icon: <FileText size={13} />, run: () => openAskAccounts(task.bcId, task.meetingId) } : open;
+    if (task.item.action === 'results') return { ...open, label: 'Enter results' };
+    return { label: 'Tick done', icon: <CheckCircle2 size={13} />, run: () => handleChecklistTick(task) };
   };
 
   const openLevyLog = (rem: Reminder) => {
@@ -548,10 +536,10 @@ const Dashboard: React.FC = () => {
 
   /** The one button that moves a job along. Without the right permission it only opens the complex. */
   const getJobAction = (item: PropertyItem): { label: string; icon?: React.ReactNode; run: () => void } => {
-    if (item.kind === 'checklist') return { label: 'Tick done', icon: <CheckCircle2 size={13} />, run: () => handleChecklistTick(item.ci) };
+    if (item.kind === 'checklist') return getTaskAction(item.ci);
     const { rem } = item;
-    const checklistPrefix = `chk-${rem.bcId}-${rem.meetingId}-`;
-    if (rem.id.startsWith(checklistPrefix)) return { label: 'Tick done', icon: <CheckCircle2 size={13} />, run: () => handleChecklistTick({ bcId: rem.bcId, meetingId: rem.meetingId, item: { id: rem.id.slice(checklistPrefix.length) } }) };
+    const task = findTask(rem);
+    if (task) return getTaskAction(task);
     if (rem.insurance && canTickInsurance) {
       if (rem.insurance.enterExpiry) return { label: 'Enter new expiry', icon: <ShieldCheck size={13} />, run: () => setFinishBcId(rem.bcId) };
       if (rem.insurance.stepId) return { label: 'Tick done', icon: <CheckCircle2 size={13} />, run: () => handleInsuranceTick(rem) };
@@ -1071,7 +1059,7 @@ const Dashboard: React.FC = () => {
           // checklist
           return (
             <div key={item.id} className="flex items-start gap-2 px-4 py-2.5 border-l-2 border-amber-400 dark:border-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 group transition-colors">
-              <button onClick={e => { e.stopPropagation(); handleChecklistTick(item.ci); }} aria-label={`Mark done: ${item.ci.item.label}`} className="mt-0.5 shrink-0 w-4 h-4 rounded border-2 border-amber-400 dark:border-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30 flex items-center justify-center transition-colors" title="Mark done" />
+              <button onClick={e => { e.stopPropagation(); getTaskAction(item.ci).run(); }} aria-label={`${getTaskAction(item.ci).label}: ${item.ci.item.label}`} className="mt-0.5 shrink-0 w-4 h-4 rounded border-2 border-amber-400 dark:border-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30 flex items-center justify-center transition-colors" title={getTaskAction(item.ci).label} />
               <div className="flex-1 min-w-0 cursor-pointer" onClick={() => navigate(`/complexes?id=${item.ci.bcId}&tab=meetings&from=dashboard`)}>
                 <div className="text-[12px] text-slate-500 dark:text-slate-400 line-clamp-3 leading-snug">{itemText(item)}</div>
                 <span className={`inline-block text-[12px] font-bold px-1.5 py-0.5 rounded border mt-1 ${chip.cls}`}>{chip.label}</span>
@@ -1194,6 +1182,7 @@ const Dashboard: React.FC = () => {
         );
       })()}
       {agmHeldModal}
+      {askAccountsModal}
       {finishBcId && (() => {
         const bc = complexes.find(c => c.id === finishBcId);
         return bc && (

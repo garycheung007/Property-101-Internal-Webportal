@@ -16,6 +16,7 @@ import { useDialog } from '../contexts/DialogContext';
 import { useToast } from '../contexts/ToastContext';
 import EmailButtons from '../components/EmailButtons';
 import { localToday } from '../utils/dates';
+import { needsNoi } from '../utils/meetings';
 
 type TemplateKey = 'noiCoverLetter' | 'responseForm' | 'debtCollectionFlowchart' | 'noticeOfDelegation' | 'aigAssociationLiabilityBc' | 'noiCoverLetterIsoc' | 'responseFormIsoc' | 'debtCollectionFlowchartIsoc' | 'declarationFormIsoc' | 'aigAssociationLiabilityIsoc';
 
@@ -198,11 +199,11 @@ const MeetingDocsTest: React.FC = () => {
   const offerMarkIssued = async (key: TemplateKey) => {
     if (key !== 'noiCoverLetter' && key !== 'noiCoverLetterIsoc') return;
     const meeting = selectedMeeting, bc = selectedComplex;
-    if (!bc || !meeting?.date || meeting.date < localToday() || meeting.noiIssued || meeting.noiNotApplicable || !hasPermission('create_edit_meetings')) return;
+    if (!bc || !meeting?.date || meeting.date < localToday() || meeting.noiIssued || !needsNoi(meeting) || !hasPermission('create_edit_meetings')) return;
     // Meetings are loaded once at login, so a colleague may have marked it since.
     try {
       const live = (await getDoc(doc(db, 'complexes', bc.id, 'meetings', meeting.id))).data();
-      if (!live || live.noiIssued || live.noiNotApplicable) return;
+      if (!live || live.noiIssued || !needsNoi(live as Meeting)) return;
     } catch { return; }
     const date = new Date(meeting.date + 'T00:00:00').toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
     const yes = await confirm({

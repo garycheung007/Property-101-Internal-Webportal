@@ -1,33 +1,14 @@
-import { BodyCorporate, Reminder, ReminderType, InsuranceSettings, MeetingChecklistItem, MeetingDateSettings, SystemSettings } from '../types';
-import { DEFAULT_INSURANCE_SETTINGS, DEFAULT_MEETING_DATE_SETTINGS } from '../constants/defaults';
+import { BodyCorporate, Reminder, ReminderType, InsuranceSettings, SystemSettings } from '../types';
+import { DEFAULT_INSURANCE_SETTINGS } from '../constants/defaults';
 import { parseDate, toLocalISO, addDays, daysBetween, parseFyeDate } from './dates';
 import { getInsuranceJob, INSURANCE_ALERT_DAYS, INSURANCE_URGENT_DAYS } from './insurance';
+import { getChasedStages, getItemDue, getMeetingChecklist, getMeetingDateSettings, getNominations, hasOwnAlert, isItemDone, needsNoi, needsNom } from './meetings';
 import { getAgmCycle, getLevyInstalments, getLtmpDue, getRenewalState, isLevyOutstanding, levyReminderDate } from './schedules';
 
-const subtractWorkingDays = (date: Date, n: number): Date => {
-  const result = new Date(date);
-  let count = 0;
-  while (count < n) {
-    result.setDate(result.getDate() - 1);
-    if (result.getDay() !== 0 && result.getDay() !== 6) count++;
-  }
-  return result;
-};
-
-type StageTemplates = { NOI: MeetingChecklistItem[]; NOM: MeetingChecklistItem[]; PRIOR_TO_MEETING: MeetingChecklistItem[]; AFTER_MEETING: MeetingChecklistItem[]; };
-type ChecklistTemplates = { bc: StageTemplates; rs: StageTemplates; };
-type MeetingDateConfig = { bc: MeetingDateSettings; rs: MeetingDateSettings; };
-
-export function generateReminders(complexes: BodyCorporate[], settings: InsuranceSettings = DEFAULT_INSURANCE_SETTINGS, checklistTemplates?: ChecklistTemplates, meetingDateConfig?: MeetingDateConfig, systemSettings?: SystemSettings, meetingsLoaded = true): Reminder[] {
+export function generateReminders(complexes: BodyCorporate[], settings: InsuranceSettings = DEFAULT_INSURANCE_SETTINGS, systemSettings?: SystemSettings, meetingsLoaded = true): Reminder[] {
   const reminders: Reminder[] = [];
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const nzDate = (d: Date) => d.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' });
-
-  const getDateSettings = (bc: BodyCorporate): MeetingDateSettings => {
-    const typeKey = bc.type === 'Incorporated Society' ? 'rs' : 'bc';
-    const sysDefault = meetingDateConfig?.[typeKey] || DEFAULT_MEETING_DATE_SETTINGS[typeKey];
-    return { ...sysDefault, ...bc.meetingDateSettings };
-  };
 
   complexes.filter(c => !c.isArchived).forEach(bc => {
     // Insurance: one line per complex, showing the next step that is due.
@@ -59,9 +40,9 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
     // NOI/NOM reminders — upcoming meetings only
     (bc.meetings || []).forEach(meeting => {
       const mtgDate = parseDate(meeting.date);
-      if (!mtgDate || mtgDate < today) return;
+      if (!mtgDate || mtgDate < today || !needsNom(meeting)) return;
 
-      const s = getDateSettings(bc);
+      const s = getMeetingDateSettings(bc, systemSettings);
       const noiPref = new Date(mtgDate); noiPref.setDate(noiPref.getDate() - s.noiPreferDays);
       const noiDead = new Date(mtgDate); noiDead.setDate(noiDead.getDate() - s.noiDeadlineDays);
       const nomPref = new Date(mtgDate); nomPref.setDate(nomPref.getDate() - s.nomPreferDays);
@@ -85,7 +66,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
         });
       };
 
-      if (!meeting.noiIssued && !meeting.noiNotApplicable) {
+      if (!meeting.noiIssued && needsNoi(meeting)) {
         processMeetingTask('NOI', noiPref, noiDead, false, false);
       } else if (!meeting.nomIssued) {
         processMeetingTask('NOM', nomPref, nomDead, false, false);
@@ -98,7 +79,7 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
       const mtgDate = parseDate(meeting.date);
       if (!mtgDate || mtgDate >= today) return;
 
-      const s = getDateSettings(bc);
+      const s = getMeetingDateSettings(bc, systemSettings);
       const minPref = new Date(mtgDate); minPref.setDate(minPref.getDate() + s.minutesPreferDays);
       const minDead = new Date(mtgDate); minDead.setDate(minDead.getDate() + s.minutesDeadlineDays);
 
@@ -118,58 +99,53 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
     });
   });
 
-  // Checklist item due-date reminders
-  if (checklistTemplates) {
-    complexes.filter(c => !c.isArchived).forEach(bc => {
-      const stageTemplates = bc.type === 'Incorporated Society' ? checklistTemplates.rs : checklistTemplates.bc;
-      (bc.meetings || []).forEach(meeting => {
-        const mtgDate = parseDate(meeting.date);
-        if (!mtgDate) return;
-        if (meeting.minutesIssued || meeting.recordedAfterwards) return;
-        const progress = meeting.checklistProgress || {};
-        (['NOI', 'NOM', 'PRIOR_TO_MEETING', 'AFTER_MEETING'] as const).forEach(stage => {
-          (stageTemplates[stage] || []).forEach(item => {
-            if (!item.dueDaysBeforeMeeting || progress[item.id]) return;
-            const dueDate = new Date(mtgDate);
-            dueDate.setDate(dueDate.getDate() + (stage === 'AFTER_MEETING' ? item.dueDaysBeforeMeeting : -item.dueDaysBeforeMeeting));
-            const daysUntilDue = daysBetween(today, dueDate);
-            if (daysUntilDue > 7) return;
-            const id = `chk-${bc.id}-${meeting.id}-${item.id}`;
-            const dueDateStr = toLocalISO(dueDate);
-            const msg = `CHECKLIST: "${item.label}" — ${meeting.type} on ${mtgDate.toLocaleDateString('en-NZ')}`;
-            reminders.push({
-              id, bcId: bc.id, bcName: bc.name,
-              type: daysUntilDue < 0 ? ReminderType.AGM : ReminderType.UPCOMING_ACTION,
-              dueDate: dueDateStr,
-              message: msg,
-              severity: daysUntilDue <= 1 ? 'high' : 'medium',
-              meetingId: meeting.id,
-            });
+  // Checklist tasks, from 7 days before they are due
+  complexes.filter(c => !c.isArchived).forEach(bc => {
+    (bc.meetings || []).forEach(meeting => {
+      const mtgDate = parseDate(meeting.date);
+      if (!mtgDate) return;
+      const checklist = getMeetingChecklist(systemSettings, bc, meeting, today);
+      getChasedStages(meeting).forEach(stage => {
+        checklist[stage].forEach(item => {
+          if (hasOwnAlert(item) || isItemDone(item, meeting, bc, today)) return;
+          const due = getItemDue(item, stage, bc, meeting, systemSettings);
+          const daysUntilDue = due ? daysBetween(today, due) : Infinity;
+          if (!due || daysUntilDue > 7) return;
+          reminders.push({
+            id: `chk-${bc.id}-${meeting.id}-${item.id}`, bcId: bc.id, bcName: bc.name,
+            type: daysUntilDue < 0 ? ReminderType.AGM : ReminderType.UPCOMING_ACTION,
+            dueDate: toLocalISO(due),
+            message: `CHECKLIST: "${item.label}" — ${meeting.type} on ${mtgDate.toLocaleDateString('en-NZ')}${item.owner ? ` (${item.owner})` : ''}`,
+            severity: daysUntilDue <= 1 ? 'high' : 'medium',
+            meetingId: meeting.id,
           });
         });
       });
     });
-  }
+  });
 
-  // NOI response due reminders — fires N working days before response due date
+  // Nominations: one alert a few working days before they close, which stays until they are checked
   complexes.filter(c => !c.isArchived).forEach(bc => {
     (bc.meetings || []).forEach(meeting => {
-      if (!meeting.noiResponseDueDate || meeting.recordedAfterwards || meeting.nominationsChecked || meeting.nomIssued || meeting.minutesIssued) return;
-      const responseDue = new Date(meeting.noiResponseDueDate + 'T00:00:00');
-      const reminderDays = meeting.noiResponseReminderDays ?? 2;
-      const triggerDate = reminderDays > 0 ? subtractWorkingDays(responseDue, reminderDays) : responseDue;
-      if (today < triggerDate) return;
-      const isOverdue = today > responseDue;
-      const formattedDate = responseDue.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' });
-      const timeStr = meeting.noiResponseDueTime ? ` at ${new Date('1970-01-01T' + meeting.noiResponseDueTime).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit' })}` : '';
+      const mtgDate = parseDate(meeting.date);
+      if (!mtgDate || mtgDate < today || meeting.recordedAfterwards || meeting.minutesIssued) return;
+      const nominations = getNominations(bc, meeting, systemSettings);
+      const task = Object.values(getMeetingChecklist(systemSettings, bc, meeting, today)).flat().find(i => i.action === 'nominations');
+      if (!nominations || meeting.nominationsChecked || (task && isItemDone(task, meeting, bc, today))) return;
+      const { closes, check, dateSet } = nominations;
+      // With no date entered and no NOI sent, nobody has been asked for nominations yet.
+      if (today < check || (!dateSet && !meeting.noiIssued)) return;
+      const closed = today > closes;
+      const time = dateSet && meeting.noiResponseDueTime ? ` at ${new Date('1970-01-01T' + meeting.noiResponseDueTime).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit' })}` : '';
       reminders.push({
         id: `noi-resp-${bc.id}-${meeting.id}`,
         bcId: bc.id,
         bcName: bc.name,
-        type: isOverdue ? ReminderType.AGM : ReminderType.UPCOMING_ACTION,
-        dueDate: meeting.noiResponseDueDate,
-        message: `${isOverdue ? 'OVERDUE' : 'ACTION'}: Check nominations for ${meeting.type} — response due ${formattedDate}${timeStr}`,
-        severity: isOverdue ? 'high' : 'medium',
+        type: closed ? ReminderType.AGM : ReminderType.UPCOMING_ACTION,
+        dueDate: toLocalISO(closes),
+        doBy: toLocalISO(check),
+        message: `${closed ? 'OVERDUE' : 'ACTION'}: Check nominations for the ${meeting.type} on ${nzDate(mtgDate)}. They ${closed ? 'closed' : 'close'} ${nzDate(closes)}${time}${closed ? '' : ', so send a reminder if none have come in'}`,
+        severity: closed ? 'high' : 'medium',
         meetingId: meeting.id,
       });
     });

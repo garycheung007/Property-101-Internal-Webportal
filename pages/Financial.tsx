@@ -124,7 +124,10 @@ const Financial: React.FC = () => {
         return a.daysUntilFYE - b.daysUntilFYE;
     });
 
-    const fyeActionCount = fyeRows.filter(r => !r.hasAgm && r.daysUntilFYE <= 30).length;
+    // A date has been asked for and accounts have not answered yet.
+    const isWaitingForAccounts = (bc: typeof complexes[0]) => !!bc.agmCycleFinancialsNeededBy && !bc.agmCycleFinancialsConfirmedByAccounts && !bc.agmCycleFinancialsAltDate
+        && bc.agmCycleFinancialsStatus !== 'in_progress' && bc.agmCycleFinancialsStatus !== 'done';
+    const fyeActionCount = fyeRows.filter(r => (!r.hasAgm && r.daysUntilFYE <= 30) || (r.isCycleDataCurrent && isWaitingForAccounts(r.bc))).length;
 
     const handleFyeConfirm = async (bc: typeof complexes[0]) => {
         setFyeUpdatingId(bc.id);
@@ -388,7 +391,7 @@ const Financial: React.FC = () => {
                                                     ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800"><AlertCircle size={9} />No AGM Scheduled</span>
                                                     : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">Not Started</span>;
                                             } else {
-                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">Not Started</span>;
+                                                statusBadge = <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">Not requested yet</span>;
                                             }
 
                                             return (

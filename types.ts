@@ -3,6 +3,14 @@ export interface MeetingChecklistItem {
   id: string;
   label: string;
   dueDaysBeforeMeeting?: number;
+  // How to do the task, shown under its name
+  help?: string;
+  // Who usually does it. A label only: anyone can tick the task
+  owner?: 'Manager';
+  // The job this task is linked to, so doing either one completes both
+  action?: 'noi_issued' | 'nom_issued' | 'minutes_issued' | 'nominations' | 'accounts' | 'results';
+  // Meetings held before this date do not get the task
+  since?: string;
 }
 
 export interface PostMeetingField {
@@ -400,6 +408,7 @@ export interface SystemSettings {
   meetingChecklistTemplates?: {
     bc: { NOI: MeetingChecklistItem[]; NOM: MeetingChecklistItem[]; PRIOR_TO_MEETING: MeetingChecklistItem[]; AFTER_MEETING: MeetingChecklistItem[] };
     rs: { NOI: MeetingChecklistItem[]; NOM: MeetingChecklistItem[]; PRIOR_TO_MEETING: MeetingChecklistItem[]; AFTER_MEETING: MeetingChecklistItem[] };
+    committee?: { NOI: MeetingChecklistItem[]; NOM: MeetingChecklistItem[]; PRIOR_TO_MEETING: MeetingChecklistItem[]; AFTER_MEETING: MeetingChecklistItem[] };
   };
   meetingVenues?: string[];
   disclosureStandardParagraph?: string;

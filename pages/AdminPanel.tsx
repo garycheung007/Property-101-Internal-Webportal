@@ -244,6 +244,15 @@ const InsuranceExpiryRow: React.FC<{ bc: BodyCorporate; onSave: (bc: BodyCorpora
     );
 };
 
+const CHECKLIST_LINKS: Array<{ value: NonNullable<MeetingChecklistItem['action']>; label: string }> = [
+    { value: 'noi_issued', label: 'Linked: NOI issued' },
+    { value: 'nom_issued', label: 'Linked: NOM issued' },
+    { value: 'minutes_issued', label: 'Linked: minutes issued' },
+    { value: 'nominations', label: 'Linked: nominations checked' },
+    { value: 'accounts', label: 'Linked: accounts asked (AGM only)' },
+    { value: 'results', label: 'Linked: AGM results entered' },
+];
+
 const POST_MEETING_FIELD_OPTIONS: Array<{ fieldKey: string; label: string }> = [
     { fieldKey: 'levyInstalments',           label: 'No. of Levy Instalments' },
     { fieldKey: 'levyDueDates',              label: 'Levy Due Dates' },
@@ -339,8 +348,11 @@ const AdminPanel: React.FC = () => {
     const [localChecklists, setLocalChecklists] = useState({
         bc: { ...emptyStages, ...(systemSettings.meetingChecklistTemplates?.bc || DEFAULT_MEETING_CHECKLIST.bc) },
         rs: { ...emptyStages, ...(systemSettings.meetingChecklistTemplates?.rs || DEFAULT_MEETING_CHECKLIST.rs) },
+        committee: { ...emptyStages, ...(systemSettings.meetingChecklistTemplates?.committee || DEFAULT_MEETING_CHECKLIST.committee) },
     });
-    const [checklistType, setChecklistType] = useState<'bc' | 'rs'>('bc');
+    const [checklistType, setChecklistType] = useState<'bc' | 'rs' | 'committee'>('bc');
+    const updateChecklistItem = (stage: 'NOI' | 'NOM' | 'PRIOR_TO_MEETING' | 'AFTER_MEETING', idx: number, changes: Partial<MeetingChecklistItem>) =>
+        setLocalChecklists(prev => ({ ...prev, [checklistType]: { ...prev[checklistType], [stage]: prev[checklistType][stage].map((it: MeetingChecklistItem, i: number) => i === idx ? { ...it, ...changes } : it) } }));
     const [checklistDrag, setChecklistDrag] = useState<{ stage: string; fromIdx: number; overIdx: number } | null>(null);
     const [workflowDrag, setWorkflowDrag] = useState<{ fromIdx: number; overIdx: number } | null>(null);
     const [localMeetingDateSettings, setLocalMeetingDateSettings] = useState({
@@ -403,6 +415,7 @@ const AdminPanel: React.FC = () => {
             setLocalChecklists({
                 bc: { ...empty, ...(tpl.bc || DEFAULT_MEETING_CHECKLIST.bc) },
                 rs: { ...empty, ...(tpl.rs || DEFAULT_MEETING_CHECKLIST.rs) },
+                committee: { ...empty, ...(tpl.committee || DEFAULT_MEETING_CHECKLIST.committee) },
             });
         }
         if (systemSettings.meetingDateSettings) {
@@ -1760,10 +1773,13 @@ const AdminPanel: React.FC = () => {
                                     <div className="flex rounded-lg overflow-hidden border dark:border-slate-700 text-xs font-bold">
                                         <button onClick={() => setChecklistType('bc')} className={`px-4 py-1.5 transition-colors ${checklistType === 'bc' ? 'bg-pink-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>Body Corporate</button>
                                         <button onClick={() => setChecklistType('rs')} className={`px-4 py-1.5 transition-colors border-l dark:border-slate-700 ${checklistType === 'rs' ? 'bg-pink-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>Resident Society</button>
+                                        <button onClick={() => setChecklistType('committee')} className={`px-4 py-1.5 transition-colors border-l dark:border-slate-700 ${checklistType === 'committee' ? 'bg-pink-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>Committee Meetings</button>
                                     </div>
                                 </div>
 
-                                {(['NOI', 'NOM', 'PRIOR_TO_MEETING', 'AFTER_MEETING'] as const).map(stage => {
+                                <p className="text-sm text-slate-600 dark:text-slate-300">{checklistType === 'committee' ? 'Used for committee meetings of both types. They have no NOI or NOM.' : 'Used for AGMs, EGMs and SGMs.'} A task you add applies to meetings held from today. A linked task ticks itself when that job is done, and doing the task does the job.</p>
+
+                                {(checklistType === 'committee' ? ['PRIOR_TO_MEETING', 'AFTER_MEETING'] as const : ['NOI', 'NOM', 'PRIOR_TO_MEETING', 'AFTER_MEETING'] as const).map(stage => {
                                     const stageLabel = { NOI: 'NOI', NOM: 'NOM', PRIOR_TO_MEETING: 'Prior to Meeting', AFTER_MEETING: 'After Meeting' }[stage];
                                     return (
                                     <div key={stage} className="space-y-4">
@@ -1806,33 +1822,34 @@ const AdminPanel: React.FC = () => {
                                                     <span className="cursor-grab text-slate-500 dark:text-slate-400 hover:text-slate-400 shrink-0 active:cursor-grabbing">
                                                         <GripVertical size={16} />
                                                     </span>
-                                                    <input
-                                                        type="text"
-                                                        className="flex-1 bg-white dark:bg-slate-900 border dark:border-slate-700 rounded-lg p-2 text-sm"
-                                                        value={item.label}
-                                                        onChange={(e) => {
-                                                            const next = { ...localChecklists };
-                                                            const stageItems = [...next[checklistType][stage]];
-                                                            stageItems[idx] = { ...stageItems[idx], label: e.target.value };
-                                                            next[checklistType] = { ...next[checklistType], [stage]: stageItems };
-                                                            setLocalChecklists(next);
-                                                        }}
-                                                    />
+                                                    <div className="flex-1 min-w-0 space-y-1.5">
+                                                        <input type="text" aria-label="Task name" className="w-full bg-white dark:bg-slate-900 border dark:border-slate-700 rounded-lg p-2 text-sm" value={item.label} onChange={e => updateChecklistItem(stage, idx, { label: e.target.value })} />
+                                                        <div className="flex flex-wrap gap-2">
+                                                            <input type="text" aria-label="Instructions" placeholder="Instructions (optional)" className="flex-1 min-w-[200px] bg-white dark:bg-slate-900 border dark:border-slate-700 rounded-lg px-2 py-1.5 text-[13px]" value={item.help || ''} onChange={e => updateChecklistItem(stage, idx, { help: e.target.value || undefined })} />
+                                                            <select aria-label="Linked to" className="bg-white dark:bg-slate-900 border dark:border-slate-700 rounded-lg px-2 py-1.5 text-[13px]" value={item.action || ''} onChange={e => updateChecklistItem(stage, idx, { action: (e.target.value || undefined) as MeetingChecklistItem['action'] })}>
+                                                                <option value="">Not linked</option>
+                                                                {CHECKLIST_LINKS.filter(l => checklistType !== 'committee' || l.value === 'minutes_issued').map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+                                                            </select>
+                                                            <select aria-label="Who does it" className="bg-white dark:bg-slate-900 border dark:border-slate-700 rounded-lg px-2 py-1.5 text-[13px]" value={item.owner || ''} onChange={e => updateChecklistItem(stage, idx, { owner: (e.target.value || undefined) as MeetingChecklistItem['owner'] })}>
+                                                                <option value="">Anyone</option>
+                                                                <option value="Manager">Manager</option>
+                                                            </select>
+                                                        </div>
+                                                    </div>
+                                                    {item.action === 'nominations' ? (
+                                                        <span className="w-20 shrink-0 text-[12px] text-center text-slate-500 dark:text-slate-400" title="Due the reminder days before nominations close, set on each meeting">From closing date</span>
+                                                    ) : (
                                                     <input
                                                         type="number"
                                                         min={0}
                                                         placeholder="—"
-                                                        title={stage === 'AFTER_MEETING' ? 'Days after meeting date — item appears in reminders when within 7 days of due date' : 'Days before meeting date — item appears in Upcoming Actions (7 days prior) and Critical Alerts (1 day prior)'}
+                                                        aria-label={stage === 'AFTER_MEETING' ? 'Days after meeting' : 'Days before meeting'}
+                                                        title={stage === 'AFTER_MEETING' ? 'Days after the meeting. The task is shown on the Dashboard from 7 days before it is due' : 'Days before the meeting. 0 is the day of the meeting. The task is shown on the Dashboard from 7 days before it is due'}
                                                         className="w-20 shrink-0 bg-white dark:bg-slate-900 border dark:border-slate-700 rounded-lg p-2 text-sm text-center"
                                                         value={item.dueDaysBeforeMeeting ?? ''}
-                                                        onChange={(e) => {
-                                                            const next = { ...localChecklists };
-                                                            const stageItems = [...next[checklistType][stage]];
-                                                            stageItems[idx] = { ...stageItems[idx], dueDaysBeforeMeeting: e.target.value ? parseInt(e.target.value) : undefined };
-                                                            next[checklistType] = { ...next[checklistType], [stage]: stageItems };
-                                                            setLocalChecklists(next);
-                                                        }}
+                                                        onChange={e => updateChecklistItem(stage, idx, { dueDaysBeforeMeeting: e.target.value ? parseInt(e.target.value) : undefined })}
                                                     />
+                                                    )}
                                                     <button
                                                         onClick={() => {
                                                             const next = { ...localChecklists };
@@ -1849,7 +1866,7 @@ const AdminPanel: React.FC = () => {
                                             <button
                                                 onClick={() => {
                                                     const next = { ...localChecklists };
-                                                    next[checklistType] = { ...next[checklistType], [stage]: [...next[checklistType][stage], { id: `${checklistType}_${stage.toLowerCase()}_${Date.now()}`, label: 'New Requirement' }] };
+                                                    next[checklistType] = { ...next[checklistType], [stage]: [...next[checklistType][stage], { id: `${checklistType}_${stage.toLowerCase()}_${Date.now()}`, label: 'New Requirement', since: localToday() }] };
                                                     setLocalChecklists(next);
                                                 }}
                                                 className="w-full py-2 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl text-slate-500 dark:text-slate-400 hover:text-pink-600 transition-all font-bold text-[12px]"
