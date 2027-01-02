@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useSearchParams, useNavigate, Navigate, useBlocker } from 'react-router-dom';
@@ -11,7 +11,7 @@ import {
     ToggleLeft, Check, AlertCircle, MapPinHouse,
     User, Building, HardHat, Contact, Phone, Mail, ClipboardCheck,
     Briefcase, Shield, UserCircle, PartyPopper, CalendarRange, Sparkles,
-    FileSignature, Activity, AlertOctagon, Info, Pencil, ChevronRight, Droplets, Download, Edit2, Settings2,
+    FileSignature, Activity, AlertOctagon, Info, Pencil, ChevronDown, ChevronRight, Droplets, Download, Edit2, Settings2,
     Hash, Upload, AlertTriangle, FileText
 } from 'lucide-react';
 import { BodyCorporate, Meeting, MeetingChecklistItem, ConflictEntry, MeetingDateSettings, PostMeetingField, UnitEntry } from '../types';
@@ -22,16 +22,25 @@ import FieldHint from '../components/FieldHint';
 import { useToast } from '../contexts/ToastContext';
 import EmailButtons from '../components/EmailButtons';
 import { sameValue, mergeRemote, mergeMeetings } from '../utils/recordChanges';
-import { getLevyInstalments, getRenewalState, isLevyOutstanding } from '../utils/schedules';
+import { getLevyInstalments, getLtmpDue, getRenewalState, isLevyOutstanding } from '../utils/schedules';
 import { parseDate, toLocalISO, localToday, addDays, daysBetween } from '../utils/dates';
 import { finishInsuranceCycle, getInsuranceJob, getInsuranceTicks, getStepsOpenDate, isValuationCurrent, setInsuranceStep } from '../utils/insurance';
 import { compareJobs, jobRank, jobTab, jobText, jobTiming } from '../utils/jobs';
 import { snoozeChecker } from '../utils/dashboardFilter';
 import { getLastAgmDetails, getNoiResponseDue } from '../utils/meetingDefaults';
-import { asksAboutNoi, getAccountsRequest, getItemDue, getMeetingChecklist, getMeetingDateSettings, getLinkedStage, getStages, getUnmarked, isItemDone, IssuedStage, itemDoneDate, needsNoi, noticeTiming, setIssued, setItemDone } from '../utils/meetings';
+import { asksAboutNoi, getAccountsRequest, getChasedStages, getItemDue, getMeetingChecklist, getMeetingDateSettings, getLinkedStage, getOpenStages, getStages, getUnmarked, isItemDone, IssuedStage, itemDoneDate, needsNoi, noticeTiming, setIssued, setItemDone, Stage, TASK_GROUPS } from '../utils/meetings';
+import { balanceAgeWarning, MISSING } from '../utils/missingDetails';
+import FoldSection from '../components/FoldSection';
 import FinishInsuranceCycle from '../components/FinishInsuranceCycle';
 import { useAskAccounts } from '../components/AskAccountsModal';
 
+// Yes/No answers on the Disclosure tab, each with the field holding its details
+const STATUTORY_ANSWERS: [keyof BodyCorporate, keyof BodyCorporate | null][] = [
+    ['weathertightnessClaimMade', 'weathertightnessClaimDetails'], ['weathertightnessRemediatedWithoutClaim', 'weathertightnessRemediatedDetails'],
+    ['weathertightnessNotRemediated', 'weathertightnessNotRemediatedDetails'], ['earthquakeProneIssues', 'earthquakeProneDetails'],
+    ['anyOtherSignificantDefects', 'anyOtherSignificantDefectsDetails'], ['involvedInProceedings', 'proceedingsInCourt'],
+    ['proceedingsPendingAgainst', null], ['proceedingsInitiatedBy', null], ['proceedingsIntendedToInitiate', null], ['writtenClaimByBC', null],
+];
 const HEADER_BTN = 'flex items-center gap-1.5 px-2.5 py-2 md:px-3 rounded-lg text-xs font-bold text-pink-700 dark:text-pink-400 bg-pink-50 dark:bg-pink-900/20 border border-pink-200 dark:border-pink-900/50 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-colors whitespace-nowrap';
 const PILL = 'flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-opacity hover:opacity-75 whitespace-nowrap flex-shrink-0';
 const PILL_TONE = {
@@ -517,6 +526,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const [bwofRenewalPrompt, setBwofRenewalPrompt] = useState<{ show: boolean, pendingDate: string }>({ show: false, pendingDate: '' });
     const [feeEditing, setFeeEditing] = useState(false);
     const [balanceEditing, setBalanceEditing] = useState(false);
+    const [stageToggles, setStageToggles] = useState<Partial<Record<Stage, boolean>>>({});
+    const [showFinished, setShowFinished] = useState<Partial<Record<Stage, boolean>>>({});
+    const [detailsOpen, setDetailsOpen] = useState(false);
     const [aigEditing, setAigEditing] = useState(false);
     const [ltmpEditing, setLtmpEditing] = useState(false);
     const [portfolioEditing, setPortfolioEditing] = useState(false);
@@ -612,13 +624,15 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
     useEffect(() => {
         if (activeTab !== 'meetings') { hasAutoSelectedMeeting.current = false; return; }
+        // The meetings can reach this window a moment after they finish loading
+        if (!meetingsLoaded || !(form.meetings || []).length) return;
         if (hasAutoSelectedMeeting.current || selectedMeetingId) return;
         hasAutoSelectedMeeting.current = true;
         const upcoming = (form.meetings || []).find(m => m.id === initialMeetingId) || [...(form.meetings || [])]
             .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
             .find(m => !isMeetingPassed(m.date));
         if (upcoming) { setMeetingForm({ ...upcoming }); setSelectedMeetingId(upcoming.id); }
-    }, [activeTab, form.meetings]);
+    }, [activeTab, form.meetings, meetingsLoaded]);
 
 
     // An AGM entered after it was held, then moved to today or later, is an ordinary coming AGM again.
@@ -660,7 +674,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
 
     const doSwitch = (target: string | 'new' | null) => {
         if (target === null) {
-            setSelectedMeetingId(null); setMeetingForm({}); setMeetingDeleteConfirm(null); hasAutoSelectedMeeting.current = false;
+            setSelectedMeetingId(null); setMeetingForm({}); setMeetingDeleteConfirm(null); hasAutoSelectedMeeting.current = true;
         } else if (target === 'new') {
             newMeetingId.current = `mtg_${Date.now()}`;
             const last = getLastAgmDetails(form);
@@ -731,6 +745,24 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     const checklist = getMeetingChecklist(systemSettings, form, meetingForm);
     const meetingStages = getStages(meetingForm);
     const isDoneItem = (item: MeetingChecklistItem) => isItemDone(item, meetingForm, form);
+    // Worked out when a meeting is opened, so ticking a task never folds the stage being worked on.
+    const openStages = useMemo(() => getOpenStages(checklist, form, meetingForm, systemSettings),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [selectedMeetingId, meetingForm.type, meetingForm.noiNotApplicable, systemSettings.meetingChecklistTemplates]);
+    const savedMeeting = (form.meetings || []).find(m => m.id === selectedMeetingId);
+    // Shown in full for a new meeting, one with something missing, or once Edit is pressed.
+    // What the Disclosure tab headings say while the sections are folded
+    const isSociety = form.type === 'Incorporated Society';
+    const balancesWarning = isSociety ? undefined : balanceAgeWarning(form) ? `Check: ${balanceAgeWarning(form).replace(/^./, c => c.toLowerCase())}` : undefined;
+    const ltmpDue = getLtmpDue(form);
+    const ltmpState = getRenewalState(ltmpDue);
+    const ltmpWarning = ltmpDue && (ltmpState === 'expired' || ltmpState === 'due') ? `Review ${ltmpState === 'expired' ? 'was due' : 'due'} ${formatDateNZ(toLocalISO(ltmpDue))}` : undefined;
+    const statutoryYes = STATUTORY_ANSWERS.filter(([field]) => !!form[field]);
+    const statutoryBlank = statutoryYes.filter(([, details]) => details && !String(form[details] || '').trim()).length;
+    const notSet = (v?: string) => !v?.trim() || v.trim().toUpperCase() === 'TBC';
+    const placeMissing = !!savedMeeting && !isMeetingPassed(savedMeeting.date) && (notSet(savedMeeting.time) || notSet(savedMeeting.venue));
+    const showDetails = detailsOpen || placeMissing || selectedMeetingId === 'new' || !parseDate(savedMeeting?.date) || !parseDate(meetingForm.date) || !!meetingForm.prefilledFrom;
+    const isStageOpen = (stage: Stage) => stageToggles[stage] ?? openStages.includes(stage);
     const allChecklistItems = meetingStages.flatMap(stage => checklist[stage]);
     const checkedCount = allChecklistItems.filter(isDoneItem).length;
     const isMeetingLocked = allChecklistItems.length > 0 && checkedCount === allChecklistItems.length && getUnmarked(meetingForm).length === 0;
@@ -804,7 +836,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    useEffect(() => { setResultsOpen(false); }, [selectedMeetingId]);
+    useEffect(() => { setResultsOpen(false); setStageToggles({}); setShowFinished({}); setDetailsOpen(false); }, [selectedMeetingId]);
 
     useEffect(() => {
         if (showPostMeetingCard && postMeetingCardRef.current) {
@@ -1065,8 +1097,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
     };
 
     return (
-        <div className="fixed inset-0 !mt-0 z-50 bg-black/60 flex items-center justify-center p-4">
-            <div ref={modalRef} tabIndex={-1} className="relative bg-white dark:bg-slate-900 w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl rounded-2xl outline-none">
+        <div className="fixed inset-0 !mt-0 z-50 bg-black/60 flex items-center justify-center p-2 sm:p-4">
+            <div ref={modalRef} tabIndex={-1} className="relative bg-white dark:bg-slate-900 w-full max-w-6xl max-h-[95vh] overflow-hidden flex flex-col shadow-2xl rounded-2xl outline-none">
                 <div className="p-5 border-b dark:border-slate-800 flex justify-between bg-slate-50 dark:bg-slate-950 flex-shrink-0">
                     <div>
                         <h2 className="text-xl font-bold dark:text-white">{form.name}</h2>
@@ -1154,7 +1186,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     })}
                 </div>
 
-                <div className={`flex-1 min-h-0 transition-colors relative ${activeTab === 'meetings' ? 'overflow-hidden flex' : 'overflow-y-auto p-8 bg-slate-50/30 dark:bg-slate-950/30'}`}>
+                <div className={`flex-1 min-h-0 transition-colors relative ${activeTab === 'meetings' ? 'overflow-hidden flex flex-col sm:flex-row' : 'overflow-y-auto p-4 sm:p-8 bg-slate-50/30 dark:bg-slate-950/30'}`}>
                     {activeTab === 'details' && (
                         <div className="space-y-5">
                         <div>
@@ -2186,8 +2218,22 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 </div>
                             )}
 
+                            {/* ── MEETING LIST, as a dropdown on phones ── */}
+                            <div className="sm:hidden flex items-center gap-2 px-4 py-3 border-b dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0">
+                                <select aria-label="Meeting" value={selectedMeetingId || ''} onChange={e => guardedSwitch(e.target.value || null)} className="flex-1 min-w-0 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm font-semibold">
+                                    <option value="">{sortedMeetings.length ? 'Choose a meeting' : 'No meetings yet'}</option>
+                                    {selectedMeetingId === 'new' && <option value="new">New meeting (unsaved)</option>}
+                                    {([['Upcoming', sortedMeetings.filter(m => !isMeetingPassed(m.date))], ['Past', sortedMeetings.filter(m => isMeetingPassed(m.date))]] as const).map(([label, list]) => list.length > 0 && (
+                                        <optgroup key={label} label={label}>
+                                            {list.map(m => <option key={m.id} value={m.id}>{m.type}, {m.date ? formatDateNZ(m.date) : 'TBC'}{isMeetingPassed(m.date) ? (m.minutesIssued ? ' (minutes sent)' : ' (minutes pending)') : ''}</option>)}
+                                        </optgroup>
+                                    ))}
+                                </select>
+                                <button onClick={() => guardedSwitch('new')} className="flex items-center gap-1 px-3 py-2.5 bg-pink-600 hover:bg-pink-700 text-white rounded-xl text-[13px] font-bold transition-colors"><Plus size={13} /> New</button>
+                            </div>
+
                             {/* ── LEFT SIDEBAR ── */}
-                            <div className="w-52 flex-shrink-0 border-r dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden">
+                            <div className="hidden sm:flex w-52 flex-shrink-0 border-r dark:border-slate-800 bg-white dark:bg-slate-900 flex-col overflow-hidden">
                                 <div className="px-4 py-3 border-b dark:border-slate-800 flex justify-between items-center flex-shrink-0">
                                     <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">Meetings</span>
                                     <button onClick={() => guardedSwitch('new')} className="flex items-center gap-1 px-2.5 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg text-[12px] font-bold transition-colors">
@@ -2222,7 +2268,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         <div className="px-3 py-8 text-center flex flex-col items-center gap-2">
                                             <Calendar size={24} className="text-slate-500 dark:text-slate-400" />
                                             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">No upcoming meetings</p>
-                                            <p className="text-[12px] text-slate-500 dark:text-slate-400">Use the + button above to schedule one</p>
+                                            <p className="text-[12px] text-slate-500 dark:text-slate-400">Use the New button above to schedule one</p>
                                         </div>
                                     )}
                                     {sortedMeetings.filter(m => isMeetingPassed(m.date)).length > 0 && (
@@ -2241,12 +2287,15 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         </div>
                                     )}
                                 </div>
+                                {canEditAdminFields && selectedMeetingId && (
+                                    <button onClick={() => guardedSwitch(null)} className="flex items-center gap-1.5 px-4 py-3 border-t dark:border-slate-800 text-[12px] font-bold text-slate-600 dark:text-slate-300 hover:text-pink-700 dark:hover:text-pink-400 text-left flex-shrink-0"><Settings2 size={13} /> Meeting date settings</button>
+                                )}
                             </div>
 
                             {/* ── RIGHT PANEL ── */}
-                            <div className="flex-1 overflow-y-auto bg-slate-50/30 dark:bg-slate-950/30">
+                            <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50/30 dark:bg-slate-950/30">
                                 {!selectedMeetingId ? (
-                                    <div className="p-6 space-y-6">
+                                    <div className="p-4 sm:p-6 space-y-6">
                                         <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
                                             <div className="w-14 h-14 rounded-2xl bg-pink-50 dark:bg-pink-900/20 flex items-center justify-center">
                                                 <Calendar size={28} className="text-pink-600 dark:text-pink-400" />
@@ -2257,11 +2306,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             </div>
                                         </div>
                                         {canEditAdminFields && (
-                                        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800 space-y-4">
-                                            <div className="flex items-center justify-between border-b dark:border-slate-800 pb-3">
-                                                <h3 className="text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                                                    <Calendar size={16} className="text-pink-600 dark:text-pink-400" /> Meeting Date Settings
-                                                </h3>
+                                        <FoldSection title="Meeting Date Settings" icon={<Calendar size={18} />}
+                                            description={form.meetingDateSettings && Object.values(form.meetingDateSettings).some(v => v !== undefined) ? 'This complex has its own notice and minutes days.' : 'This complex uses the standard notice and minutes days.'}>
+                                            <div className="space-y-4">
+                                            <div className="flex justify-end">
                                                 {form.meetingDateSettings && Object.values(form.meetingDateSettings).some(v => v !== undefined) && (
                                                     <button onClick={() => setForm(prev => ({ ...prev, meetingDateSettings: undefined }))} className="text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-red-500 transition-colors">Reset to defaults</button>
                                                 )}
@@ -2300,30 +2348,36 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     );
                                                 })}
                                             </div>
-                                        </div>
+                                            </div>
+                                        </FoldSection>
                                         )}
                                     </div>
                                 ) : (
-                                    <div className="p-6 space-y-4">
+                                    <div className="p-4 sm:p-6 space-y-4">
                                         {/* Header card: fields (no Back, no All Meetings) */}
                                         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border dark:border-slate-800 shadow-sm">
-                                            <div className="flex items-center justify-between mb-4">
-                                                <div className="flex items-center gap-3">
-                                                    <h3 className="font-bold text-xs text-slate-500 dark:text-white">{selectedMeetingId === 'new' ? 'Schedule New Meeting' : 'Meeting Details'}</h3>
+                                            <div className={`flex items-start justify-between gap-3 ${showDetails ? 'mb-4' : ''}`}>
+                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                                                    {showDetails ? <h3 className="font-bold text-sm text-slate-700 dark:text-white">{selectedMeetingId === 'new' ? 'Schedule New Meeting' : 'Meeting Details'}</h3> : (
+                                                        <div className="min-w-0">
+                                                            <h3 className="font-bold text-sm text-slate-800 dark:text-white">{meetingForm.type || 'AGM'}, {parseDate(meetingForm.date)?.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}{meetingForm.time ? `, ${new Date(`2000-01-01T${meetingForm.time}`).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase()}` : ', no time set'}</h3>
+                                                            <p className="text-[13px] text-slate-500 dark:text-slate-400">{meetingForm.venue || 'No venue set'}</p>
+                                                        </div>
+                                                    )}
                                                     {effectiveLocked && <span className="text-[12px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded flex items-center gap-1"><Lock size={10} /> Locked</span>}
                                                     {isMeetingLocked && !adminUnlocked && hasPermission('unlock_meeting_agenda') && (
                                                         <button onClick={() => setAdminUnlocked(true)} className="text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 px-2 py-0.5 rounded border border-pink-200 hover:border-pink-300 transition-colors">Unlock</button>
                                                     )}
                                                 </div>
-                                                {hasPermission('create_edit_meetings') && (
-                                                <button onClick={() => guardedSwitch('new')} className="flex items-center gap-1.5 px-3 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg text-xs font-bold transition-colors shadow-sm">
-                                                    <Plus size={13} /> Schedule
-                                                </button>
+                                                {!showDetails && !effectiveLocked && (
+                                                    <button onClick={() => setDetailsOpen(true)} className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg text-xs font-bold transition-colors flex-shrink-0">
+                                                        <Pencil size={12} /> Edit details
+                                                    </button>
                                                 )}
                                             </div>
 
                                             {/* Type / Date / Time / Venue */}
-                                            <fieldset className="grid grid-cols-2 md:grid-cols-4 gap-4" disabled={effectiveLocked}>
+                                            {showDetails && <fieldset className="grid grid-cols-2 md:grid-cols-4 gap-4" disabled={effectiveLocked}>
                                                 <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Type</label><select className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.type || 'AGM'} onChange={e => handleMeetingType(e.target.value as Meeting['type'])}><option value="AGM">AGM</option><option value="EGM">EGM</option><option value="SGM">SGM</option><option value="Committee">Committee</option></select></div>
                                                 <div><label className="text-[12px] font-bold text-slate-500 dark:text-slate-400 block mb-1">Date</label><input type="date" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.date || ''} onChange={e => {
                                                         const newDate = e.target.value;
@@ -2345,7 +2399,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                         <input type="text" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm" value={meetingForm.venue || ''} onChange={e => setMeetingForm({...meetingForm, venue: e.target.value})} />
                                                     )}
                                                 </div>
-                                            </fieldset>
+                                            </fieldset>}
                                             {asksAboutNoi(meetingForm) && (
                                                 <fieldset className="mt-4 pt-4 border-t dark:border-slate-800" disabled={effectiveLocked}>
                                                     <legend className="sr-only">Does this meeting need an NOI?</legend>
@@ -2438,7 +2492,8 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                 );
                                             };
                                             return (
-                                                <div className={`grid grid-cols-2 gap-3 ${needsNoi(meetingForm) ? 'md:grid-cols-6' : 'md:grid-cols-3'}`}>
+                                                <div className="space-y-3">
+                                                <div className={`grid grid-cols-2 gap-3 ${needsNoi(meetingForm) ? 'md:grid-cols-3 lg:grid-cols-5' : 'md:grid-cols-3'}`}>
                                                     {needsNoi(meetingForm) && <>
                                                     {/* NOI Preferred */}
                                                     <div className={`p-3 rounded-xl border ${meetingForm.noiIssued ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : isPast(dates.noiPref) ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
@@ -2448,41 +2503,6 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     </div>
                                                     {/* NOI Statutory */}
                                                     {deadlineTile('NOI Deadline', dates.noiDead, !!meetingForm.noiIssued, meetingForm.noiIssuedDate)}
-                                                    {/* NOI Response Due — editable */}
-                                                    {(() => {
-                                                        const meetingPast = !!meetingForm.date && isPast(meetingForm.date);
-                                                        const responseOverdue = !meetingPast && !meetingForm.nominationsChecked && !!meetingForm.noiResponseDueDate && isPast(meetingForm.noiResponseDueDate);
-                                                        return (
-                                                            <div className={`p-3 rounded-xl border ${meetingForm.nominationsChecked ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : responseOverdue ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
-                                                                <div className={`text-[12px] font-bold mb-1.5 ${meetingForm.nominationsChecked ? 'text-emerald-700 dark:text-emerald-400' : responseOverdue ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>NOI Response Due</div>
-                                                                <div className="flex flex-col gap-1 mb-1.5">
-                                                                    <div>
-                                                                        <div className={`text-[12px] font-bold mb-0.5 ${meetingForm.nominationsChecked ? 'text-emerald-700 dark:text-emerald-400' : responseOverdue ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>Date</div>
-                                                                        <input type="date" className={`w-full border dark:border-slate-700 dark:bg-slate-800 rounded-lg px-1.5 py-1 text-xs font-mono ${meetingForm.nominationsChecked ? 'text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800' : responseOverdue ? 'text-red-600 dark:text-red-400 border-red-300 dark:border-red-800' : 'dark:text-white'}`} value={meetingForm.noiResponseDueDate || ''} onChange={e => setMeetingForm({...meetingForm, noiResponseDueDate: e.target.value})} />
-                                                                    </div>
-                                                                    <div>
-                                                                        <div className="text-[12px] font-bold mb-0.5 text-slate-500 dark:text-slate-400">Time</div>
-                                                                        <input type="time" className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-1.5 py-1 text-xs font-mono" value={meetingForm.noiResponseDueTime || ''} onChange={e => setMeetingForm({...meetingForm, noiResponseDueTime: e.target.value})} />
-                                                                    </div>
-                                                                </div>
-                                                                <div className="flex items-center gap-1 mb-1.5">
-                                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">Remind</span>
-                                                                    <input type="number" min={0} max={30} className="w-10 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded px-1 py-0.5 text-[12px] font-mono text-center" value={meetingForm.noiResponseReminderDays ?? 2} onChange={e => setMeetingForm({...meetingForm, noiResponseReminderDays: parseInt(e.target.value) || 0})} />
-                                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400 ">working days before</span>
-                                                                </div>
-                                                                {meetingForm.nominationsChecked ? (
-                                                                    <div className="flex items-center justify-between">
-                                                                        <span className="text-[12px] text-emerald-700 dark:text-emerald-400 font-semibold">✓ Nominations checked {meetingForm.nominationsCheckedDate ? fmt(meetingForm.nominationsCheckedDate) : ''}</span>
-                                                                        <button onClick={() => handleMarkIssued('NOMINATIONS', null)} className="text-[12px] text-slate-500 dark:text-slate-400 hover:text-red-500 underline">Undo</button>
-                                                                    </div>
-                                                                ) : (
-                                                                    <button onClick={() => handleMarkIssued('NOMINATIONS', localToday())} className="w-full text-[12px] font-semibold py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-400 transition-colors">
-                                                                        Mark nominations as checked
-                                                                    </button>
-                                                                )}
-                                                            </div>
-                                                        );
-                                                    })()}
                                                     </>}
                                                     {/* NOM Preferred */}
                                                     <div className={`p-3 rounded-xl border ${meetingForm.nomIssued ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : isPast(dates.nomPref) ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
@@ -2504,6 +2524,40 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                 : <span className="text-pink-600 dark:text-pink-400">{daysUntil(meetingForm.date)}d away</span>}
                                                         </div>
                                                     </div>
+                                                </div>
+                                                    {/* NOI Response Due — editable */}
+                                                    {needsNoi(meetingForm) && (() => {
+                                                        const meetingPast = !!meetingForm.date && isPast(meetingForm.date);
+                                                        const responseOverdue = !meetingPast && !meetingForm.nominationsChecked && !!meetingForm.noiResponseDueDate && isPast(meetingForm.noiResponseDueDate);
+                                                        return (
+                                                            <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 p-3 rounded-xl border ${meetingForm.nominationsChecked ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50' : responseOverdue ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800/50' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
+                                                                <div className={`w-full sm:w-auto text-[13px] font-bold ${meetingForm.nominationsChecked ? 'text-emerald-700 dark:text-emerald-400' : responseOverdue ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>Nominations due</div>
+                                                                <div className="flex items-center gap-2">
+                                                                    <div>
+                                                                        <input type="date" aria-label="Nominations due date" className={`border dark:border-slate-700 dark:bg-slate-800 rounded-lg px-1.5 py-1 text-xs font-mono ${meetingForm.nominationsChecked ? 'text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800' : responseOverdue ? 'text-red-600 dark:text-red-400 border-red-300 dark:border-red-800' : 'dark:text-white'}`} value={meetingForm.noiResponseDueDate || ''} onChange={e => setMeetingForm({...meetingForm, noiResponseDueDate: e.target.value})} />
+                                                                    </div>
+                                                                    <div>
+                                                                        <input type="time" aria-label="Nominations due time" className="border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-1.5 py-1 text-xs font-mono" value={meetingForm.noiResponseDueTime || ''} onChange={e => setMeetingForm({...meetingForm, noiResponseDueTime: e.target.value})} />
+                                                                    </div>
+                                                                </div>
+                                                                <div className="flex items-center gap-1">
+                                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">Remind</span>
+                                                                    <input type="number" aria-label="Working days before to remind" min={0} max={30} className="w-12 border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded px-1 py-0.5 text-[12px] font-mono text-center" value={meetingForm.noiResponseReminderDays ?? 2} onChange={e => setMeetingForm({...meetingForm, noiResponseReminderDays: parseInt(e.target.value) || 0})} />
+                                                                    <span className="text-[12px] text-slate-500 dark:text-slate-400 ">working days before</span>
+                                                                </div>
+                                                                {meetingForm.nominationsChecked ? (
+                                                                    <div className="flex items-center gap-3 sm:ml-auto">
+                                                                        <span className="text-[12px] text-emerald-700 dark:text-emerald-400 font-semibold">✓ Nominations checked {meetingForm.nominationsCheckedDate ? fmt(meetingForm.nominationsCheckedDate) : ''}</span>
+                                                                        <button onClick={() => handleMarkIssued('NOMINATIONS', null)} className="text-[12px] text-slate-500 dark:text-slate-400 hover:text-red-500 underline">Undo</button>
+                                                                    </div>
+                                                                ) : (
+                                                                    <button onClick={() => handleMarkIssued('NOMINATIONS', localToday())} className="w-full sm:w-auto sm:ml-auto text-[12px] font-semibold px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-400 transition-colors">
+                                                                        Mark nominations as checked
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })()}
                                                 </div>
                                             );
                                         })()}
@@ -2545,17 +2599,29 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                     const doneCount = items.filter(isDoneItem).length;
                                                     const isIssued = stage === 'NOI' ? !!meetingForm.noiIssued : stage === 'NOM' ? !!meetingForm.nomIssued : stage === 'AFTER_MEETING' ? !!meetingForm.minutesIssued : false;
                                                     const issuedDate = stage === 'NOI' ? meetingForm.noiIssuedDate : stage === 'NOM' ? meetingForm.nomIssuedDate : stage === 'AFTER_MEETING' ? meetingForm.minutesIssuedDate : undefined;
+                                                    const open = isStageOpen(stage);
+                                                    const overdue = !getChasedStages(meetingForm).includes(stage) ? 0 : items.filter(i => { const d = isDoneItem(i) ? null : getItemDue(i, stage, form, meetingForm, systemSettings); return !!d && daysBetween(new Date(), d) < 0; }).length;
+                                                    // Finished before this visit. Anything ticked now stays in view until it is saved.
+                                                    const finished = savedMeeting && !items.every(i => isItemDone(i, savedMeeting, form)) ? items.filter(i => isDoneItem(i) && isItemDone(i, savedMeeting, form)) : [];
+                                                    const visible = showFinished[stage] ? items : items.filter(i => !finished.includes(i));
+                                                    const grouped = stage === 'AFTER_MEETING' && items.some(i => i.group);
+                                                    const groups: { name: string; items: MeetingChecklistItem[] }[] = grouped
+                                                        ? [...TASK_GROUPS.map(g => ({ name: g as string, items: visible.filter(i => i.group === g) })), { name: 'Other', items: visible.filter(i => !i.group || !TASK_GROUPS.includes(i.group)) }].filter(g => g.items.length)
+                                                        : [{ name: '', items: visible }];
                                                     return (
                                                         <div key={stage} className="border dark:border-slate-700 rounded-xl overflow-hidden">
-                                                            <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b dark:border-slate-700">
-                                                                <div className="flex items-center gap-2">
-                                                                    <span className="text-[12px] font-bold text-slate-500 dark:text-slate-400">{stageLabel}</span>
+                                                            <div className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 ${open ? 'border-b dark:border-slate-700' : ''}`}>
+                                                                <div className="flex flex-wrap items-center gap-2">
+                                                                    <button type="button" onClick={() => setStageToggles(t => ({ ...t, [stage]: !open }))} aria-expanded={open} className="flex items-center gap-1.5 text-[13px] font-bold text-slate-700 dark:text-slate-200 hover:text-pink-700 dark:hover:text-pink-400">
+                                                                        <ChevronDown size={15} className={`transition-transform ${open ? '' : '-rotate-90'}`} /> {stageLabel}
+                                                                    </button>
                                                                     {items.length > 0 && (
                                                                         <span className={`text-[12px] font-bold px-2 py-0.5 rounded-full border ${doneCount === items.length ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/30 text-emerald-700 dark:text-emerald-400' : doneCount === 0 ? 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400' : 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/50 text-amber-700 dark:text-amber-400'}`}>
                                                                             {doneCount}/{items.length}
                                                                         </span>
                                                                     )}
-                                                                    {stage === 'AFTER_MEETING' && canEditAdminFields && !effectiveLocked && items.some(i => !isDoneItem(i) && i.action !== 'minutes_issued') && (
+                                                                    {overdue > 0 && !effectiveLocked && <span className="text-[12px] font-bold text-red-700 dark:text-red-400">{overdue} overdue</span>}
+                                                                    {stage === 'AFTER_MEETING' && open && canEditAdminFields && !effectiveLocked && items.some(i => !isDoneItem(i) && i.action !== 'minutes_issued') && (
                                                                         <button
                                                                             onClick={handleMarkAllAfterMeeting}
                                                                             className="text-[12px] font-bold text-slate-500 dark:text-slate-400 hover:text-pink-600 border border-slate-200 dark:border-slate-700 hover:border-pink-200 dark:hover:border-pink-700 px-2 py-0.5 rounded transition-colors"
@@ -2579,8 +2645,15 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                     )
                                                                 )}
                                                             </div>
-                                                            <div>
-                                                                {items.map(item => {
+                                                            {open && <div>
+                                                                {finished.length > 0 && (
+                                                                    <button type="button" onClick={() => setShowFinished(s => ({ ...s, [stage]: !s[stage] }))} aria-expanded={!!showFinished[stage]} className="w-full text-left px-4 py-2 text-[12px] font-bold text-emerald-700 dark:text-emerald-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 border-b dark:border-slate-800 flex items-center gap-1.5">
+                                                                        <CheckCircle2 size={13} /> {showFinished[stage] ? 'Hide' : 'Show'} {finished.length} finished task{finished.length !== 1 ? 's' : ''}
+                                                                    </button>
+                                                                )}
+                                                                {groups.map(group => <React.Fragment key={group.name}>
+                                                                {group.name && <h4 className="px-4 pt-3 pb-1 text-[12px] font-bold text-slate-500 dark:text-slate-400">{group.name}</h4>}
+                                                                {group.items.map(item => {
                                                                     const isDone = isDoneItem(item);
                                                                     const due = getItemDue(item, stage, form, meetingForm, systemSettings);
                                                                     const daysLeft = due ? daysBetween(new Date(), due) : 0;
@@ -2612,8 +2685,9 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                                                         </div>
                                                                     );
                                                                 })}
+                                                                </React.Fragment>)}
                                                                 {items.length === 0 && <div className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 italic">No items configured for this stage.</div>}
-                                                            </div>
+                                                            </div>}
                                                         </div>
                                                     );
                                                 })}
@@ -3038,7 +3112,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                     )}
 
                     {activeTab === 'disclosure' && (
-                        <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300 pb-20">
+                        <div className="max-w-5xl mx-auto space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-300 pb-20">
 
                             {/* Generation Readiness */}
                             <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border dark:border-slate-800">
@@ -3047,9 +3121,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                 </h4>
                                 <div className="flex flex-wrap gap-3">
                                     {[
-                                        { label: 'Operating Fund Balance', ready: !!form.operatingFundBalance },
-                                        { label: 'Reserve Fund Balance', ready: !!form.reserveFundBalance },
-                                        { label: 'LTMP Date', ready: !!form.ltmpLastRenewalDate },
+                                        { label: 'Operating Fund Balance', ready: !MISSING.operating(form) },
+                                        { label: 'Reserve Fund Balance', ready: !MISSING.reserve(form) },
+                                        { label: 'LTMP Date', ready: !MISSING.ltmp(form) },
+                                        ...(isSociety ? [] : [{ label: 'Water Option', ready: !MISSING.water(form) && !MISSING.waterAgent(form, contractors) }]),
                                     ].map(item => (
                                         <div key={item.label} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold ${item.ready ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400'}`}>
                                             {item.ready ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
@@ -3060,17 +3135,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                             </div>
 
                             {/* Financial Balances */}
-                            <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
-                                <div className="flex items-center justify-between mb-6 border-b dark:border-slate-800 pb-5">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
-                                            <DollarSign size={24} />
-                                        </div>
-                                        <div>
-                                            <h3 className="font-bold text-lg dark:text-white">Financial Balances</h3>
-                                            <p className="text-xs text-slate-500 dark:text-slate-400">Used in the S146. Update them from each year's financial statements.</p>
-                                        </div>
-                                    </div>
+                            <FoldSection title="Financial Balances" icon={<DollarSign size={18} />} description="Used in the S146. Update them from each year's financial statements."
+                                warning={balancesWarning}
+                                missing={isSociety ? undefined : [MISSING.operating(form) && 'operating fund balance', MISSING.reserve(form) && 'reserve fund balance'].filter((x): x is string => !!x)} defaultOpen={!isSociety && (MISSING.operating(form) || MISSING.reserve(form) || !!balancesWarning)}
+                                action={<>
                                     {!balanceEditing && (
                                         <button onClick={() => setBalanceEditing(true)} className="flex items-center gap-1.5 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors">
                                             <Pencil size={12} /> Edit
@@ -3081,7 +3149,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             <Check size={12} /> Done
                                         </button>
                                     )}
-                                </div>
+                                </>}>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div>
                                         <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Operating Fund Balance</label>
@@ -3109,20 +3177,11 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     </div>
                                 </div>
                                 <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-4">{updatedText(form.fundBalancesUpdated)}</p>
-                            </div>
+                            </FoldSection>
 
                             {/* AIG Association Liability */}
-                            <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
-                                <div className="flex items-center justify-between mb-6 border-b dark:border-slate-800 pb-5">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
-                                            <Briefcase size={24} />
-                                        </div>
-                                        <div>
-                                            <h3 className="font-bold text-lg dark:text-white">AIG Association Liability</h3>
-                                            <p className="text-xs text-slate-500 dark:text-slate-400">Used to pre-fill the AIG Association Liability proposal form.</p>
-                                        </div>
-                                    </div>
+                            <FoldSection title="AIG Association Liability" icon={<Briefcase size={18} />} description="Used to pre-fill the AIG Association Liability proposal form."
+                                action={<>
                                     {!aigEditing && (
                                         <button onClick={() => setAigEditing(true)} className="flex items-center gap-1.5 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors">
                                             <Pencil size={12} /> Edit
@@ -3133,7 +3192,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             <Check size={12} /> Done
                                         </button>
                                     )}
-                                </div>
+                                </>}>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div>
                                         <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Approved Budget</label>
@@ -3152,20 +3211,13 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         )}
                                     </div>
                                 </div>
-                            </div>
+                            </FoldSection>
 
                             {/* Long Term Maintenance Plan */}
-                            <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
-                                <div className="flex items-center justify-between mb-6 border-b dark:border-slate-800 pb-5">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
-                                            <ClipboardCheck size={24} />
-                                        </div>
-                                        <div>
-                                            <h3 className="font-bold text-lg dark:text-white">Long Term Maintenance Plan</h3>
-                                            <p className="text-xs text-slate-500 dark:text-slate-400">LTMP dates used in disclosure documents. Next review is auto-calculated.</p>
-                                        </div>
-                                    </div>
+                            <FoldSection title="Long Term Maintenance Plan" icon={<ClipboardCheck size={18} />} description="LTMP dates used in disclosure documents. Next review is auto-calculated."
+                                warning={ltmpWarning}
+                                missing={isSociety ? undefined : MISSING.ltmp(form) ? ['last renewal date'] : []} defaultOpen={!!ltmpWarning || (!isSociety && MISSING.ltmp(form))}
+                                action={<>
                                     {!ltmpEditing && (
                                         <button onClick={() => setLtmpEditing(true)} className="flex items-center gap-1.5 text-[12px] font-bold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors">
                                             <Pencil size={12} /> Edit
@@ -3176,7 +3228,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                             <Check size={12} /> Done
                                         </button>
                                     )}
-                                </div>
+                                </>}>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                     <div>
                                         <label className="block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1">Last Renewal Date</label>
@@ -3211,19 +3263,11 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         </p>
                                     </div>
                                 </div>
-                            </div>
+                            </FoldSection>
 
                             {/* Water Rate */}
-                            <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
-                                <div className="flex items-center gap-3 mb-6 border-b dark:border-slate-800 pb-5">
-                                    <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
-                                        <Droplets size={24} />
-                                    </div>
-                                    <div>
-                                        <h3 className="font-bold text-lg dark:text-white">Water Rate</h3>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400">How water is charged for this complex. Used in the S146 and S147 disclosures.</p>
-                                    </div>
-                                </div>
+                            <FoldSection title="Water Rate" icon={<Droplets size={18} />} description="How water is charged for this complex. Used in the S146 and S147 disclosures."
+                                missing={isSociety ? undefined : [MISSING.water(form) && 'water option', MISSING.waterAgent(form, contractors) && 'utility agent'].filter((x): x is string => !!x)} defaultOpen={!isSociety && (MISSING.water(form) || MISSING.waterAgent(form, contractors))}>
                                 <select
                                     className="w-full border dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-pink-500"
                                     value={form.waterRateDescription || ''}
@@ -3278,19 +3322,11 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         })()}
                                     </div>
                                 )}
-                            </div>
+                            </FoldSection>
 
                             {/* Statutory Disclosure Settings */}
-                            <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
-                                <div className="flex items-center gap-3 mb-8 border-b dark:border-slate-800 pb-5">
-                                    <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
-                                        <FileSignature size={24} />
-                                    </div>
-                                    <div>
-                                        <h3 className="font-bold text-lg dark:text-white">Statutory Disclosure Settings</h3>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400">Configure property-wide legal status for automated disclosure statements.</p>
-                                    </div>
-                                </div>
+                            <FoldSection title="Statutory Disclosure Settings" icon={<FileSignature size={18} />} description={`Configure property-wide legal status for automated disclosure statements. ${statutoryYes.length ? `${statutoryYes.length} set to Yes.` : 'All set to No.'}`}
+                                warning={statutoryBlank ? `${statutoryBlank} set to Yes with no details` : undefined} defaultOpen={statutoryBlank > 0}>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-10">
                                     {/* Weathertightness Section */}
@@ -3368,19 +3404,10 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                     <Info size={16} className="text-blue-600 dark:text-blue-400 flex-shrink-0" />
                                     <span>These settings provide the default "Yes/No" values for your PCDS/Disclosure packages. Details entered here will be appended to the "Yes" response in generated documents.</span>
                                 </div>
-                            </div>
+                            </FoldSection>
 
                             {/* Cover Letter Template */}
-                            <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-sm border dark:border-slate-800">
-                                <div className="flex items-center gap-3 mb-6 border-b dark:border-slate-800 pb-5">
-                                    <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-2xl flex items-center justify-center text-pink-700 dark:text-pink-400">
-                                        <FileSignature size={24} />
-                                    </div>
-                                    <div>
-                                        <h3 className="font-bold text-lg dark:text-white">Cover Letter Template</h3>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400">Choose which closing paragraph appears in the generated S146 cover letter.</p>
-                                    </div>
-                                </div>
+                            <FoldSection title="Cover Letter Template" icon={<FileSignature size={18} />} description="Choose which closing paragraph appears in the generated S146 cover letter.">
                                 <div
                                     className="flex items-center justify-between p-3 rounded-2xl border dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 hover:bg-white dark:hover:bg-slate-900 transition-all cursor-pointer mb-4"
                                     onClick={() => setForm(f => ({ ...f, remedialWorkDone: !f.remedialWorkDone }))}
@@ -3396,7 +3423,7 @@ const EditComplexModal: React.FC<{ complex: BodyCorporate; onClose: () => void; 
                                         : (systemSettings.disclosureStandardParagraph || 'Standard paragraph not configured. Set it in Admin Panel → Compliance/Settings.')
                                     }
                                 </div>
-                            </div>
+                            </FoldSection>
 
                             {/* Generation Log */}
                             <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border dark:border-slate-800">

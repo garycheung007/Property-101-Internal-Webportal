@@ -9,6 +9,8 @@ export interface MeetingChecklistItem {
   owner?: 'Manager';
   // The job this task is linked to, so doing either one completes both
   action?: 'noi_issued' | 'nom_issued' | 'minutes_issued' | 'nominations' | 'accounts' | 'results';
+  // The heading it sits under in the After Meeting stage
+  group?: 'Minutes' | 'Updates' | 'Filing and follow-up';
   // Meetings held before this date do not get the task
   since?: string;
 }

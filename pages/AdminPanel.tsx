@@ -21,6 +21,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import FieldHint from '../components/FieldHint';
 import { useToast } from '../contexts/ToastContext';
 import { parseDate, localToday, daysBetween } from '../utils/dates';
+import { TASK_GROUPS } from '../utils/meetings';
 import { useDialog } from '../contexts/DialogContext';
 import { ComplexDetailsImport, UnitListsImport } from '../components/ComplexImport';
 
@@ -1834,6 +1835,12 @@ const AdminPanel: React.FC = () => {
                                                                 <option value="">Anyone</option>
                                                                 <option value="Manager">Manager</option>
                                                             </select>
+                                                            {stage === 'AFTER_MEETING' && checklistType !== 'committee' && (
+                                                                <select aria-label="Heading" className="bg-white dark:bg-slate-900 border dark:border-slate-700 rounded-lg px-2 py-1.5 text-[13px]" value={item.group || ''} onChange={e => updateChecklistItem(stage, idx, { group: (e.target.value || undefined) as MeetingChecklistItem['group'] })}>
+                                                                    <option value="">No heading</option>
+                                                                    {TASK_GROUPS.map(g => <option key={g} value={g}>{g}</option>)}
+                                                                </select>
+                                                            )}
                                                         </div>
                                                     </div>
                                                     {item.action === 'nominations' ? (

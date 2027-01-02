@@ -1311,7 +1311,7 @@ const Dashboard: React.FC = () => {
                             : <span className={noiD < 0 ? CR : noiD <= 7 ? CA : CS}>{noiD < 0 ? `NOI ${Math.abs(noiD)}d overdue` : noiD === 0 ? 'NOI due today' : `NOI due ${fmtD(noiDeadline)}`}</span>;
 
                         const nomD = dDiff(nomDeadline);
-                        const nomChip = (item.noiIssued || item.noiNotApplicable)
+                        const nomChip = (item.noiIssued || item.noiNotApplicable || item.nomIssued || nomD <= 14)
                           ? item.nomIssued
                             ? <span className={CG}>{item.nomIssuedDate ? `✓ NOM ${fmtD(new Date(item.nomIssuedDate + 'T00:00:00'))}` : '✓ NOM sent'}</span>
                             : <span className={nomD < 0 ? CR : nomD <= 7 ? CA : CS}>{nomD < 0 ? `NOM ${Math.abs(nomD)}d overdue` : nomD === 0 ? 'NOM due today' : `NOM due ${fmtD(nomDeadline)}`}</span>

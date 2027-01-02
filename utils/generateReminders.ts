@@ -68,7 +68,9 @@ export function generateReminders(complexes: BodyCorporate[], settings: Insuranc
 
       if (!meeting.noiIssued && needsNoi(meeting)) {
         processMeetingTask('NOI', noiPref, noiDead, false, false);
-      } else if (!meeting.nomIssued) {
+      }
+      // Shown even while the NOI is late, so the next deadline is never a surprise.
+      if (!meeting.nomIssued) {
         processMeetingTask('NOM', nomPref, nomDead, false, false);
       }
     });

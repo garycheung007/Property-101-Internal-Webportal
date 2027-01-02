@@ -198,6 +198,21 @@ export const getItemDue = (item: MeetingChecklistItem, stage: Stage, bc: BodyCor
   return addDays(held, stage === 'AFTER_MEETING' ? item.dueDaysBeforeMeeting : -item.dueDaysBeforeMeeting);
 };
 
+export const TASK_GROUPS = ['Minutes', 'Updates', 'Filing and follow-up'] as const;
+
+/**
+ * The stages shown open when a meeting is opened: the one being worked on, and any earlier or later
+ * one with an overdue task. Once the meeting has been held, only the work after it matters.
+ */
+export const getOpenStages = (checklist: Checklist, bc: BodyCorporate, meeting: AnyMeeting, settings?: SystemSettings, now = new Date()): Stage[] => {
+  const stages = getStages(meeting), today = startOfDay(now), held = parseDate(meeting.date);
+  if (held && held < today) return ['AFTER_MEETING'];
+  const undone = (s: Stage) => checklist[s].filter(i => !isItemDone(i, meeting, bc, now));
+  const notIssued = (s: Stage) => (s === 'NOI' && !meeting.noiIssued) || (s === 'NOM' && !meeting.nomIssued);
+  const current = stages.find(s => undone(s).length > 0 || notIssued(s));
+  return stages.filter(s => s === current || undone(s).some(i => { const due = getItemDue(i, s, bc, meeting, settings); return !!due && due < today; }));
+};
+
 /** Jobs that already have their own alert, so their checklist task does not raise a second one. */
 export const hasOwnAlert = (item: MeetingChecklistItem): boolean =>
   ['noi_issued', 'nom_issued', 'minutes_issued', 'nominations'].includes(item.action || '');
